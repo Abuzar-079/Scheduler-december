@@ -1,0 +1,152 @@
+/**
+ * Helpers shared by the scheduler Lightning web components.
+ */
+
+const BADGE_COLORS = [
+    { bg: '#1D4ED8', bgEnd: '#1E40AF', rgb: '29, 78, 216' },
+    { bg: '#0F766E', bgEnd: '#115E59', rgb: '15, 118, 110' },
+    { bg: '#6D28D9', bgEnd: '#5B21B6', rgb: '109, 40, 217' },
+    { bg: '#B45309', bgEnd: '#92400E', rgb: '180, 83, 9' },
+    { bg: '#BE123C', bgEnd: '#9F1239', rgb: '190, 18, 60' },
+    { bg: '#1E3A8A', bgEnd: '#172554', rgb: '30, 58, 138' },
+    { bg: '#047857', bgEnd: '#065F46', rgb: '4, 120, 87' }
+];
+const RED = '#BE123C';
+
+const toPalette = (colors, alpha) => colors.map(({ bg, bgEnd, rgb }) => ({ bg, bgEnd, ring: `rgba(${rgb}, ${alpha})` }));
+const EVENT_PALETTE = toPalette(BADGE_COLORS, 0.24);
+// Red marks overdue clients on the queue screens, so queue badges never use it.
+const QUEUE_PALETTE = toPalette(BADGE_COLORS.filter(({ bg }) => bg !== RED), 0.22);
+
+const UNEXPECTED_ERROR = 'An unexpected error occurred.';
+
+/**
+ * Starts a one-shot timer for debouncing input or hiding a message after a delay.
+ * Cancel it with clearTimeout, for example in disconnectedCallback.
+ * @param {Function} callback Work to run after the delay.
+ * @param {number} delayMs Delay in milliseconds.
+ * @returns {number} Timer id for clearTimeout.
+ */
+export function startTimer(callback, delayMs) {
+    return setTimeout(callback, delayMs);
+}
+
+/** Reads a user-facing message from an Apex, LDS or JavaScript error. */
+export function extractErrorMessage(error) {
+    if (!error) {
+        return UNEXPECTED_ERROR;
+    }
+    if (typeof error === 'string') {
+        return error;
+    }
+    if (Array.isArray(error.body)) {
+        return error.body.map((e) => e.message).filter(Boolean).join('; ');
+    }
+    if (error.body && typeof error.body.message === 'string') {
+        return error.body.message;
+    }
+    if (typeof error.message === 'string') {
+        return error.message;
+    }
+    return UNEXPECTED_ERROR;
+}
+
+/** Returns one or two initials for a name, or the fallback when the name has no letters or digits. */
+export function getNameInitials(name, fallback) {
+    if (!name || typeof name !== 'string') {
+        return fallback;
+    }
+    const words = name.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+        return fallback;
+    }
+    return words.length >= 2 ? `${words[0][0]}${words[1][0]}`.toUpperCase() : words[0].slice(0, 2).toUpperCase();
+}
+
+/** Returns initials for a first and last name. */
+export function getInitials(firstName, lastName, fallback = 'Q') {
+    return getNameInitials([firstName, lastName].filter(Boolean).join(' '), fallback);
+}
+
+function pickTheme(palette, text) {
+    let hash = 0;
+    for (let i = 0; i < text.length; i += 1) {
+        hash = (hash * 31 + text.charCodeAt(i)) % 997;
+    }
+    return palette[hash % palette.length];
+}
+
+export function getEventBadgeTheme(seedText) {
+    return pickTheme(EVENT_PALETTE, String(seedText || 'Event'));
+}
+
+export function getEventBadgeStyle(seedText) {
+    const t = getEventBadgeTheme(seedText);
+    return `background:linear-gradient(135deg, ${t.bg} 0%, ${t.bgEnd} 100%);color:#FFFFFF;box-shadow:0 4px 12px ${t.ring}, 0 0 0 2.5px #FFFFFF, 0 0 0 4px ${t.ring};`;
+}
+
+export function getBadgeStyle(seedText) {
+    const theme = pickTheme(QUEUE_PALETTE, String(seedText || 'Queue'));
+    return `background:linear-gradient(135deg, ${theme.bg} 0%, ${theme.bgEnd} 100%);color:#ffffff;box-shadow:0 3px 10px ${theme.ring};`;
+}
+
+/** Converts a date/time value to the yyyy-MM-ddTHH:mm format used by datetime-local inputs. */
+export function isoToLocalInput(rawValue) {
+    if (!rawValue) {
+        return '';
+    }
+    const str = String(rawValue).trim();
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str)) {
+        return str;
+    }
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) {
+        return str.length >= 16 ? str.slice(0, 16) : '';
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+export function splitIsoToDateAndTime(rawValue) {
+    const local = isoToLocalInput(rawValue);
+    if (!local || !local.includes('T')) {
+        return { date: local && /^\d{4}-\d{2}-\d{2}$/.test(local) ? local : '', time: '' };
+    }
+    const [date, time] = local.split('T');
+    return { date: date || '', time: (time || '').slice(0, 5) };
+}
+
+export function normalizeWeekDays(weekDaysVal) {
+    if (Array.isArray(weekDaysVal)) {
+        return weekDaysVal.map((d) => String(d).trim()).filter(Boolean);
+    }
+    if (typeof weekDaysVal === 'string') {
+        return weekDaysVal
+            .split(';')
+            .map((d) => d.trim())
+            .filter(Boolean);
+    }
+    return [];
+}
+
+/**
+ * Opens a record page in a new tab.
+ * @param {Function} generateUrl Resolves a page reference to a URL (NavigationMixin.GenerateUrl).
+ * @param {string} recordId Record to open.
+ * @param {string} objectApiName Object of the record.
+ */
+export async function openRecordInNewTab(generateUrl, recordId, objectApiName) {
+    if (!recordId) {
+        return;
+    }
+    let url;
+    try {
+        url = await generateUrl({
+            type: 'standard__recordPage',
+            attributes: { recordId, objectApiName, actionName: 'view' }
+        });
+    } catch {
+        url = '';
+    }
+    window.open(url || `/${recordId}`, '_blank', 'noopener,noreferrer');
+}

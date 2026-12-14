@@ -92,6 +92,18 @@ public class Queue_SchTestClass {
     }
 
     @IsTest
+    static void testGetTodayQueueSummary() {
+        System.runAs(getRunAsUser()) {
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Test.startTest();
+            Queue_Sch_Wrapper result = Queue_Sch_Support.getTodayQueueSummary(loc.Id);
+            Test.stopTest();
+            System.assertNotEquals(null, result.records, 'The checked-in customers should be listed');
+            System.assertEquals('03', result.nextTokenNumber, 'Two customers are checked in, so the next token is 03');
+        }
+    }
+
+    @IsTest
     static void testSetLocations() {
         System.runAs(getRunAsUser()) {
             Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];

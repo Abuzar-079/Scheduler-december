@@ -29,20 +29,65 @@ public without sharing class EventCalendarSyncHandler {
 
     private static String dayAbbreviation(Date d) {
         Integer offset = Math.mod(MONDAY_REFERENCE.daysBetween(d), 7);
-        if (offset < 0) offset += 7; // daysBetween can go negative for dates before the reference
+        if (offset < 0) {
+            offset += 7; // daysBetween can go negative for dates before the reference
+        }
         return DAY_ABBREVIATIONS[offset];
     }
 
-    // ---- Called from EventTrigger ----
+    // ---- Called from the triggers ----
 
+    /**
+     * @description Runs the calendar sync for the Event__c trigger.
+     */
+    public static void handleEventTrigger() {
+        if (Trigger.operationType == System.TriggerOperation.AFTER_INSERT) {
+            handleEventAfterInsert((List<Event__c>) Trigger.new);
+        } else if (Trigger.operationType == System.TriggerOperation.AFTER_UPDATE) {
+            handleEventAfterUpdate((List<Event__c>) Trigger.new, (Map<Id, Event__c>) Trigger.oldMap);
+        }
+    }
+
+    /**
+     * @description Runs the calendar sync for the Session_Exception__c trigger, covering both the previous and the
+     *              new parent event when an exception is moved.
+     */
+    public static void handleSessionExceptionTrigger() {
+        List<Session_Exception__c> changed = new List<Session_Exception__c>();
+        if (Trigger.new != null) {
+            changed.addAll((List<Session_Exception__c>) Trigger.new);
+        }
+        if (Trigger.old != null) {
+            changed.addAll((List<Session_Exception__c>) Trigger.old);
+        }
+        Set<Id> affectedEventIds = new Set<Id>();
+        for (Session_Exception__c sessionException : changed) {
+            if (sessionException.Event__c != null) {
+                affectedEventIds.add(sessionException.Event__c);
+            }
+        }
+        handleExceptionChange(affectedEventIds);
+    }
+
+    /**
+     * @description Creates calendar entries for new events that have the sync switched on.
+     * @param newRecords Inserted events.
+     */
     public static void handleEventAfterInsert(List<Event__c> newRecords) {
         Set<Id> idsToSync = new Set<Id>();
         for (Event__c evt : newRecords) {
-            if (evt.Create_Calendar_Events__c == true) idsToSync.add(evt.Id);
+            if (evt.Create_Calendar_Events__c == true) {
+                idsToSync.add(evt.Id);
+            }
         }
         syncForEvents(idsToSync);
     }
 
+    /**
+     * @description Refreshes calendar entries when the schedule, user, name or sync setting of an event changed.
+     * @param newRecords Updated events.
+     * @param oldMap Previous values by event Id.
+     */
     public static void handleEventAfterUpdate(List<Event__c> newRecords, Map<Id, Event__c> oldMap) {
         Set<Id> idsToSync = new Set<Id>();
         for (Event__c evt : newRecords) {
@@ -67,11 +112,17 @@ public without sharing class EventCalendarSyncHandler {
 
     // ---- Called from SessionExceptionTrigger ----
 
+    /**
+     * @description Refreshes calendar entries after session exceptions changed.
+     * @param affectedEventIds Ids of the affected events.
+     */
     public static void handleExceptionChange(Set<Id> affectedEventIds) {
-        if (affectedEventIds.isEmpty()) return;
+        if (affectedEventIds.isEmpty()) {
+            return;
+        }
         Set<Id> syncEnabledIds = new Set<Id>();
         for (Event__c evt : [
-            SELECT Id FROM Event__c WHERE Id IN :affectedEventIds AND Create_Calendar_Events__c = true
+            SELECT Id FROM Event__c WHERE Id IN :affectedEventIds AND Create_Calendar_Events__c = true WITH SYSTEM_MODE
         ]) {
             syncEnabledIds.add(evt.Id);
         }
@@ -81,23 +132,29 @@ public without sharing class EventCalendarSyncHandler {
     // ---- Core sync ----
 
     private static void syncForEvents(Set<Id> eventIds) {
-        if (eventIds == null || eventIds.isEmpty()) return;
+        if (eventIds == null || eventIds.isEmpty()) {
+            return;
+        }
 
         Map<Id, Event__c> events = new Map<Id, Event__c>([
             SELECT Id, Name, Start_Date__c, End_Date__c, Week_Days__c,
                    User__c, Create_Calendar_Events__c
             FROM Event__c
-            WHERE Id IN :eventIds
+            WHERE Id IN :eventIds WITH SYSTEM_MODE
         ]);
-        if (events.isEmpty()) return;
+        if (events.isEmpty()) {
+            return;
+        }
 
         Map<Id, List<Session_Exception__c>> excByEvent = new Map<Id, List<Session_Exception__c>>();
         for (Session_Exception__c se : [
             SELECT Id, Event__c, Original_Date__c, New_Date__c, Exception_Type__c
             FROM Session_Exception__c
-            WHERE Event__c IN :eventIds
+            WHERE Event__c IN :eventIds WITH SYSTEM_MODE
         ]) {
-            if (!excByEvent.containsKey(se.Event__c)) excByEvent.put(se.Event__c, new List<Session_Exception__c>());
+            if (!excByEvent.containsKey(se.Event__c)) {
+                excByEvent.put(se.Event__c, new List<Session_Exception__c>());
+            }
             excByEvent.get(se.Event__c).add(se);
         }
 
@@ -106,7 +163,9 @@ public without sharing class EventCalendarSyncHandler {
         Map<String, Event> desired = new Map<String, Event>();
 
         for (Event__c evt : events.values()) {
-            if (evt.Create_Calendar_Events__c != true || evt.User__c == null) continue;
+            if (evt.Create_Calendar_Events__c != true || evt.User__c == null) {
+                continue;
+            }
 
             List<Session_Exception__c> excs = excByEvent.containsKey(evt.Id)
                 ? excByEvent.get(evt.Id) : new List<Session_Exception__c>();
@@ -135,7 +194,7 @@ public without sharing class EventCalendarSyncHandler {
         for (Event e : [
             SELECT Id, WhatId, OwnerId, Subject, ActivityDate, StartDateTime, EndDateTime
             FROM Event
-            WHERE WhatId IN :eventIds AND ActivityDate != null
+            WHERE WhatId IN :eventIds AND ActivityDate != null WITH SYSTEM_MODE
         ]) {
             existingByKey.put(e.WhatId + '_' + e.ActivityDate, e);
         }
@@ -161,23 +220,26 @@ public without sharing class EventCalendarSyncHandler {
             }
         }
         for (String key : existingByKey.keySet()) {
-            if (!desired.containsKey(key)) toDelete.add(existingByKey.get(key));
+            if (!desired.containsKey(key)) {
+                toDelete.add(existingByKey.get(key));
+            }
         }
 
-        if (!toDelete.isEmpty()) delete toDelete;
-        if (!toInsert.isEmpty()) insert toInsert;
-        if (!toUpdate.isEmpty()) update toUpdate;
+        if (!toDelete.isEmpty()) {
+            delete as system toDelete;
+        }
+        if (!toInsert.isEmpty()) {
+            insert as system toInsert;
+        }
+        if (!toUpdate.isEmpty()) {
+            update as system toUpdate;
+        }
     }
 
     // Same day-matching logic as ClientRegistration.getRegistrations/hasExistingClass,
     // generalized to return the full set of dates instead of checking a single one.
     private static Set<Date> datesForEvent(Event__c evt, List<Session_Exception__c> excs) {
         Set<Date> result = new Set<Date>();
-
-        System.debug('datesForEvent evt.Id=' + evt.Id
-            + ' Start_Date__c=' + evt.Start_Date__c
-            + ' End_Date__c=' + evt.End_Date__c
-            + ' Week_Days__c=' + evt.Week_Days__c);
 
         if (evt.Start_Date__c != null && evt.End_Date__c != null && String.isNotBlank(evt.Week_Days__c)) {
             // Start_Date__c/End_Date__c are DateTime fields - normalize to Date once,
@@ -187,9 +249,10 @@ public without sharing class EventCalendarSyncHandler {
 
             Set<String> weekDays = new Set<String>();
             for (String d : evt.Week_Days__c.split(';')) {
-                if (String.isNotBlank(d)) weekDays.add(d.trim());
+                if (String.isNotBlank(d)) {
+                    weekDays.add(d.trim());
+                }
             }
-            System.debug('weekDays=' + weekDays + ' startDate=' + startDate + ' endDate=' + endDate);
 
             Set<Date> cancelledOrMovedAway = new Set<Date>();
             for (Session_Exception__c se : excs) {

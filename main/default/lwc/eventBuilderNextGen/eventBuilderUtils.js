@@ -3,90 +3,15 @@
  * scoped locally inside the standalone eventBuilderNextGen component bundle.
  */
 
-const BADGE_PALETTES = [
-    { bg: '#1D4ED8', bgEnd: '#1E40AF', ring: 'rgba(29, 78, 216, 0.24)' },
-    { bg: '#0F766E', bgEnd: '#115E59', ring: 'rgba(15, 118, 110, 0.24)' },
-    { bg: '#6D28D9', bgEnd: '#5B21B6', ring: 'rgba(109, 40, 217, 0.24)' },
-    { bg: '#B45309', bgEnd: '#92400E', ring: 'rgba(180, 83, 9, 0.24)' },
-    { bg: '#BE123C', bgEnd: '#9F1239', ring: 'rgba(190, 18, 60, 0.24)' },
-    { bg: '#1E3A8A', bgEnd: '#172554', ring: 'rgba(30, 58, 138, 0.24)' },
-    { bg: '#047857', bgEnd: '#065F46', ring: 'rgba(4, 120, 87, 0.24)' }
-];
+import { getNameInitials, normalizeWeekDays } from 'c/schedulerUtilsSch';
 
-export const WEEKDAY_LIST = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export { extractErrorMessage, isoToLocalInput, normalizeWeekDays, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
 
 export function getEventInitials(name) {
-    if (!name || typeof name !== 'string') {
-        return 'EB';
-    }
-    const cleaned = name.trim().replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
-    if (!cleaned) {
-        return 'EB';
-    }
-    const words = cleaned.split(/\s+/).filter(Boolean);
-    if (words.length >= 2) {
-        return `${words[0][0]}${words[1][0]}`.toUpperCase();
-    }
-    return words[0].slice(0, 2).toUpperCase();
+    return getNameInitials(name, 'EB');
 }
 
-export function getEventBadgeTheme(seedText) {
-    const str = String(seedText || 'Event');
-    let hash = 0;
-    for (let i = 0; i < str.length; i += 1) {
-        hash = (hash * 31 + str.charCodeAt(i)) % 997;
-    }
-    return BADGE_PALETTES[Math.abs(hash) % BADGE_PALETTES.length];
-}
-
-export function getEventBadgeStyle(seedText) {
-    const t = getEventBadgeTheme(seedText);
-    return `background:linear-gradient(135deg, ${t.bg} 0%, ${t.bgEnd} 100%);color:#FFFFFF;box-shadow:0 4px 12px ${t.ring}, 0 0 0 2.5px #FFFFFF, 0 0 0 4px ${t.ring};`;
-}
-
-export function extractErrorMessage(error) {
-    if (!error) {
-        return 'An unexpected error occurred.';
-    }
-    if (typeof error === 'string') {
-        return error;
-    }
-    if (Array.isArray(error.body)) {
-        return error.body.map((e) => e.message).filter(Boolean).join('; ');
-    }
-    if (error.body && typeof error.body.message === 'string') {
-        return error.body.message;
-    }
-    if (typeof error.message === 'string') {
-        return error.message;
-    }
-    return 'An unexpected error occurred.';
-}
-
-export function isoToLocalInput(rawValue) {
-    if (!rawValue) {
-        return '';
-    }
-    const str = String(rawValue).trim();
-    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str)) {
-        return str;
-    }
-    const parsed = new Date(str);
-    if (Number.isNaN(parsed.getTime())) {
-        return str.length >= 16 ? str.slice(0, 16) : '';
-    }
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-}
-
-export function splitIsoToDateAndTime(rawValue) {
-    const local = isoToLocalInput(rawValue);
-    if (!local || !local.includes('T')) {
-        return { date: local && /^\d{4}-\d{2}-\d{2}$/.test(local) ? local : '', time: '' };
-    }
-    const [date, time] = local.split('T');
-    return { date: date || '', time: (time || '').slice(0, 5) };
-}
+export const WEEKDAY_LIST = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function combineDateAndTime(dateStr, timeStr, fallbackTime = '09:00') {
     if (!dateStr) {
@@ -174,19 +99,6 @@ export function timeStringToMs(timeStr) {
         return null;
     }
     return (h * 3600 + m * 60 + s) * 1000;
-}
-
-export function normalizeWeekDays(weekDaysVal) {
-    if (Array.isArray(weekDaysVal)) {
-        return weekDaysVal.map((d) => String(d).trim()).filter(Boolean);
-    }
-    if (typeof weekDaysVal === 'string') {
-        return weekDaysVal
-            .split(';')
-            .map((d) => d.trim())
-            .filter(Boolean);
-    }
-    return [];
 }
 
 export function extractJsonArray(text) {

@@ -107,6 +107,19 @@ public with sharing class Queue_Sch_Support {
         }
     }
 
+    /**
+     * @description Returns the customers checked in today at a location, with the token being served and the next token.
+     *              Unlike getQueueRecords this is not cached, so the screen always shows the current queue.
+     * @param location Id of the location.
+     * @return Queue records, current token registration and next token number.
+     */
+    @AuraEnabled
+    public static Queue_Sch_Wrapper getTodayQueueSummary(String location){
+        Queue_Sch_Wrapper summary = getQueueRecords(location);
+        summary.nextTokenNumber = Queue_Sch_RecordHelper.getNextTokenNumber(location);
+        return summary;
+    }
+
     @AuraEnabled
     public static Queue_Sch_Wrapper setLocations(String location){
         Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
