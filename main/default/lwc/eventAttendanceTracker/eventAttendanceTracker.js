@@ -10,8 +10,7 @@ import generateCheckinToken from '@salesforce/apex/ClientRegistration.generateCh
 import rescheduleSession from '@salesforce/apex/ClientRegistration.rescheduleSession';
 import getSessionException from '@salesforce/apex/ClientRegistration.getSessionException';
 import checkDateAvailability from '@salesforce/apex/ClientRegistration.checkDateAvailability';
-import { loadScript } from 'lightning/platformResourceLoader';
-import QR_LIB from '@salesforce/resourceUrl/QRCodeJS';
+import { createQrDataUrl } from 'c/qrCodeSch';
 import MeetingUrl from '@salesforce/label/c.Site_SCH';
 
 
@@ -40,16 +39,10 @@ export default class EventAttendanceTracker extends LightningElement {
                 : [];
         });
         this.eventWeekDaysMap = map;
+        } else if (error) {
+            this.showToast('Failed to load events', 'error');
         }
     }
-    qrLibLoaded = false;
-
-connectedCallback() {
-    if (this.qrLibLoaded) return;
-    loadScript(this, QR_LIB)
-        .then(() => { this.qrLibLoaded = true; })
-        .catch(e => console.error('QR lib failed to load', e));
-}
 
     handleEventChange(event) {
         this.selectedEventId = event.detail.value;
@@ -57,11 +50,7 @@ connectedCallback() {
     }
 
     handleDateChange(event) {
-        console.log('in herehandledate chnage');
          this.selectedDate =  event.target.value;
-       console.log(' event.target.value: '+ event.target.value);
-       console.log('this.selectedDate: '+this.selectedDate);
-        console.log('this.selectedEventId: '+this.selectedEventId);
         if (this.selectedEventId) this.loadAttendance();
     }
 
@@ -125,7 +114,6 @@ connectedCallback() {
     }
 
     /*async loadAttendance() {
-        console.log('in here');
         this.isLoading = true;
         this.isDirty = false;
         this.rows = [];
@@ -135,9 +123,6 @@ connectedCallback() {
                 getAttendanceForDate({ eventId: this.selectedEventId, attendanceDate: this.selectedDate })
             ]);
             const attMap = {};
-            console.log('regs:'+regs);
-            console.log('regs:',regs);
-            console.log('regs:'+JSON.stringify(regs));
             attendance.forEach(a => { attMap[a.Registration__c] = a.Status__c; });
             this.rows = regs.map(r => this.enrichRow({
                 regId: r.Id,
@@ -148,7 +133,7 @@ connectedCallback() {
                 RegNumber: r.Name
             }));
             this.snapshot = JSON.parse(JSON.stringify(this.rows));
-        } catch (e) {
+        } catch {
             this.showToast('Failed to load data', 'error');
         } finally {
             this.isLoading = false;
@@ -169,7 +154,6 @@ async loadAttendance() {
             getSessionException({ eventId: this.selectedEventId, attendanceDate: this.selectedDate })
         ]);
         this.sessionException = exc;
-        console.log('exc:', JSON.stringify(exc), 'selectedDate:', this.selectedDate);
         /*const attMap = {};
         attendance.forEach(a => { attMap[a.Registration__c] = a.Status__c; });
         this.rows = regs.map(r => this.enrichRow({
@@ -201,7 +185,7 @@ async loadAttendance() {
             }));
         }
         this.snapshot = JSON.parse(JSON.stringify(this.rows));
-    } catch (e) {
+    } catch {
         this.showToast('Failed to load data', 'error');
     } finally {
         this.isLoading = false;
@@ -334,7 +318,6 @@ nextWeek() {
 
 async _loadDashboard() {
     if (!this.selectedEventId || !this.dashWeekStart) return;
-    console.log('in dashboard');
     this.isDashboardLoading = true;
     try {
         const weekStartStr = this._toISODate(this.dashWeekStart);
@@ -401,7 +384,7 @@ this.weekTotals = {
         ? Math.round(((totals.present + totals.late) / totalMarked) * 100)
         : 0
 };
-    } catch (e) {
+    } catch {
         this.showToast('Failed to load dashboard', 'error');
     } finally {
         this.isDashboardLoading = false;
@@ -454,10 +437,7 @@ async copyToNextSession() {
         this.rows.forEach(r => { previousStatuses[r.regId] = r.status; });
 
         // Update date — triggers native input to reflect new value
-         console.log('fromDate bfr:', this.selectedDate);
         this.selectedDate = nextDate;
-        console.log('weekDays:', this.eventWeekDaysMap[this.selectedEventId]);
-        console.log('fromDate aftr:', this.selectedDate);
         this._syncDateInput(nextDate);
 
         // Load registrations for the new date
@@ -547,7 +527,7 @@ async _loadExportData() {
             startDate: this.exportStartDate,
             endDate:   this.exportEndDate
         });
-    } catch (e) {
+    } catch {
         this.showToast('Failed to load export data', 'error');
     } finally {
         this.isExportLoading = false;
@@ -701,8 +681,7 @@ async openQRModal() {
         // Replace with your actual Experience Site URL + page path
         const baseUrl = MeetingUrl;//'https://aqxolt-base-dev-ed.develop.my.site.com/portal';//https://orgfarm-789c96e320-dev-ed.develop.my.site.com/checkin
         this.qrUrl    = `${baseUrl}?token=${this.qrToken}`;
-        this._renderQR();
-    } catch (e) {
+    } catch {
         this.showToast('Failed to generate QR code', 'error');
     } finally {
         this.isGenQR = false;
@@ -711,25 +690,8 @@ async openQRModal() {
 
 closeQRModal() { this.showQRModal = false; }
 
-_renderQR() {
-    setTimeout(() => {
-        if (!this.qrLibLoaded || !window.QRCode) {
-            // Library not ready yet — retry once
-            setTimeout(() => this._renderQR(), 300);
-            return;
-        }
-        const container = this.template.querySelector('.qr-canvas-wrap');
-        if (!container) return;
-        container.innerHTML = '';
-        new window.QRCode(container, {
-            text:         this.qrUrl,
-            width:        220,
-            height:       220,
-            colorDark:    '#1a1a2e',
-            colorLight:   '#ffffff',
-            correctLevel: window.QRCode.CorrectLevel.H
-        });
-    }, 100);
+get qrImage() {
+    return createQrDataUrl(this.qrUrl, { dark: '#1a1a2e' });
 }
 stopProp(event) { event.stopPropagation(); }
 
@@ -778,7 +740,7 @@ async handleRescheduleDateChange(event) {
             onDate: this.rescheduleNewDate
         });
         this.rescheduleDateConflict = !available;
-    } catch (e) {
+    } catch {
         // fail open — server-side check in rescheduleSession is still authoritative
     } finally {
         this.isCheckingDate = false;

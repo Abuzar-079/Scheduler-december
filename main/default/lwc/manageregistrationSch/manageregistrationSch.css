@@ -1,14 +1,23 @@
-/* eslint-disable */
-.slds-notify {
-    margin: 1rem 0;
+/* Design values of this component. Change a value here to restyle every rule that uses it. */
+:host {
+    --sch-color-ddd: #ddd;
+    --sch-radius-8px: 8px;
+    --sch-radius-15px: 15px;
+    --sch-size-1px: 1px;
+    --sch-size-1rem: 1rem;
+    --sch-size-100pct: 100%;
+}
+
+.notice {
+    margin: var(--sch-size-1rem) 0;
 }
 .slds-card-extra {
-    width: 100%;
-    border-radius: 15px;
-    border: 1px solid #ddd;
+    width: var(--sch-size-100pct);
+    border-radius: var(--sch-radius-15px);
+    border: var(--sch-size-1px) solid var(--sch-color-ddd);
 }
 .card-shadow {
-    border-radius: 8px;
+    border-radius: var(--sch-radius-8px);
 }
 .fade-out {
     animation: hideToast 5s forwards;

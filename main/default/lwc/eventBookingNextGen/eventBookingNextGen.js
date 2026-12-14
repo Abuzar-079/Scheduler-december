@@ -13,8 +13,8 @@ import getUpdateReg from '@salesforce/apex/EventBooking_Sch.getUpdateReg';
 import fetchActiveEvents from '@salesforce/apex/SelfCheckInAndCheckOut.fetchActiveEvents';
 import fetchEventandRegs from '@salesforce/apex/SelfCheckInAndCheckOut.fetchEventandRegs';
 import fetchSearchRegs from '@salesforce/apex/SelfCheckInAndCheckOut.fetchSearchRegs';
-import saveCheckInRegs from '@salesforce/apex/SelfCheckInAndCheckOut.save_CheckInRegs';
-import saveCheckOutRegs from '@salesforce/apex/SelfCheckInAndCheckOut.save_CheckOutRegs';
+import saveCheckInRegs from '@salesforce/apex/SelfCheckInAndCheckOut.saveCheckInRegs';
+import saveCheckOutRegs from '@salesforce/apex/SelfCheckInAndCheckOut.saveCheckOutRegs';
 // ClientRegistration Apex (Attendance & Client Intake)
 import getAttendanceEvents from '@salesforce/apex/ClientRegistration.getEvents';
 import getRegistrations from '@salesforce/apex/ClientRegistration.getRegistrations';
@@ -26,7 +26,7 @@ import generateCheckinToken from '@salesforce/apex/ClientRegistration.generateCh
 import getAllInitDetails from '@salesforce/apex/ClientRegistration.getAllInitDetails';
 import getAllContactDetailsEO from '@salesforce/apex/ClientRegistration.getContactDetailsEO';
 import getSearchRecordEO from '@salesforce/apex/ClientRegistration.getSearchRecord';
-import SaveRecordsEO from '@salesforce/apex/ClientRegistration.SaveContactsEO';
+import SaveRecordsEO from '@salesforce/apex/ClientRegistration.saveContactsEO';
 import getConsentSettings from '@salesforce/apex/ClientRegistration.getConsentSettings';
 
 import {
@@ -47,7 +47,8 @@ import {
     buildQrSvgDataUri,
     buildCsvContent,
     buildBookingIcsContent,
-    triggerTextDownload
+    triggerTextDownload,
+    startTimer
 } from './eventBookingUtils';
 import { createEventBookingAxo } from './eventBookingAxo';
 
@@ -214,7 +215,7 @@ export default class EventBookingNextGen extends LightningElement {
             if (Array.isArray(parsed)) {
                 this.savedEventIds = parsed;
             }
-        } catch (e) {
+        } catch {
             this.savedEventIds = [];
         }
     }
@@ -222,7 +223,7 @@ export default class EventBookingNextGen extends LightningElement {
     persistSavedIds() {
         try {
             window.localStorage.setItem(SAVED_EVENTS_STORAGE_KEY, JSON.stringify(this.savedEventIds));
-        } catch (e) {
+        } catch {
             // Ignored cleanly
         }
     }
@@ -267,8 +268,8 @@ export default class EventBookingNextGen extends LightningElement {
 
         try {
             const [daysRes, detailRes] = await Promise.all([
-                getAllDaysCon({ EventId: eventId, RegId: '' }),
-                getEventDetail({ eventId, zoneId: '', LocId: '' })
+                getAllDaysCon({ eventId, regId: '' }),
+                getEventDetail({ eventId, zoneId: '', locId: '' })
             ]);
             this.selectedEventRecord = daysRes?.Event || this.findCatalogEventById(eventId) || {};
             this.scheduleErrMsg = daysRes?.errMsg || '';
@@ -1144,15 +1145,14 @@ export default class EventBookingNextGen extends LightningElement {
         const val = event.target.value;
         this.deskSearchText = val;
         clearTimeout(this._deskSearchTimer);
-        // eslint-disable-next-line @lwc/lwc/no-async-operation
-        this._deskSearchTimer = setTimeout(async () => {
+        this._deskSearchTimer = startTimer(async () => {
             if (!this.deskSelectedEventId) {
                 return;
             }
             if (val.trim().length >= 2) {
                 try {
                     this.deskAllWraps = (await fetchSearchRegs({ regName: val.trim(), evtId: this.deskSelectedEventId })) || [];
-                } catch (e) {
+                } catch {
                     this.deskAllWraps = [];
                 }
             } else if (!val.trim()) {
@@ -1239,7 +1239,7 @@ export default class EventBookingNextGen extends LightningElement {
         }
         this.isLoading = true;
         try {
-            await getUpdateReg({ RegId: this.deskCancelRow.id });
+            await getUpdateReg({ regId: this.deskCancelRow.id });
             this.deskCancelRow = null;
             await this.loadDeskData();
             this.toast('Cancelled', 'Registration status updated to Cancelled.', 'info');
@@ -1414,7 +1414,7 @@ export default class EventBookingNextGen extends LightningElement {
                 };
             });
             this.attWeekTotals = totals;
-        } catch (err) {
+        } catch {
             // Optional weekly breakdown
         }
     }
@@ -1603,7 +1603,7 @@ export default class EventBookingNextGen extends LightningElement {
             return;
         }
         try {
-            const res = await getSearchRecordEO({ searchString: val.trim(), IsChild: false, Family: '' });
+            const res = await getSearchRecordEO({ searchString: val.trim(), isChild: false, family: '' });
             this.intakeSearchResults = (res || []).map((r, i) => ({
                 ...r,
                 initials: getEventInitials(r.Name),
@@ -1627,7 +1627,7 @@ export default class EventBookingNextGen extends LightningElement {
         this.intakeParentId = rec.Id;
         this.isLoading = true;
         try {
-            const res = await getAllContactDetailsEO({ ConId: rec.Id });
+            const res = await getAllContactDetailsEO({ conId: rec.Id });
             this.intakeParent = {
                 ...emptyClient(),
                 ...(res?.ParentClient || {}),
@@ -1707,10 +1707,10 @@ export default class EventBookingNextGen extends LightningElement {
         this.bannerError = '';
         try {
             const res = await SaveRecordsEO({
-                ParentClient: JSON.stringify(this.intakeParent),
-                ChildClientsJson: this.intakeChildren.map((c) => JSON.stringify(c.data)),
-                ConsentGiven: this.intakeRequireConsent ? this.intakeConsentAccepted : false,
-                ConsentMessage: this.intakeConsentMessage
+                parentClient: JSON.stringify(this.intakeParent),
+                childClientsJson: this.intakeChildren.map((c) => JSON.stringify(c.data)),
+                consentGiven: this.intakeRequireConsent ? this.intakeConsentAccepted : false,
+                consentMessage: this.intakeConsentMessage
             });
             if (res?.errMsg) {
                 this.bannerError = res.errMsg;
@@ -1952,8 +1952,7 @@ export default class EventBookingNextGen extends LightningElement {
             this.showSearchDropdown = false;
             return;
         }
-        // eslint-disable-next-line @lwc/lwc/no-async-operation
-        this._searchDebounce = setTimeout(async () => {
+        this._searchDebounce = startTimer(async () => {
             try {
                 const list = await getSearchRecords({ searchString: val.trim() });
                 this.clientSearchResults = (list || []).map((w) => ({ ...w, initials: getEventInitials(w.Name) }));
@@ -1979,7 +1978,7 @@ export default class EventBookingNextGen extends LightningElement {
             const list = family && family.length > 0 ? family : [picked];
             this.selectedContactList = list.map((c, i) => ({ ...c, isSelected: i === 0 }));
             this.syncAdditionalAttendeeRows();
-        } catch (err) {
+        } catch {
             this.selectedContactList = [{ ...picked, isSelected: true }];
         } finally {
             this.isLoading = false;
