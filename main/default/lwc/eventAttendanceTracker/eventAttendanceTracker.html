@@ -1,6 +1,5 @@
 <template>
   <div class="at-wrap">
-    <!--<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>-->
 
     <div class="at-topbar">
       <div class="at-brand">
@@ -165,7 +164,9 @@
                     Registrants scan this code to mark themselves present for today's session.
                     Valid for 24 hours.
                 </p>
-                <div class="qr-canvas-wrap"></div>
+                <div class="qr-canvas-wrap">
+                    <img lwc:if={qrImage} class="qr-image" src={qrImage} alt="QR code for check-in" />
+                </div>
                 <div class="qr-url-wrap">
                     <input class="qr-url-input" type="text" readonly value={qrUrl} />
                     <button class="btn-copy-url" onclick={copyQRUrl}>Copy link</button>

@@ -1,9 +1,18 @@
+/**
+ * @description Agent action that lists the bookable slots of an event.
+ */
 global with sharing class GetEventScheduleAction {
+    /**
+     * @description Event whose schedule is requested.
+     */
     @JsonAccess(serializable='always' deserializable='always')
     global class ScheduleRequest {
         @InvocableVariable(required=true description='The Event Id the user has chosen, from a prior Search Events result.')
         global String eventId;
     }
+    /**
+     * @description One bookable slot.
+     */
     @JsonAccess(serializable='always' deserializable='always')
     global class ScheduleSlot {
         @InvocableVariable global String zoneId;
@@ -14,6 +23,11 @@ global with sharing class GetEventScheduleAction {
         @InvocableVariable global Integer availableSpots;
     }
 
+    /**
+     * @description Returns the bookable slots of each requested event.
+     * @param requests Requests passed in by the agent or flow.
+     * @return Slots for each request.
+     */
     @InvocableMethod(label='Get Event Schedule' description='Given an event Id, returns the available date/time slots and locations a customer can choose from to register for that event.')
     global static List<List<ScheduleSlot>> getEventSchedule(List<ScheduleRequest> requests) {
         String eventId = requests[0].eventId;

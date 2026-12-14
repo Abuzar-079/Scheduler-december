@@ -39,7 +39,7 @@ public class EventBooking_SchTestClass_Additional {
             EventBooking_Sch.DateColumn dateCol = new EventBooking_Sch.DateColumn();
             System.assertEquals(false, dateCol.isSelect, 'isSelect should be false by default');
 
-            EventBooking_Sch.resultWrapper resWrap = new EventBooking_Sch.resultWrapper();
+            EventBooking_Sch.ResultWrapper resWrap = new EventBooking_Sch.ResultWrapper();
             System.assertNotEquals(null, resWrap.parentRegs, 'parentRegs should be initialized');
             System.assertNotEquals(null, resWrap.childRegs, 'childRegs should be initialized');
             System.assertNotEquals(null, resWrap.resultRegs, 'resultRegs should be initialized');
