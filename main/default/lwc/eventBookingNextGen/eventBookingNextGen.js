@@ -23,6 +23,7 @@ import saveAttendance from '@salesforce/apex/ClientRegistration.saveAttendance';
 import getWeeklyAttendanceSummary from '@salesforce/apex/ClientRegistration.getWeeklyAttendanceSummary';
 import getAttendanceForDateRange from '@salesforce/apex/ClientRegistration.getAttendanceForDateRange';
 import generateCheckinToken from '@salesforce/apex/ClientRegistration.generateCheckinToken';
+import getCheckinPageUrl from '@salesforce/apex/ClientRegistration.getCheckinPageUrl';
 import getAllInitDetails from '@salesforce/apex/ClientRegistration.getAllInitDetails';
 import getAllContactDetailsEO from '@salesforce/apex/ClientRegistration.getContactDetailsEO';
 import getSearchRecordEO from '@salesforce/apex/ClientRegistration.getSearchRecord';
@@ -160,6 +161,7 @@ export default class EventBookingNextGen extends LightningElement {
     @track attDashboardDays = [];
     @track attWeekTotals = { present: 0, late: 0, absent: 0, unmarked: 0 };
     @track attCheckinToken = '';
+    attCheckinPageUrl = '';
 
     // ---- Client Intake ----
     @track intakeParent = emptyClient();
@@ -1323,8 +1325,7 @@ export default class EventBookingNextGen extends LightningElement {
         if (!this.attCheckinToken) {
             return '';
         }
-        const origin = typeof window !== 'undefined' && window.location ? window.location.origin : '';
-        return `${origin}/lightning/n/SelfCheckIn?c__token=${encodeURIComponent(this.attCheckinToken)}`;
+        return `${this.attCheckinPageUrl}?c__token=${encodeURIComponent(this.attCheckinToken)}`;
     }
     get attCheckinQrImg() {
         return buildQrSvgDataUri(this.attCheckinUrl || this.attCheckinToken);
@@ -1532,6 +1533,7 @@ export default class EventBookingNextGen extends LightningElement {
         }
         this.isLoading = true;
         try {
+            this.attCheckinPageUrl = await getCheckinPageUrl();
             this.attCheckinToken = await generateCheckinToken({ eventId: this.attSelectedEventId });
             this.toast('Token Ready', 'Self check-in QR generated.', 'success');
         } catch (err) {

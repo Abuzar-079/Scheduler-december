@@ -681,8 +681,8 @@ async openQRModal() {
         // Replace with your actual Experience Site URL + page path
         const baseUrl = MeetingUrl;//'https://aqxolt-base-dev-ed.develop.my.site.com/portal';//https://orgfarm-789c96e320-dev-ed.develop.my.site.com/checkin
         this.qrUrl    = `${baseUrl}?token=${this.qrToken}`;
-    } catch {
-        this.showToast('Failed to generate QR code', 'error');
+    } catch (e) {
+        this.showToast(e.body?.message || 'Failed to generate QR code', 'error');
     } finally {
         this.isGenQR = false;
     }

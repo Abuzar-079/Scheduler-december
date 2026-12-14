@@ -459,36 +459,22 @@ disconnectedCallback() {
     // --------------------------------------------------------------------------
     // PayPal Iframe Communication (LWS Structured Clone Safe)
     // --------------------------------------------------------------------------
-    async handleIframeLoaded(event) {
+    // The page reads the PayPal client ID itself; only the gateway and the currency are passed to it.
+    get payPalFrameSrc() {
+        const separator = this.vfFrameUrl.includes('?') ? '&' : '?';
+        const gateway = encodeURIComponent(this._gatewayId || this.gatewayName || '');
+        return `${this.vfFrameUrl}${separator}gateway=${gateway}&currency=${encodeURIComponent(this.currency || '')}`;
+    }
+
+    handleIframeLoaded(event) {
         if (event && event.source) {
             this.paypalIframeWindow = event.source;
         }
 
-        try {
-            let clientId = '';
-            const queryId = this._gatewayId || this.gatewayName;
-            if (queryId) {
-                try {
-                    const config = await getGatewayConfiguration({ gatewayId: queryId, gatewayName: this.gatewayName || '' });
-                    if (config && config.apiLoginId) {
-                        clientId = config.apiLoginId;
-                    }
-                } catch (e) {
-                    console.warn('>> [pciCardFields] getGatewayConfiguration notice:', e);
-                }
-            }
-            if (clientId) {
-                this.postToPayPal({
-                    type: 'INIT_PAYPAL',
-                    clientId: String(clientId).trim(),
-                    amount: this.amount,
-                    currency: this.currency,
-                    countryCode: this.countryCode
-                });
-            }
-        } catch (err) {
-            console.error('>> [pciCardFields] PayPal Init Notice:', err);
-        }
+        this.postToPayPal({
+            type: 'INIT_PAYPAL',
+            amount: this.amount
+        });
     }
 
     handleIframeMouseDown(event) {

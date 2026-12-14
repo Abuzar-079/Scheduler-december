@@ -55,14 +55,18 @@ public with sharing class QueueExpertNoteActionSupport {
 
     private static void insertRequestedNote(Id parentId, Note requestedNote) {
         QueueExpertAccessSupport.assertNoteCreateAccess(parentId);
-        List<Note> safeNotes = getSafeNotes(
-            buildNoteForInsert(parentId, requestedNote),
-            AccessType.CREATABLE,
-            parentId
-        );
-        if (!safeNotes.isEmpty()) {
+        if (Schema.sObjectType.Registration_SCH__c.isAccessible()
+            && Schema.sObjectType.Note.isCreateable()
+            && Schema.sObjectType.Note.fields.ParentId.isCreateable()
+            && Schema.sObjectType.Note.fields.Title.isCreateable()
+            && Schema.sObjectType.Note.fields.Body.isCreateable()) {
+            Note noteToInsert = new Note(
+                ParentId = parentId,
+                Title = requestedNote.Title.trim(),
+                Body = requestedNote.Body
+            );
             QueueExpertAccessSupport.saveInsertResult(
-                Database.insert(safeNotes[0], false, AccessLevel.USER_MODE),
+                Database.insert(noteToInsert, false, AccessLevel.USER_MODE),
                 'Unable to save the note.'
             );
         }
@@ -76,52 +80,22 @@ public with sharing class QueueExpertNoteActionSupport {
             throw new AuraHandledException('Mismatched note parent record.');
         }
         QueueExpertAccessSupport.assertNoteUpdateAccess(parentId);
-
-        List<Note> safeNotes = getSafeNotes(
-            buildSafeNoteForUpdate(existingNote.Id, parentId, requestedNote),
-            AccessType.UPDATABLE,
-            parentId
-        );
-        if (!safeNotes.isEmpty()) {
+        if (Schema.sObjectType.Note.isUpdateable()
+            && Schema.sObjectType.Note.fields.Title.isUpdateable()
+            && Schema.sObjectType.Note.fields.Body.isUpdateable()) {
+            // The parent is checked above and never changes: Salesforce does not allow a note to move to another record.
+            Note noteToUpdate = new Note(
+                Id = existingNote.Id,
+                Title = requestedNote.Title.trim(),
+                Body = requestedNote.Body
+            );
             QueueExpertAccessSupport.saveUpdateResult(
-                Database.update(safeNotes[0], false, AccessLevel.USER_MODE),
+                Database.update(noteToUpdate, false, AccessLevel.USER_MODE),
                 'Unable to save the note.'
             );
         }
     }
 
-    private static Note buildNoteForInsert(Id parentId, Note requestedNote) {
-        return new Note(
-            ParentId = parentId,
-            Title = requestedNote.Title.trim(),
-            Body = requestedNote.Body
-        );
-    }
-
-    private static List<Note> getSafeNotes(Note noteRecord, AccessType accessType, Id parentId) {
-        List<SObject> safeList = FLSHelperSch.getSafeRecords(
-            new List<Note>{ noteRecord },
-            'Note',
-            accessType
-        );
-        List<Note> typedList = new List<Note>();
-        for (SObject safeRecord : safeList) {
-            typedList.add(restoreRequiredNoteFields((Note)safeRecord, noteRecord.Title, parentId));
-        }
-        return typedList;
-    }
-
-    private static Note restoreRequiredNoteFields(Note safeNote, String title, Id parentId) {
-        restoreRequiredNoteField(safeNote, 'ParentId', parentId);
-        restoreRequiredNoteField(safeNote, 'Title', title);
-        return safeNote;
-    }
-
-    private static void restoreRequiredNoteField(Note safeNote, String fieldName, Object fieldValue) {
-        if (fieldValue != null && !safeNote.getPopulatedFieldsAsMap().containsKey(fieldName)) {
-            safeNote.put(fieldName, fieldValue);
-        }
-    }
     /**
      * @description Deletes a supported related record and returns an action wrapper.
      * @param raId Related record identifier to delete.
@@ -145,19 +119,4 @@ public with sharing class QueueExpertNoteActionSupport {
             throw new AuraHandledException('Invalid note payload.');
         }
     }
-
-    private static Note buildSafeNoteForUpdate(Id noteId, Id parentId, Note requestedNote) {
-        Note noteToUpdate = new Note(Id = noteId);
-        if (Schema.sObjectType.Note.fields.ParentId.isUpdateable()) {
-            noteToUpdate.ParentId = parentId;
-        }
-        if (Schema.sObjectType.Note.fields.Title.isUpdateable()) {
-            noteToUpdate.Title = requestedNote.Title.trim();
-        }
-        if (Schema.sObjectType.Note.fields.Body.isUpdateable()) {
-            noteToUpdate.Body = requestedNote.Body;
-        }
-        return noteToUpdate;
-    }
-
 }

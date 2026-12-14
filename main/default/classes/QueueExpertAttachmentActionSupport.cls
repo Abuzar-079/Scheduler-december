@@ -57,10 +57,7 @@ public with sharing class QueueExpertAttachmentActionSupport {
         validateUploadInput(request.fileName, request.base64Data, request.contentType);
         QueueExpertAccessSupport.assertAttachmentCreateAccess(parentId);
 
-        List<Attachment> typedList = getSafeAttachments(
-            buildAttachmentRecord(parentId, request, decodeAttachmentBody(request.base64Data))
-        );
-        insertSafeAttachments(typedList);
+        insertAttachment(parentId, request, decodeAttachmentBody(request.base64Data));
         return getAttachmentsByParent(parentId);
     }
 
@@ -71,51 +68,26 @@ public with sharing class QueueExpertAttachmentActionSupport {
         return parentId;
     }
 
-    private static Attachment buildAttachmentRecord(Id parentId, QueueExpertUploadFileRequest request, Blob attachmentBody) {
-        return new Attachment(
-            ParentId = parentId,
-            Body = attachmentBody,
-            Name = request.fileName.trim(),
-            ContentType = request.contentType.trim().toLowerCase()
-        );
-    }
-
-    private static List<Attachment> getSafeAttachments(Attachment attachmentRecord) {
-        List<SObject> safeList = FLSHelperSch.getSafeRecords(
-            new List<Attachment>{ attachmentRecord },
-            'Attachment',
-            AccessType.CREATABLE
-        );
-        List<Attachment> typedList = new List<Attachment>();
-        for (SObject safeRecord : safeList) {
-            typedList.add(restoreRequiredAttachmentFields((Attachment)safeRecord, attachmentRecord));
-        }
-        return typedList;
-    }
-
-    private static Attachment restoreRequiredAttachmentFields(Attachment safeRecord, Attachment sourceRecord) {
-        restoreRequiredAttachmentField(safeRecord, 'ParentId', sourceRecord.ParentId);
-        restoreRequiredAttachmentField(safeRecord, 'Body', sourceRecord.Body);
-        restoreRequiredAttachmentField(safeRecord, 'Name', sourceRecord.Name);
-        restoreRequiredAttachmentField(safeRecord, 'ContentType', sourceRecord.ContentType);
-        return safeRecord;
-    }
-
-    private static void restoreRequiredAttachmentField(Attachment safeRecord, String fieldName, Object fieldValue) {
-        if (fieldValue != null && !safeRecord.getPopulatedFieldsAsMap().containsKey(fieldName)) {
-            safeRecord.put(fieldName, fieldValue);
-        }
-    }
-
-    private static void insertSafeAttachments(List<Attachment> typedList) {
-        if (!typedList.isEmpty()) {
-            List<Database.SaveResult> saveResults = Database.insert(typedList, false, AccessLevel.USER_MODE);
+    private static void insertAttachment(Id parentId, QueueExpertUploadFileRequest request, Blob attachmentBody) {
+        if (Schema.sObjectType.Registration_SCH__c.isAccessible()
+            && Schema.sObjectType.Attachment.isCreateable()
+            && Schema.sObjectType.Attachment.fields.ParentId.isCreateable()
+            && Schema.sObjectType.Attachment.fields.Body.isCreateable()
+            && Schema.sObjectType.Attachment.fields.Name.isCreateable()
+            && Schema.sObjectType.Attachment.fields.ContentType.isCreateable()) {
+            Attachment attachmentToInsert = new Attachment(
+                ParentId = parentId,
+                Body = attachmentBody,
+                Name = request.fileName.trim(),
+                ContentType = request.contentType.trim().toLowerCase()
+            );
             QueueExpertAccessSupport.saveInsertResult(
-                saveResults[0],
+                Database.insert(attachmentToInsert, false, AccessLevel.USER_MODE),
                 'Unable to upload the attachment.'
             );
         }
     }
+
     /**
      * @description Returns an attachment that is accessible for deletion.
      * @param relatedRecordId Attachment identifier to validate.

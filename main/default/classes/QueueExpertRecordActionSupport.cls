@@ -91,6 +91,7 @@ public with sharing class QueueExpertRecordActionSupport {
         registrationToUpdate.Booked_Current_Status__c = 'InProgress';
         registrationToUpdate.waiting_Time__c = QueueExpertAccessSupport.normalizeForField(waitingTime);
         registrationToUpdate.Serve_Start_Time__c = System.now();
+        storeExceededWait(registrationToUpdate);
         QueueExpertAccessSupport.saveUpdateResult(
             Database.update(registrationToUpdate, false, AccessLevel.USER_MODE),
             'Unable to mark the registration as in progress.'
@@ -159,6 +160,7 @@ public with sharing class QueueExpertRecordActionSupport {
         registrationToUpdate.Booked_Current_Status__c = 'Completed';
         registrationToUpdate.Cancellation_Reason__c = QueueExpertAccessSupport.normalizeForField(purpose);
         registrationToUpdate.Serve_Finished_Time__c = System.now();
+        storeExceededWait(registrationToUpdate);
         QueueExpertAccessSupport.saveUpdateResult(
             Database.update(registrationToUpdate, false, AccessLevel.USER_MODE),
             'Unable to update the registration status.'
@@ -245,6 +247,29 @@ public with sharing class QueueExpertRecordActionSupport {
         QueueExpertSchSupport.loadWrapperDetailsForRegistration(wrapper, regId);
         wrapper.errmsg = null;
         return wrapper;
+    }
+
+    // Runs when staff start to serve or close a registration, which is when the wait ends. The screen used to save
+    // this flag from a timer, so the record changed without anybody acting on it.
+    private static void storeExceededWait(Registration_SCH__c registrationToUpdate) {
+        if (!Schema.sObjectType.Registration_SCH__c.fields.Wait_Time_Exceeded__c.isUpdateable()) {
+            return;
+        }
+        Registration_SCH__c waiting = [
+            SELECT Booked_Current_Status__c, Checked_in_Date_Time__c, Product2__r.SCH_Wait_Threshold__c
+            FROM Registration_SCH__c
+            WHERE Id = :registrationToUpdate.Id
+            WITH USER_MODE
+            LIMIT 1
+        ];
+        Decimal threshold = waiting.Product2__r?.SCH_Wait_Threshold__c;
+        if (waiting.Booked_Current_Status__c == 'InProgress' || waiting.Checked_in_Date_Time__c == null || threshold == null || threshold <= 0) {
+            return;
+        }
+        Long waitedMinutes = (System.now().getTime() - waiting.Checked_in_Date_Time__c.getTime()) / 60000;
+        if (waitedMinutes >= threshold) {
+            registrationToUpdate.Wait_Time_Exceeded__c = true;
+        }
     }
 
     private static RecordUpdateContext buildRecordUpdateContext(String regId, String recValues) {

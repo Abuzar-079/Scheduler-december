@@ -42,14 +42,17 @@ public with sharing class QueueExpertAccessEntitySupport {
                 QueueExpertAccessSupport.ACCESS_READ
             ).withErrorMessage('Insufficient access to the parent registration.')
         );
-        List<Registration_SCH__c> parentRegistrations = [
-            SELECT Id
-            FROM Registration_SCH__c
-            WHERE Id = :parentId
-            WITH USER_MODE
-            LIMIT 1
-        ];
-        if (parentRegistrations.isEmpty()) {
+        Boolean isParentAccessible = false;
+        if (Schema.sObjectType.Registration_SCH__c.isAccessible() && Schema.sObjectType.Registration_SCH__c.fields.Id.isAccessible()) {
+            isParentAccessible = ![
+                SELECT Id
+                FROM Registration_SCH__c
+                WHERE Id = :parentId
+                WITH USER_MODE
+                LIMIT 1
+            ].isEmpty();
+        }
+        if (!isParentAccessible) {
             throw new AuraHandledException('Parent registration is not accessible.');
         }
     }
@@ -164,7 +167,7 @@ public with sharing class QueueExpertAccessEntitySupport {
         QueueExpertAccessValidationSupport.checkFieldAccess(
             QueueExpertAccessSupport.buildFieldAccessRequest(
                 Note.SObjectType,
-                new Set<String>{ 'ParentId', 'Title', 'Body' },
+                new Set<String>{ 'Title', 'Body' },
                 QueueExpertAccessSupport.ACCESS_EDIT
             ).withErrorMessage('Insufficient field access to update notes.')
         );

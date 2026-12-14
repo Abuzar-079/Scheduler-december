@@ -3,7 +3,7 @@
  * @description Server side of client registration, cancellation, attendance and session rescheduling.
  */
 @SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.ExcessivePublicCount,PMD.NcssCount,PMD.PropertyNamingConventions')
-public without sharing class ClientRegistration {
+public with sharing class ClientRegistration {
 
     /**
      * @description Raised when a registration request cannot be completed.
@@ -47,7 +47,7 @@ public without sharing class ClientRegistration {
 
                 String query = 'select Account.Name, '
                     + String.escapeSingleQuotes(allFields) + ' from Contact where Id = :ConId';
-                container.ParentClient.Contact = Database.query(query);
+                container.ParentClient.Contact = Database.query(query, AccessLevel.USER_MODE);
 
                 List<Consent__c> existingConsent = [SELECT Id FROM Consent__c
                                                     WHERE Client__c = :conId AND Active__c = true
@@ -1210,28 +1210,21 @@ public without sharing class ClientRegistration {
     }
 
     /**
-     * @description Keeps only the picklist values allowed for a record type.
+     * @description Returns the picklist values when the record type can be used. Every registration record type
+     *              offers the same cancellation reasons.
      * @param allvalues All available options.
      * @param rectId Id of the registration record type.
-     * @return Options allowed for the record type.
+     * @return The options after an empty choice; only the empty choice when the record type is unknown or inactive.
      */
-    public static list<SelectOptions> getValuesbyRecType(list<SelectOptions> allvalues,String rectId){
-        try{
-            list<string> allowedpickvals = new list<string>();
-            List<SelectOptions> cancellationReasonList=new List<SelectOptions>();
-            List<Registration_SCH__c> dumregs = new list<Registration_SCH__c>(); // The list we will build with every record type / picklist value combo
-            // Get valid record types for the Contact record
-            if(String.isNotEmpty(rectId)){ Schema.DescribeSObjectResult r = Registration_SCH__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED); Schema.RecordTypeInfo rt = r.getRecordTypeInfosById().get(rectId); if(rt != null){ if (rt.isActive()) { for (SelectOptions plv : allvalues) {
-                dumregs.add(new Registration_SCH__c (Registration_Type__c='Online', Status__c='Reserve', Registration_Time__c=system.today(), End_Time__c=system.today(), Customer_Name__c='testdelete', Customer_Email__c='test@test.com', recordtypeID = rectId,Cancellation_Reasons__c = plv.value));
+    public static List<SelectOptions> getValuesbyRecType(List<SelectOptions> allvalues, String rectId){
+        List<SelectOptions> cancellationReasonList = new List<SelectOptions>{ new SelectOptions('', '--None--') };
+        if(rectId instanceof Id){
+            Schema.RecordTypeInfo recordType = Schema.SObjectType.Registration_SCH__c.getRecordTypeInfosById().get((Id) rectId);
+            if(recordType != null && recordType.isActive()){
+                cancellationReasonList.addAll(allvalues);
             }
-        } } }
-            if(dumregs.size()>0){ Savepoint sp = Database.setSavepoint(); list<Database.SaveResult> srList = Database.insert(dumregs,FALSE); map<ID, Registration_SCH__c> saveMap = new map<ID, Registration_SCH__c>(); saveMap.putAll(dumregs); for (Database.SaveResult sr:srList){ if (sr.isSuccess()) { allowedpickvals.add(saveMap.get(sr.getId()).Cancellation_Reasons__c); } } Database.rollback(sp); }
-            if(allowedpickvals.size()>0){ cancellationReasonList.add(new SelectOptions('','--None--')); for(string apv : allowedpickvals){ for (SelectOptions plv : allvalues){ if(plv.value == apv){ cancellationReasonList.add(new SelectOptions(plv.value,plv.value)); } } } }
-            else{ cancellationReasonList.add(new SelectOptions('','--None--')); }
-            return cancellationReasonList; } catch (Exception e) { if (!Test.isRunningTest()) {
-                throw new AuraHandledException(e.getMessage()+'; at line ~> '+e.getStackTraceString());
-            }
-            return null;}
+        }
+        return cancellationReasonList;
     }
 
     /**
@@ -1529,6 +1522,15 @@ public static List<Registration_SCH__c> getRegistrations(Id eventId, Date attend
     @AuraEnabled
     public static String generateCheckinToken(Id eventId) {
         return generateToken(eventId);
+    }
+
+    /**
+     * @description Returns the address of the self check-in page in this org, without a token.
+     * @return Page address.
+     */
+    @AuraEnabled(cacheable=true)
+    public static String getCheckinPageUrl() {
+        return 'https://' + DomainCreator.getLightningHostname() + '/lightning/n/SelfCheckIn';
     }
 
     /**

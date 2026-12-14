@@ -1,39 +1,5 @@
 @SuppressWarnings('PMD.ApexDoc,PMD.AvoidDebugStatements,PMD.DebugsShouldUseLoggingLevel,PMD.CyclomaticComplexity,PMD.CognitiveComplexity,PMD.NcssCount,PMD.NcssTypeCount')
 public with sharing class Queue_Sch_Support {
-    @AuraEnabled
-    public static Queue_Sch_Wrapper updateWTExceed(String regId){
-        Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
-        try{
-            if(String.isNotEmpty(regId)){
-                // commented by Abuzar on 2026-03-24 for the Checkmarkx issue and added below line "Apex SOQL SOSL USER MODE MISSING"
-                // Registration_SCH__c reg = [
-                //     SELECT Id, Wait_Time_Exceeded__c
-                //     FROM Registration_SCH__c
-                //     WHERE Id = :regId
-                //     WITH USER_MODE
-                //     LIMIT 1000
-                // ];
-                Registration_SCH__c reg = [
-                    SELECT Id, Wait_Time_Exceeded__c
-                    FROM Registration_SCH__c
-                    WHERE Id = :regId
-                    WITH USER_MODE
-                    LIMIT 1000
-                ];
-                //changes end here by Abuzar
-                if(reg.Id != null){
-                    reg.Wait_Time_Exceeded__c = true;
-                    Database.update(reg, false, AccessLevel.USER_MODE);
-                }
-            }
-            return wrapper;
-        }catch(Exception e){
-            //System.debug(LoggingLevel.DEBUG, 'Error ==>'+e);
-            wrapper.errMsg = String.valueOf(e);
-            return wrapper;
-        }
-    }
-
     @AuraEnabled(cacheable=true)
     public static Queue_Sch_Wrapper getQueueRecords(String location){
         Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
@@ -235,12 +201,7 @@ public with sharing class Queue_Sch_Support {
     public static Queue_Sch_Wrapper updateCancelReg(String reg, String cancelReason) {
         Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
         try{
-            String normalizedCancelReason = normalizeCancellationReason(cancelReason);
-            List<Registration_SCH__c> registrationsToUpdate =
-                prepareCancellationRegistrationsForUpdate(reg, normalizedCancelReason);
-            updateCancellationRegistrations(
-                prepareCancellationRegistrationsForDml(registrationsToUpdate)
-            );
+            cancelRegistration(reg, getValidCancellationReason(cancelReason));
         }catch(Exception e){
             wrapper.errMsg = e.getMessage();
         }
@@ -327,10 +288,9 @@ public with sharing class Queue_Sch_Support {
         return cancellationReasonList;
     }
 
-    private static List<Registration_SCH__c> prepareCancellationRegistrationsForUpdate(String regId, String cancelReason) {
-        List<Registration_SCH__c> registrationsToUpdate = new List<Registration_SCH__c>();
+    private static void cancelRegistration(String regId, String cancelReason) {
         if (String.isBlank(regId)) {
-            return registrationsToUpdate;
+            return;
         }
 
         assertRegistrationCancellationUpdateAccess(String.isNotEmpty(cancelReason));
@@ -349,8 +309,9 @@ public with sharing class Queue_Sch_Support {
         if (String.isNotEmpty(cancelReason)) {
             pendingUpdate.Cancellation_Reasons__c = cancelReason;
         }
-        registrationsToUpdate.add(pendingUpdate);
-        return registrationsToUpdate;
+        handleCancellationUpdateResults(
+            Database.update(new List<Registration_SCH__c>{ pendingUpdate }, false, AccessLevel.USER_MODE)
+        );
     }
 
     private static void assertRegistrationCancellationUpdateAccess(Boolean updatesCancellationReason) {
@@ -367,65 +328,17 @@ public with sharing class Queue_Sch_Support {
         }
     }
 
-    private static List<Registration_SCH__c> sanitizeCancellationRegistrationsForUpdate(
-        List<Registration_SCH__c> registrationsToUpdate
-    ) {
-        if (registrationsToUpdate.isEmpty()) {
-            return registrationsToUpdate;
-        }
-        return (List<Registration_SCH__c>) Security.stripInaccessible(
-            AccessType.UPDATABLE,
-            registrationsToUpdate
-        ).getRecords();
-    }
-
-    private static String normalizeCancellationReason(String cancelReason) {
+    private static String getValidCancellationReason(String cancelReason) {
         if (String.isBlank(cancelReason)) {
             return null;
         }
-
         for (Schema.PicklistEntry picklistEntry :
             Registration_SCH__c.Cancellation_Reasons__c.getDescribe().getPicklistValues()) {
             if (picklistEntry.getValue() == cancelReason) {
-                return String.valueOf(picklistEntry.getValue());
+                return cancelReason;
             }
         }
-
         throw new AuraHandledException('Invalid cancellation reason.');
-    }
-
-    private static List<Registration_SCH__c> prepareCancellationRegistrationsForDml(
-        List<Registration_SCH__c> registrationsToUpdate
-    ) {
-        List<Registration_SCH__c> preparedUpdates = new List<Registration_SCH__c>();
-        if (registrationsToUpdate == null || registrationsToUpdate.isEmpty()) {
-            return preparedUpdates;
-        }
-
-        for (Registration_SCH__c sourceRegistration : registrationsToUpdate) {
-            if (sourceRegistration == null || sourceRegistration.Id == null) {
-                continue;
-            }
-
-            Registration_SCH__c preparedUpdate = new Registration_SCH__c(
-                Id = sourceRegistration.Id,
-                Status__c = sourceRegistration.Status__c
-            );
-            if (String.isNotBlank(sourceRegistration.Cancellation_Reasons__c)) {
-                preparedUpdate.Cancellation_Reasons__c = sourceRegistration.Cancellation_Reasons__c;
-            }
-            preparedUpdates.add(preparedUpdate);
-        }
-
-        return sanitizeCancellationRegistrationsForUpdate(preparedUpdates);
-    }
-
-    private static void updateCancellationRegistrations(List<Registration_SCH__c> regsToUpdate) {
-        if (regsToUpdate.isEmpty()) {
-            return;
-        }
-        Database.SaveResult[] saveResults = Database.update(regsToUpdate, false, AccessLevel.USER_MODE);
-        handleCancellationUpdateResults(saveResults);
     }
 
     private static void handleCancellationUpdateResults(Database.SaveResult[] saveResults) {

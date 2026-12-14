@@ -572,6 +572,54 @@ private class PaymentAndCredentialsControllerTest {
     }
 
     @IsTest
+    static void testPayPalPageReadsClientIdFromCredentials() {
+        System.runAs(testUser()) {
+            CredentialsSCH__c cred = buildCredential('PayPal Sandbox', 'https://api-m.sandbox.paypal.com');
+            cred.Username_Login__c = 'AbC_123-x';
+            insert cred;
+
+            Test.startTest();
+            PayPalCardPageController page = openPayPalPage(cred.Id, 'eur');
+            PayPalCardPageController withoutCurrency = openPayPalPage(cred.Id, '');
+            Test.stopTest();
+
+            System.assertEquals('AbC_123-x', page.clientId, 'The client ID comes from the stored credential');
+            System.assertEquals('EUR', page.currencyCode, 'The currency is normalised');
+            System.assertEquals(true, page.isConfigured, 'The PayPal script can be loaded');
+            System.assertEquals('USD', withoutCurrency.currencyCode, 'PayPal uses US dollars when no currency is given');
+        }
+    }
+
+    @IsTest
+    static void testPayPalPageRefusesMalformedValues() {
+        System.runAs(testUser()) {
+            CredentialsSCH__c cred = buildCredential('PayPal Sandbox', 'https://api-m.sandbox.paypal.com');
+            cred.Username_Login__c = 'abc"><script>';
+            insert cred;
+
+            Test.startTest();
+            PayPalCardPageController badClientId = openPayPalPage(cred.Id, 'USD');
+            cred.Username_Login__c = 'abc';
+            update cred;
+            PayPalCardPageController badCurrency = openPayPalPage(cred.Id, 'USD&x=1');
+            PayPalCardPageController unknownGateway = openPayPalPage('', 'USD');
+            Test.stopTest();
+
+            System.assertEquals(false, badClientId.isConfigured, 'A malformed client ID must not reach the script address');
+            System.assertEquals(false, badCurrency.isConfigured, 'A malformed currency must not reach the script address');
+            System.assertEquals(false, unknownGateway.isConfigured, 'Nothing is loaded without a gateway');
+        }
+    }
+
+    private static PayPalCardPageController openPayPalPage(String gateway, String currencyCode) {
+        PageReference paymentPage = Page.PayPalCardPaymentVFSCh;
+        paymentPage.getParameters().put('gateway', gateway);
+        paymentPage.getParameters().put('currency', currencyCode);
+        Test.setCurrentPage(paymentPage);
+        return new PayPalCardPageController();
+    }
+
+    @IsTest
     static void testCreatePayPalOrderSuccess() {
         System.runAs(testUser()) {
             CredentialsSCH__c cred = buildCredential('PayPal Sandbox', 'https://api-m.sandbox.paypal.com');
@@ -841,9 +889,9 @@ private class PaymentAndCredentialsControllerTest {
             String checkInJson = JSON.serialize(new List<SelfCheckInAndCheckOut.RegWrap>{ wrap });
 
             Test.startTest();
-            SelfCheckInAndCheckOut checkInResult = SelfCheckInAndCheckOut.saveCheckInRegs(checkInJson);
-            String checkOutJson = JSON.serialize(checkInResult.Regs);
-            SelfCheckInAndCheckOut.saveCheckOutRegs(checkOutJson);
+            SelfCheckInAndCheckOut.saveCheckInRegs(checkInJson);
+            System.assertEquals('Checked In', [SELECT Status__c FROM Registration_SCH__c WHERE Id = :reg.Id].Status__c, 'The attendee should be checked in first');
+            SelfCheckInAndCheckOut.saveCheckOutRegs(checkInJson);
             Test.stopTest();
 
             Registration_SCH__c updated = [SELECT Status__c, Check_In__c FROM Registration_SCH__c WHERE Id = :reg.Id];

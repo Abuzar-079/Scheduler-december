@@ -46,7 +46,8 @@ public with sharing class SelfCheckInAndCheckOut {
     public static List<Id> checkRegMobile(String mobileNo){
         try{
             List<Contact> contactList = Database.query(
-                'SELECT Id FROM Contact WHERE Phone =: mobileNo OR OtherPhone =: mobileNo OR HomePhone =: mobileNo OR MobilePhone =: mobileNo'
+                'SELECT Id FROM Contact WHERE Phone =: mobileNo OR OtherPhone =: mobileNo OR HomePhone =: mobileNo OR MobilePhone =: mobileNo',
+                AccessLevel.USER_MODE
             );
             List<Id> contactListIds = new List<Id>();
             for(Contact con : contactList) {
@@ -79,7 +80,8 @@ public with sharing class SelfCheckInAndCheckOut {
             SelfCheckInAndCheckOut parentObj = new SelfCheckInAndCheckOut();
             Set<Id> cons = (Set<Id>) JSON.deserialize(contactIds, Set<Id>.class);
             List<Contact> contactList = Database.query(
-                'SELECT ' + UtilClass_Sch.selectStarFromSObject('Contact') + ' FROM Contact WHERE Email =: emailId AND Id IN: cons'
+                'SELECT ' + UtilClass_Sch.selectStarFromSObject('Contact') + ' FROM Contact WHERE Email =: emailId AND Id IN: cons',
+                AccessLevel.USER_MODE
             );
             if(contactList.size() > 0){
                 parentObj.parentCon = contactList[0];
@@ -134,7 +136,7 @@ public with sharing class SelfCheckInAndCheckOut {
             }
             qry += ' ORDER BY LastModifiedDate DESC';
 
-            List<Event__c> evList = Database.query(qry);
+            List<Event__c> evList = Database.query(qry, AccessLevel.USER_MODE);
             List<Event__c> resultList = new List<Event__c>();
             for(Event__c evtRec : evList){
                 if(evtRec.Check_In_Start_Time__c.hour() < nowTime.hour()
@@ -167,7 +169,8 @@ public with sharing class SelfCheckInAndCheckOut {
 
             List<Event__c> evtList = Database.query(
                 'SELECT Id, Name, Start_Date__c, End_Date__c, Event_Location__c, Event_Location__r.Name, '
-                + 'Available_Registrations__c, Week_Days__c FROM Event__c WHERE Id =: evtId'
+                + 'Available_Registrations__c, Week_Days__c FROM Event__c WHERE Id =: evtId',
+                AccessLevel.USER_MODE
             );
             if(evtList.isEmpty() && !Test.isRunningTest()) {
                 throw new CustomException('Event not found.');
@@ -177,14 +180,16 @@ public with sharing class SelfCheckInAndCheckOut {
             if(eventRegsWrap.evt.Week_Days__c.contains(dayName)){
                 DateTime stime = eventRegsWrap.evt.Start_Date__c;
                 eventRegsWrap.evtZones = Database.query(
-                    'SELECT Id, Name, Event__c, Status__c FROM Event_Zone__c WHERE Event__c =: evtId AND Status__c = \'Active\''
+                    'SELECT Id, Name, Event__c, Status__c FROM Event_Zone__c WHERE Event__c =: evtId AND Status__c = \'Active\'',
+                    AccessLevel.USER_MODE
                 );
                 List<Registration_SCH__c> regList = Database.query(
                     'SELECT Id, Name, Contact__c, Event__c, Status__c, Customer_Status__c, Customer_Email__c, '
                     + 'Customer_Name__c, Customer_Contact__c, Customer_Lastname__c, Appointment_DateDt__c, '
                     + 'Product2__c, Product2__r.Name, Registration_Time__c '
                     + 'FROM Registration_SCH__c WHERE Event__c =: evtId AND Customer_Email__c != null '
-                    + 'AND Status__c != null AND Registration_Time__c >=: stime ORDER BY LastModifiedDate DESC'
+                    + 'AND Status__c != null AND Registration_Time__c >=: stime ORDER BY LastModifiedDate DESC',
+                    AccessLevel.USER_MODE
                 );
                 for(Registration_SCH__c r : regList) {
                     regWrapList.add(new RegWrap(r));
@@ -221,7 +226,8 @@ public with sharing class SelfCheckInAndCheckOut {
 
             List<Event__c> evtList = Database.query(
                 'SELECT Id, Name, Start_Date__c, End_Date__c, Event_Location__c, Event_Location__r.Name, '
-                + 'Available_Registrations__c, Week_Days__c FROM Event__c WHERE Id =: evtId'
+                + 'Available_Registrations__c, Week_Days__c FROM Event__c WHERE Id =: evtId',
+                AccessLevel.USER_MODE
             );
             if(evtList.isEmpty() && !Test.isRunningTest()) {
                 throw new CustomException('Event not found.');
@@ -237,7 +243,7 @@ public with sharing class SelfCheckInAndCheckOut {
             }
             qry += ' AND Registration_Time__c >=: stime ORDER BY LastModifiedDate DESC';
 
-            List<Registration_SCH__c> regList = Database.query(qry);
+            List<Registration_SCH__c> regList = Database.query(qry, AccessLevel.USER_MODE);
             if(regList.isEmpty()) {
                 throw new CustomException('No registrations found.');
             }
@@ -287,7 +293,7 @@ public with sharing class SelfCheckInAndCheckOut {
                 }
                 rList.add(r.regn);
             }
-            update rList;
+            update as user rList;
 
             SelfCheckInAndCheckOut eventRegsWrap = new SelfCheckInAndCheckOut();
             eventRegsWrap.Regs = fetchEventandRegs(rListWP[0].regn.Event__c).Regs;
@@ -347,6 +353,7 @@ public with sharing class SelfCheckInAndCheckOut {
                    End_Time__c, Registration_SCH__c, Registration_SCH__r.Name, Event__r.Entry_Fee__c
             FROM Registration_SCH__c
             WHERE Id = :regId
+            WITH USER_MODE
             LIMIT 1
         ];
     }
@@ -373,7 +380,7 @@ public with sharing class SelfCheckInAndCheckOut {
      */
     @AuraEnabled
     public static void updateRegistration(Registration_SCH__c reg) {
-        update reg;
+        update as user reg;
     }
 
     /**
@@ -394,6 +401,7 @@ public with sharing class SelfCheckInAndCheckOut {
             WHERE Registration_SCH__c = :parentId
               AND Id != :excludeId
               AND Status__c != 'Cancelled'
+            WITH USER_MODE
         ];
     }
 
@@ -411,11 +419,12 @@ public with sharing class SelfCheckInAndCheckOut {
             SELECT Id, Status__c, Cancellation_Reasons__c
             FROM Registration_SCH__c
             WHERE Id IN :regIds
+            WITH USER_MODE
         ];
         for (Registration_SCH__c r : regs) {
             r.Status__c = 'Cancelled';
             r.Cancellation_Reasons__c = reason;
         }
-        update regs;
+        update as user regs;
     }
 }
