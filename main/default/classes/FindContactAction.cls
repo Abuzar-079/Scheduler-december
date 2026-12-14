@@ -1,4 +1,10 @@
+/**
+ * @description Agent action that finds a contact and linked family members.
+ */
 global with sharing class FindContactAction {
+    /**
+     * @description Search criteria.
+     */
     @JsonAccess(serializable='always' deserializable='always')
     global class ContactSearchRequest {
         @InvocableVariable(required=false description='The attendee\'s full name, if provided.')
@@ -8,6 +14,9 @@ global with sharing class FindContactAction {
         @InvocableVariable(required=false description='The attendee\'s phone number, if provided.')
         global String phone;
     }
+    /**
+     * @description One contact that matches the criteria.
+     */
     @JsonAccess(serializable='always' deserializable='always')
     global class ContactMatch {
         @InvocableVariable global String contactId;
@@ -16,6 +25,9 @@ global with sharing class FindContactAction {
         @InvocableVariable global String phone;
         @InvocableVariable global String relationship;
     }
+    /**
+     * @description Outcome of the search.
+     */
     @JsonAccess(serializable='always' deserializable='always')
     global class ContactSearchResult {
         @InvocableVariable global List<ContactMatch> matches;
@@ -23,6 +35,11 @@ global with sharing class FindContactAction {
         @InvocableVariable global String errorMessage;
     }
 
+    /**
+     * @description Searches contacts by name, email or phone and adds linked family members.
+     * @param requests Requests passed in by the agent or flow.
+     * @return One result per request.
+     */
     @InvocableMethod(label='Find Contact' description='Searches for an existing contact by name, email, or phone (any combination), and returns them along with any linked family members who could also be registered.')
     global static List<ContactSearchResult> findContact(List<ContactSearchRequest> requests) {
         ContactSearchResult result = new ContactSearchResult();
@@ -34,10 +51,10 @@ global with sharing class FindContactAction {
             String nameFilter = String.isNotBlank(req.name) ? req.name : null;
             String emailFilter = String.isNotBlank(req.email) ? req.email : null;
             String phoneFilter = String.isNotBlank(req.phone) ? req.phone : null;
-            
+
             List<String> conditions = new List<String>();
             Map<String, Object> binds = new Map<String, Object>();
-            
+
             if (emailFilter != null) {
                 conditions.add('Email = :emailFilter');
                 binds.put('emailFilter', emailFilter);
@@ -50,14 +67,14 @@ global with sharing class FindContactAction {
                 conditions.add('Name LIKE :nameLike');
                 binds.put('nameLike', '%' + String.escapeSingleQuotes(nameFilter) + '%');
             }
-            
+
             if (conditions.isEmpty()) {
                 return new List<ContactSearchResult>{ result }; // nothing to search on
                     }
-            
-            String query = 'SELECT Id, Name, Email, Phone, MobilePhone FROM Contact WHERE (' 
+
+            String query = 'SELECT Id, Name, Email, Phone, MobilePhone FROM Contact WHERE ('
                 + String.join(conditions, ' OR ') + ') LIMIT 20';
-            
+
             List<Contact> found = Database.queryWithBinds(query, binds, AccessLevel.USER_MODE);
 
             if (found.isEmpty()) {
@@ -79,7 +96,6 @@ global with sharing class FindContactAction {
         } catch (Exception e) {
             result.hasError = true;
             result.errorMessage = 'Unable to look up contact right now.';
-            System.debug('FindContactAction error: ' + e.getMessage() + ' / ' + e.getStackTraceString());
         }
 
         return new List<ContactSearchResult>{ result };

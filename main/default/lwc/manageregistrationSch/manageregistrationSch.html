@@ -4,7 +4,7 @@
     <!-- Toast -->
     <template if:true={toastMessage}>
         <div class="slds-notify_container slds-is-fixed fade-out">
-            <div class="slds-notify slds-notify_toast slds-theme_success" role="status">
+            <div class="notice slds-notify slds-notify_toast slds-theme_success" role="status">
                 <span class="slds-assistive-text">Success</span>
                 <span class="slds-icon_container slds-icon-utility-success slds-m-right_small slds-no-flex slds-align-top" title="Success">
                     <lightning-icon icon-name="utility:success" size="small" variant="inverse"></lightning-icon>
@@ -36,14 +36,14 @@
 
     <!-- Locked banner: past registration or already cancelled -->
     <template if:true={showLockedBanner}>
-        <div class="slds-notify slds-notify_alert slds-theme_warning slds-m-bottom_medium" role="alert">
+        <div class="notice slds-notify slds-notify_alert slds-theme_warning slds-m-bottom_medium" role="alert">
             <lightning-icon icon-name="utility:lock" size="x-small" variant="inverse" class="slds-m-right_x-small"></lightning-icon>
             {lockedMessage}
         </div>
     </template>
     <!-- Refund notice: paid registration, can't self-cancel -->
 <template if:true={showRefundNotice}>
-    <div class="slds-notify slds-notify_alert slds-theme_info slds-m-bottom_medium" role="alert">
+    <div class="notice slds-notify slds-notify_alert slds-theme_info slds-m-bottom_medium" role="alert">
         <lightning-icon icon-name="utility:info" size="x-small" variant="inverse" class="slds-m-right_x-small"></lightning-icon>
         This registration has an entry fee attached. To cancel it, please follow the refund process rather than cancelling directly here.
     </div>
@@ -186,7 +186,7 @@
     </div>
 
     <template if:true={showBookingWarning}>
-        <div class="slds-notify slds-notify_alert slds-theme_error slds-m-top_medium">
+        <div class="notice slds-notify slds-notify_alert slds-theme_error slds-m-top_medium">
             {saveErrorMsg}
         </div>
     </template>
