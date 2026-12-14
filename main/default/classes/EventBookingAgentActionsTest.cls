@@ -1,7 +1,7 @@
-@isTest
+@IsTest
 private class EventBookingAgentActionsTest {
 
-    @testSetup
+    @TestSetup
     static void setupData() {
         // --- Location -------------------------------------------------------
         Expert_Location__c loc = new Expert_Location__c(Name = 'Test Location');
@@ -45,61 +45,67 @@ private class EventBookingAgentActionsTest {
     // SearchEventsAction
     // ========================================================================
 
-    @isTest
-    static void testSearchEvents_byName_returnsMatch() {
-        SearchEventsAction.EventSearchRequest req = new SearchEventsAction.EventSearchRequest();
-        req.eventName = 'Test Conference';
+    @IsTest
+    static void testSearchEventsByNameReturnsMatch() {
+        System.runAs(testUser()) {
+            SearchEventsAction.EventSearchRequest req = new SearchEventsAction.EventSearchRequest();
+            req.eventName = 'Test Conference';
 
-        Test.startTest();
-        List<List<SearchEventsAction.EventSummary>> results =
-            SearchEventsAction.searchEvents(new List<SearchEventsAction.EventSearchRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<List<SearchEventsAction.EventSummary>> results =
+                SearchEventsAction.searchEvents(new List<SearchEventsAction.EventSearchRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(1, results.size(), 'Expected one result set for one request');
-        System.assertNotEquals(null, results[0], 'Result list should not be null');
-        if (!results[0].isEmpty()) {
-            SearchEventsAction.EventSummary s = results[0][0];
-            System.assertNotEquals(null, s.eventId, 'Event id should be populated');
-            System.assertEquals('Test Conference', s.eventName);
+            System.assertEquals(1, results.size(), 'Expected one result set for one request');
+            System.assertNotEquals(null, results[0], 'Result list should not be null');
+            if (!results[0].isEmpty()) {
+                SearchEventsAction.EventSummary s = results[0][0];
+                System.assertNotEquals(null, s.eventId, 'Event id should be populated');
+                System.assertEquals('Test Conference', s.eventName);
+            }
         }
     }
 
-    @isTest
-    static void testSearchEvents_noNameFilter_stillReturnsList() {
-        SearchEventsAction.EventSearchRequest req = new SearchEventsAction.EventSearchRequest();
-        // eventName intentionally left blank to exercise the "no filter" path
+    @IsTest
+    static void testSearchEventsNoNameFilterStillReturnsList() {
+        System.runAs(testUser()) {
+            SearchEventsAction.EventSearchRequest req = new SearchEventsAction.EventSearchRequest();
+            // eventName intentionally left blank to exercise the "no filter" path
 
-        Test.startTest();
-        List<List<SearchEventsAction.EventSummary>> results =
-            SearchEventsAction.searchEvents(new List<SearchEventsAction.EventSearchRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<List<SearchEventsAction.EventSummary>> results =
+                SearchEventsAction.searchEvents(new List<SearchEventsAction.EventSearchRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(1, results.size());
-        System.assertNotEquals(null, results[0]);
+            System.assertEquals(1, results.size());
+            System.assertNotEquals(null, results[0]);
+        }
     }
 
     // ========================================================================
     // GetEventScheduleAction
     // ========================================================================
 
-    @isTest
-    static void testGetEventSchedule_returnsSlots() {
-        Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+    @IsTest
+    static void testGetEventScheduleReturnsSlots() {
+        System.runAs(testUser()) {
+            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
 
-        GetEventScheduleAction.ScheduleRequest req = new GetEventScheduleAction.ScheduleRequest();
-        req.eventId = evt.Id;
+            GetEventScheduleAction.ScheduleRequest req = new GetEventScheduleAction.ScheduleRequest();
+            req.eventId = evt.Id;
 
-        Test.startTest();
-        List<List<GetEventScheduleAction.ScheduleSlot>> results =
-            GetEventScheduleAction.getEventSchedule(new List<GetEventScheduleAction.ScheduleRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<List<GetEventScheduleAction.ScheduleSlot>> results =
+                GetEventScheduleAction.getEventSchedule(new List<GetEventScheduleAction.ScheduleRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(1, results.size(), 'Expected one result set for one request');
-        System.assertNotEquals(null, results[0], 'Schedule slot list should not be null');
-        // Exact slot count/content depends on EventBooking_Sch.getAllDaysCon's
-        // internal availability logic, so we only assert structural sanity here.
-        for (GetEventScheduleAction.ScheduleSlot slot : results[0]) {
-            System.assertNotEquals(null, slot.locationId, 'Each slot should resolve a location');
+            System.assertEquals(1, results.size(), 'Expected one result set for one request');
+            System.assertNotEquals(null, results[0], 'Schedule slot list should not be null');
+            // Exact slot count/content depends on EventBooking_Sch.getAllDaysCon's
+            // internal availability logic, so we only assert structural sanity here.
+            for (GetEventScheduleAction.ScheduleSlot slot : results[0]) {
+                System.assertNotEquals(null, slot.locationId, 'Each slot should resolve a location');
+            }
         }
     }
 
@@ -107,146 +113,162 @@ private class EventBookingAgentActionsTest {
     // FindContactAction
     // ========================================================================
 
-    @isTest
-    static void testFindContact_byEmail_findsMatch() {
-        FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
-        req.email = 'john.doe@test.com';
+    @IsTest
+    static void testFindContactByEmailFindsMatch() {
+        System.runAs(testUser()) {
+            FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
+            req.email = 'john.doe@test.com';
 
-        Test.startTest();
-        List<FindContactAction.ContactSearchResult> results =
-            FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<FindContactAction.ContactSearchResult> results =
+                FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(1, results.size());
-        System.assertEquals(false, results[0].hasError);
-        System.assertNotEquals(null, results[0].matches, 'Matches list should not be null');
+            System.assertEquals(1, results.size());
+            System.assertEquals(false, results[0].hasError);
+            System.assertNotEquals(null, results[0].matches, 'Matches list should not be null');
+        }
     }
 
-    @isTest
-    static void testFindContact_byPhone_findsMatch() {
-        FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
-        req.phone = '5551234567';
+    @IsTest
+    static void testFindContactByPhoneFindsMatch() {
+        System.runAs(testUser()) {
+            FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
+            req.phone = '5551234567';
 
-        Test.startTest();
-        List<FindContactAction.ContactSearchResult> results =
-            FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<FindContactAction.ContactSearchResult> results =
+                FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(false, results[0].hasError);
+            System.assertEquals(false, results[0].hasError);
+        }
     }
 
-    @isTest
-    static void testFindContact_byName_findsMatch() {
-        FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
-        req.name = 'John Doe';
+    @IsTest
+    static void testFindContactByNameFindsMatch() {
+        System.runAs(testUser()) {
+            FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
+            req.name = 'John Doe';
 
-        Test.startTest();
-        List<FindContactAction.ContactSearchResult> results =
-            FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<FindContactAction.ContactSearchResult> results =
+                FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(false, results[0].hasError);
+            System.assertEquals(false, results[0].hasError);
+        }
     }
 
-    @isTest
-    static void testFindContact_noMatch_returnsEmptyList() {
-        FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
-        req.email = 'nobody-matches-this@nowhere.com';
+    @IsTest
+    static void testFindContactNoMatchReturnsEmptyList() {
+        System.runAs(testUser()) {
+            FindContactAction.ContactSearchRequest req = new FindContactAction.ContactSearchRequest();
+            req.email = 'nobody-matches-this@nowhere.com';
 
-        Test.startTest();
-        List<FindContactAction.ContactSearchResult> results =
-            FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<FindContactAction.ContactSearchResult> results =
+                FindContactAction.findContact(new List<FindContactAction.ContactSearchRequest>{ req });
+            Test.stopTest();
 
-        System.assertEquals(false, results[0].hasError);
-        //System.assertEquals(0, results[0].matches.size(), 'No contact should match this email');
+            System.assertEquals(false, results[0].hasError);
+            //System.assertEquals(0, results[0].matches.size(), 'No contact should match this email');
+        }
     }
 
     // ========================================================================
     // CreateBookingAction
     // ========================================================================
 
-    @isTest
-    static void testCreateBooking_notConfirmed_returnsError() {
-        CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
-        req.confirmed = false;
+    @IsTest
+    static void testCreateBookingNotConfirmedReturnsError() {
+        System.runAs(testUser()) {
+            CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
+            req.confirmed = false;
 
-        Test.startTest();
-        List<CreateBookingAction.BookingResult> results =
-            CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
-        Test.stopTest();
+            Test.startTest();
+            List<CreateBookingAction.BookingResult> results =
+                CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
+            Test.stopTest();
 
-        CreateBookingAction.BookingResult res = results[0];
-        System.assertEquals(true, res.hasError);
-        System.assertEquals(false, res.success);
-        System.assertEquals('Booking was not confirmed by the user.', res.errorMessage);
-    }
-
-    @isTest
-    static void testCreateBooking_invalidDateFormat_hitsCatchBlock() {
-        CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
-        req.confirmed = true;
-        // Malformed date string forces DateTime.valueOf() to throw, exercising
-        // the try/catch branch independent of EventBooking_Sch's behavior.
-        req.startDateTime = 'not-a-real-date';
-
-        Test.startTest();
-        List<CreateBookingAction.BookingResult> results =
-            CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
-        Test.stopTest();
-
-        CreateBookingAction.BookingResult res = results[0];
-        System.assertEquals(true, res.hasError);
-        System.assertEquals(false, res.success);
-        System.assertEquals('An error occurred while booking. Please try again.', res.errorMessage);
-    }
-
-    @isTest
-    static void testCreateBooking_singleAttendee_confirmed() {
-        CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
-        req.confirmed = true;
-
-        Test.startTest();
-        List<CreateBookingAction.BookingResult> results =
-            CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
-        Test.stopTest();
-
-        CreateBookingAction.BookingResult res = results[0];
-        System.assertEquals(false, res.hasError);
-        // Exact success depends on EventBooking_Sch.createEventBookings' internals;
-        // asserting no exception was thrown and a result was returned either way.
-        System.assertNotEquals(null, res.confirmations);
-    }
-
-    @isTest
-    static void testCreateBooking_multipleAttendeesWithZone_confirmed() {
-        Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
-        List<Contact> contacts = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact ORDER BY FirstName];
-
-        CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
-        req.zoneId = zone.Id;
-        req.confirmed = true;
-
-        List<CreateBookingAction.AttendeeInput> attendees = new List<CreateBookingAction.AttendeeInput>();
-        for (Contact c : contacts) {
-            CreateBookingAction.AttendeeInput a = new CreateBookingAction.AttendeeInput();
-            a.contactId = c.Id;
-            a.firstName = c.FirstName;
-            a.lastName  = c.LastName;
-            a.email     = c.Email;
-            a.phone     = c.Phone;
-            attendees.add(a);
+            CreateBookingAction.BookingResult res = results[0];
+            System.assertEquals(true, res.hasError);
+            System.assertEquals(false, res.success);
+            System.assertEquals('Booking was not confirmed by the user.', res.errorMessage);
         }
-        req.attendees = attendees;
+    }
 
-        Test.startTest();
-        List<CreateBookingAction.BookingResult> results =
-            CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
-        Test.stopTest();
+    @IsTest
+    static void testCreateBookingInvalidDateFormatHitsCatchBlock() {
+        System.runAs(testUser()) {
+            CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
+            req.confirmed = true;
+            // Malformed date string forces DateTime.valueOf() to throw, exercising
+            // the try/catch branch independent of EventBooking_Sch's behavior.
+            req.startDateTime = 'not-a-real-date';
 
-        CreateBookingAction.BookingResult res = results[0];
-        System.assertEquals(false, res.hasError);
-        System.assertNotEquals(null, res.confirmations);
+            Test.startTest();
+            List<CreateBookingAction.BookingResult> results =
+                CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
+            Test.stopTest();
+
+            CreateBookingAction.BookingResult res = results[0];
+            System.assertEquals(true, res.hasError);
+            System.assertEquals(false, res.success);
+            System.assertEquals('An error occurred while booking. Please try again.', res.errorMessage);
+        }
+    }
+
+    @IsTest
+    static void testCreateBookingSingleAttendeeConfirmed() {
+        System.runAs(testUser()) {
+            CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
+            req.confirmed = true;
+
+            Test.startTest();
+            List<CreateBookingAction.BookingResult> results =
+                CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
+            Test.stopTest();
+
+            CreateBookingAction.BookingResult res = results[0];
+            System.assertEquals(false, res.hasError);
+            // Exact success depends on EventBooking_Sch.createEventBookings' internals;
+            // asserting no exception was thrown and a result was returned either way.
+            System.assertNotEquals(null, res.confirmations);
+        }
+    }
+
+    @IsTest
+    static void testCreateBookingMultipleAttendeesWithZoneConfirmed() {
+        System.runAs(testUser()) {
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
+            List<Contact> contacts = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact ORDER BY FirstName];
+
+            CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
+            req.zoneId = zone.Id;
+            req.confirmed = true;
+
+            List<CreateBookingAction.AttendeeInput> attendees = new List<CreateBookingAction.AttendeeInput>();
+            for (Contact c : contacts) {
+                CreateBookingAction.AttendeeInput a = new CreateBookingAction.AttendeeInput();
+                a.contactId = c.Id;
+                a.firstName = c.FirstName;
+                a.lastName  = c.LastName;
+                a.email     = c.Email;
+                a.phone     = c.Phone;
+                attendees.add(a);
+            }
+            req.attendees = attendees;
+
+            Test.startTest();
+            List<CreateBookingAction.BookingResult> results =
+                CreateBookingAction.createBooking(new List<CreateBookingAction.BookingRequest>{ req });
+            Test.stopTest();
+
+            CreateBookingAction.BookingResult res = results[0];
+            System.assertEquals(false, res.hasError);
+            System.assertNotEquals(null, res.confirmations);
+        }
     }
 
     // ========================================================================
@@ -273,5 +295,9 @@ private class EventBookingAgentActionsTest {
         req.attendees     = new List<CreateBookingAction.AttendeeInput>{ attendee };
         req.confirmed     = true;
         return req;
+    }
+
+    private static User testUser() {
+        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
     }
 }
