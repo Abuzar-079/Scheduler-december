@@ -5,7 +5,7 @@
 
 import { getNameInitials, normalizeWeekDays } from 'c/schedulerUtilsSch';
 
-export { extractErrorMessage, isoToLocalInput, normalizeWeekDays, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, isoToLocalInput, normalizeWeekDays, saveRecord, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
 
 export function getEventInitials(name) {
     return getNameInitials(name, 'EB');
@@ -81,24 +81,10 @@ export function msToTimeString(ms) {
     return `${h}:${m}`;
 }
 
-export function timeStringToMs(timeStr) {
-    if (!timeStr) {
-        return null;
-    }
-    if (typeof timeStr === 'number' && Number.isFinite(timeStr)) {
-        return timeStr;
-    }
-    const parts = String(timeStr).trim().split(':');
-    if (parts.length < 2) {
-        return null;
-    }
-    const h = Number(parts[0] || 0);
-    const m = Number(parts[1] || 0);
-    const s = Number(parts[2] || 0);
-    if (!Number.isFinite(h) || !Number.isFinite(m) || !Number.isFinite(s)) {
-        return null;
-    }
-    return (h * 3600 + m * 60 + s) * 1000;
+/** Converts a time input value (HH:mm) or milliseconds since midnight to the ISO time that record fields expect. */
+export function toIsoTime(time) {
+    const local = msToTimeString(time);
+    return /^\d{2}:\d{2}$/.test(local) ? `${local}:00.000Z` : null;
 }
 
 export function extractJsonArray(text) {
@@ -254,7 +240,6 @@ export function buildCleanEventPayload(evt = {}) {
 export function buildCleanZonePayload(zone = {}, eventId) {
     const payload = {
         Name: zone.Name ? String(zone.Name).trim() : '',
-        Event__c: eventId,
         Status__c: zone.Status__c || 'Active',
         Start_Date__c: localInputToIso(zone.Start_Date__c),
         End_Date__c: localInputToIso(zone.End_Date__c),
@@ -270,8 +255,11 @@ export function buildCleanZonePayload(zone = {}, eventId) {
         Description__c: zone.Description__c || '',
         Has_Seating__c: Boolean(zone.Has_Seating__c)
     };
+    // A zone belongs to its event for good, so the event is only set on a new zone.
     if (zone.Id) {
         payload.Id = zone.Id;
+    } else {
+        payload.Event__c = eventId;
     }
     return payload;
 }
@@ -300,8 +288,8 @@ export function buildCleanAgendaPayload(agenda = {}, eventId) {
         Speaker__c: agenda.Speaker__c || null,
         Event_Zone__c: agenda.Event_Zone__c || null,
         Event_Date__c: agenda.Event_Date__c || null,
-        Start_Time__c: timeStringToMs(agenda.Start_Time__c),
-        End_Time__c: timeStringToMs(agenda.End_Time__c),
+        Start_Time__c: toIsoTime(agenda.Start_Time__c),
+        End_Time__c: toIsoTime(agenda.End_Time__c),
         Description__c: agenda.Description__c || ''
     };
     if (agenda.Id) {
@@ -329,9 +317,20 @@ export function buildCleanFaqPayload(faq = {}, eventId) {
     return payload;
 }
 
-export function buildCleanSessionExceptionPayload(sess = {}, eventId) {
+const MAX_NAME_LENGTH = 80;
+
+/** Names a moved session after its event and new date, for example "Summer Camp - 24-07-2026". */
+function buildSessionExceptionName(eventName, newDate) {
+    const dateSuffix = ` - ${String(newDate).slice(0, 10).split('-').reverse().join('-')}`;
+    const maxLength = MAX_NAME_LENGTH - dateSuffix.length;
+    const name = String(eventName || '').trim();
+    return `${name.length > maxLength ? `${name.slice(0, maxLength - 3)}...` : name}${dateSuffix}`;
+}
+
+export function buildCleanSessionExceptionPayload(sess = {}, evt = {}) {
     const payload = {
-        Event__c: eventId,
+        Name: buildSessionExceptionName(evt.Name, sess.New_Date__c),
+        Event__c: evt.Id,
         Original_Date__c: sess.Original_Date__c || null,
         New_Date__c: sess.New_Date__c || null,
         Exception_Type__c: 'Rescheduled',

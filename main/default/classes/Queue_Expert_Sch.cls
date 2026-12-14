@@ -244,32 +244,6 @@ public with sharing class Queue_Expert_Sch {
     //changes end here by abuzar
 
     /**
-     * @description Saves a note for the provided registration.
-     * @param nn Serialized note payload from the client.
-     * @param regID Registration identifier that owns the note.
-     * @return Refreshed list of notes for the registration.
-     */
-    @AuraEnabled
-    public static List<Note> saveNotes(String nn, String regID) {
-        return QueueExpertRelatedRecordActionSupport.saveNotes(nn, regID);
-    }
-    //changes end here by abuzar
-
-    /**
-     * @description Deletes a related attachment or note record by Id.
-     * @param raId Identifier of the record to delete.
-     * @param objName API name of the object to delete from.
-     * @return Wrapper indicating completion state.
-     */
-    @AuraEnabled(cacheable=false)
-    public static QueueExpertWrapper  deleteAT(String raId, String objName){
-        // commented by abuzar on 2026-03-30 for the scanning issue and added below line "Moved related-record delete logic into a dedicated support class to reduce Queue_Expert_Sch class-level complexity and NCSS."
-        // existing method body moved to QueueExpertRelatedRecordActionSupport.deleteAT(...)
-        return QueueExpertRelatedRecordActionSupport.deleteAT(raId, objName);
-        //changes end here by abuzar
-    }
-
-    /**
      * @description Returns an empty records wrapper for queue registration data.
      * @return New records wrapper instance.
      */

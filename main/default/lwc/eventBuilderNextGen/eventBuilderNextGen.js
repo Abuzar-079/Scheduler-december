@@ -1,22 +1,13 @@
 import { LightningElement, api, track } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { NavigationMixin } from 'lightning/navigation';
+import { deleteRecord } from 'lightning/uiRecordApi';
 import loadEvent from '@salesforce/apex/EventBuilder.loadEvent';
 import saveEvent from '@salesforce/apex/EventBuilder.saveEvent';
-import saveZones from '@salesforce/apex/EventBuilder.saveZones';
-import deleteZone from '@salesforce/apex/EventBuilder.deleteZone';
-import saveSpeakers from '@salesforce/apex/EventBuilder.saveSpeakers';
-import deleteSpeaker from '@salesforce/apex/EventBuilder.deleteSpeaker';
-import saveAgendas from '@salesforce/apex/EventBuilder.saveAgendas';
-import deleteAgenda from '@salesforce/apex/EventBuilder.deleteAgenda';
+import getZone from '@salesforce/apex/EventBuilder.getZone';
 import getSpeakerImages from '@salesforce/apex/EventBuilder.getSpeakerImages';
-import deleteSpeakerImage from '@salesforce/apex/EventBuilder.deleteSpeakerImage';
 import cloneEventApex from '@salesforce/apex/EventBuilder.cloneEvent';
 import getEventRegistrations from '@salesforce/apex/EventBuilder.getEventRegistrations';
-import saveFAQs from '@salesforce/apex/EventBuilder.saveFAQs';
-import deleteFAQ from '@salesforce/apex/EventBuilder.deleteFAQ';
-import saveSessionExceptions from '@salesforce/apex/EventBuilder.saveSessionExceptions';
-import deleteSessionException from '@salesforce/apex/EventBuilder.deleteSessionException';
 import getSeatingLayout from '@salesforce/apex/EventBuilder.getSeatingLayout';
 import saveSeatingPlan from '@salesforce/apex/EventBuilder.saveSeatingPlan';
 import getSeatingPlanDetails from '@salesforce/apex/EventBuilder.getSeatingPlanDetails';
@@ -24,13 +15,13 @@ import getMaxRegistrations from '@salesforce/apex/EventBuilder.getMaxRegistratio
 import generateSeatingLayoutFromPrompt from '@salesforce/apex/EventBuilder.generateSeatingLayoutFromPrompt';
 import getRecentEvents from '@salesforce/apex/EventBuilder.getRecentEvents';
 import searchBuilderRecords from '@salesforce/apex/EventBuilder.searchBuilderRecords';
-import createQuickLocation from '@salesforce/apex/EventBuilder.createQuickLocation';
 
 import {
     WEEKDAY_LIST,
     getEventInitials,
     startTimer,
     extractErrorMessage,
+    saveRecord,
     isoToLocalInput,
     splitIsoToDateAndTime,
     combineDateAndTime,
@@ -881,8 +872,9 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             if (!this.zoneRecord.Name?.trim()) throw new Error('Zone Name is required.');
             this.isLoading = true;
             const payload = buildCleanZonePayload(this.zoneRecord, this.eventRecord.Id);
-            const result = await saveZones({ zones: [payload] });
-            const formatted = this.formatZone(result[0]);
+            const saved = await saveRecord('Event_Zone__c', payload);
+            // Read the zone back: the free places are calculated by the platform.
+            const formatted = this.formatZone(await getZone({ zoneId: saved.Id }));
             if (this.isEditingZone) {
                 this.zones = this.zones.map((z) => (z.Id === formatted.Id ? formatted : z));
                 this.showToast('Success', 'Zone updated', 'success');
@@ -919,7 +911,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const id = event.currentTarget.dataset.id;
         try {
             this.isLoading = true;
-            await deleteZone({ zoneId: id });
+            await deleteRecord(id);
             this.zones = this.zones.filter((z) => z.Id !== id);
             if (this.selectedSeatingZoneId === id) {
                 this.selectedSeatingZoneId = this.zones[0]?.Id || null;
@@ -1296,7 +1288,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             if (isZone) {
                 const zoneObj = this.zones.find((z) => z.Id === targetZoneId);
                 if (zoneObj && !zoneObj.Has_Seating__c) {
-                    await saveZones({ zones: [{ Id: targetZoneId, Has_Seating__c: true }] });
+                    await saveRecord('Event_Zone__c', { Id: targetZoneId, Has_Seating__c: true });
                     this.zones = this.zones.map((z) => (z.Id === targetZoneId ? { ...z, Has_Seating__c: true } : z));
                 }
             } else if (!this.eventRecord.Has_Seating__c) {
@@ -1363,8 +1355,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             if (!this.agendaRecord.Description__c?.trim()) throw new Error('Description is required.');
             this.isLoading = true;
             const payload = buildCleanAgendaPayload(this.agendaRecord, this.eventRecord.Id);
-            const result = await saveAgendas({ agendas: [payload] });
-            const formatted = this.formatAgenda(result[0]);
+            const formatted = this.formatAgenda(await saveRecord('Agenda__c', payload));
             if (this.isEditingAgenda) {
                 this.agenda = this.agenda.map((a) => (a.Id === formatted.Id ? formatted : a));
                 this.showToast('Success', 'Agenda updated', 'success');
@@ -1393,7 +1384,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const id = event.currentTarget.dataset.id;
         try {
             this.isLoading = true;
-            await deleteAgenda({ agendaId: id });
+            await deleteRecord(id);
             this.agenda = this.agenda.filter((a) => a.Id !== id);
             this.showToast('Deleted', 'Agenda deleted', 'success');
         } catch (err) {
@@ -1457,7 +1448,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const contentDocumentId = event.currentTarget.dataset.docid;
         try {
             this.isLoading = true;
-            await deleteSpeakerImage({ contentDocumentId });
+            await deleteRecord(contentDocumentId);
             this.speakerImages = this.speakerImages.filter((img) => img.contentDocumentId !== contentDocumentId);
             this.showToast('Deleted', 'Image deleted', 'success');
         } catch (err) {
@@ -1473,8 +1464,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             if (!this.speakerRecord.Name?.trim()) throw new Error('Speaker Name is required.');
             this.isLoading = true;
             const payload = buildCleanSpeakerPayload(this.speakerRecord, this.eventRecord.Id);
-            const result = await saveSpeakers({ speakers: [payload] });
-            const formatted = this.formatSpeaker(result[0]);
+            const formatted = this.formatSpeaker(await saveRecord('Speaker__c', payload));
             if (this.isEditingSpeaker) {
                 this.speakers = this.speakers.map((s) => (s.Id === formatted.Id ? formatted : s));
                 this.showToast('Success', 'Speaker updated', 'success');
@@ -1507,7 +1497,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const id = event.currentTarget.dataset.id;
         try {
             this.isLoading = true;
-            await deleteSpeaker({ speakerId: id });
+            await deleteRecord(id);
             this.speakers = this.speakers.filter((s) => s.Id !== id);
             this.showToast('Deleted', 'Speaker deleted', 'success');
         } catch (err) {
@@ -1542,8 +1532,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             if (!this.faqRecord.Answer__c?.trim()) throw new Error('Answer is required.');
             this.isLoading = true;
             const payload = buildCleanFaqPayload(this.faqRecord, this.eventRecord.Id);
-            const result = await saveFAQs({ faqs: [payload] });
-            const formatted = this.formatFaq(result[0]);
+            const formatted = this.formatFaq(await saveRecord('Event_FAQ__c', payload));
             if (this.isEditingFAQ) {
                 this.faqs = this.faqs.map((f) => (f.Id === formatted.Id ? formatted : f));
                 this.showToast('Success', 'FAQ updated', 'success');
@@ -1572,7 +1561,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const id = event.currentTarget.dataset.id;
         try {
             this.isLoading = true;
-            await deleteFAQ({ faqId: id });
+            await deleteRecord(id);
             this.faqs = this.faqs.filter((f) => f.Id !== id);
             this.showToast('Deleted', 'FAQ deleted', 'success');
         } catch (err) {
@@ -1610,9 +1599,8 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             if (!this.sessRecord.Original_Date__c) throw new Error('Original Date is required.');
             if (!this.sessRecord.New_Date__c) throw new Error('New Date is required.');
             this.isLoading = true;
-            const payload = buildCleanSessionExceptionPayload(this.sessRecord, this.eventRecord.Id);
-            const result = await saveSessionExceptions({ exceptions: [payload] });
-            const formatted = this.formatSessionException(result[0]);
+            const payload = buildCleanSessionExceptionPayload(this.sessRecord, this.eventRecord);
+            const formatted = this.formatSessionException(await saveRecord('Session_Exception__c', payload));
             if (this.isEditingSess) {
                 this.sess = this.sess.map((s) => (s.Id === formatted.Id ? formatted : s));
                 this.showToast('Success', 'Session exception updated', 'success');
@@ -1641,7 +1629,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const id = event.currentTarget.dataset.id;
         try {
             this.isLoading = true;
-            await deleteSessionException({ sessionExceptionId: id });
+            await deleteRecord(id);
             this.sess = this.sess.filter((s) => s.Id !== id);
             this.showToast('Deleted', 'Session exception deleted', 'success');
         } catch (err) {
@@ -1702,11 +1690,21 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
 
     async handleSaveNewLocation() {
         try {
-            if (!this.newLocationDraft.name?.trim()) {
+            const draft = this.newLocationDraft;
+            if (!draft.name?.trim()) {
                 throw new Error('Location Name is required.');
             }
             this.isLoading = true;
-            const created = await createQuickLocation({ request: this.newLocationDraft });
+            // Only active locations can be booked.
+            const created = await saveRecord('Expert_Location__c', {
+                Name: draft.name.trim(),
+                Active__c: true,
+                Address__c: draft.address,
+                City__c: draft.city,
+                Province_State__c: draft.stateProvince,
+                Country__c: draft.country,
+                Zip_Code__c: draft.zipCode
+            });
             if (this.newLocationTarget === 'zone') {
                 this.zoneRecord = { ...this.zoneRecord, Event_Zone_Location__c: created.Id, LocationName: created.Name };
             } else {

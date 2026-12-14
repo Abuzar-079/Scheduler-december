@@ -375,15 +375,6 @@ public with sharing class SelfCheckInAndCheckOut {
     }
 
     /**
-     * @description Saves changes to a registration.
-     * @param reg Registration to update.
-     */
-    @AuraEnabled
-    public static void updateRegistration(Registration_SCH__c reg) {
-        update as user reg;
-    }
-
-    /**
      * @description Other active registrations that share the same parent as the one being
      *              cancelled, so the user can be prompted to cancel them together.
      * @param parentId Id of the parent registration.

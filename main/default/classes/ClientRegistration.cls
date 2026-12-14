@@ -1123,44 +1123,6 @@ public with sharing class ClientRegistration {
     }
 
     /**
-     * @description Cancels a registration and stores the cancellation reason.
-     * @param rg JSON of the registration to cancel.
-     * @return Id of the cancelled registration.
-     */
-    @AuraEnabled
-    public static String updateReg(String rg) {
-        try{
-            if(String.isNotEmpty(rg)){
-                String regid = '';
-                Registration_SCH__c reg = (Registration_SCH__c) JSON.deserialize(rg, Registration_SCH__c .class);
-                List<Registration_SCH__c> regNew=new List<Registration_SCH__c>();
-                if(Schema.sObjectType.Registration_SCH__c.isAccessible() && reg.Id !=null) {
-                    regNew=[SELECT Id, Name, Status__c, Registration_Time__c,Total_Registration_Price__c, Customer_Email__c
-                            FROM Registration_SCH__c WHERE Id=:reg.Id WITH USER_MODE];
-                }
-                if(regNew.size()>0){
-                    regNew[0].Status__c ='Cancelled';
-                    if(String.isNotEmpty(reg.Cancellation_Reasons__c)) {
-                        regNew[0].Cancellation_Reasons__c = reg.Cancellation_Reasons__c;
-                    }
-                    if(Schema.sObjectType.Registration_SCH__c.isAccessible() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) {
-                        update as user regNew[0];
-                    }
-                    regid = String.valueOf(regNew[0].id);
-                }else{
-                    throw new customException('No Registration Found.');
-                }
-                return regid;
-            }else{
-                throw new customException('No Registration Found.');
-            }
-        } catch (Exception e) { if (!Test.isRunningTest()) {
-            throw new AuraHandledException(e.getMessage()+'; at line ~> '+e.getStackTraceString());
-        }
-        return null; }
-    }
-
-    /**
      * @description Loads a registration for the cancellation screen.
      * @param regId Id of the registration.
      * @return Registration record.

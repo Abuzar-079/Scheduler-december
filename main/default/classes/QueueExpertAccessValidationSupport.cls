@@ -163,13 +163,4 @@ public with sharing class QueueExpertAccessValidationSupport {
     public static void saveUpdateResult(Database.SaveResult saveResult, String errorMessage) {
         QueueExpertAccessValidationCrudSupport.saveUpdateResult(saveResult, errorMessage);
     }
-
-    /**
-     * @description Throws an AuraHandledException when a delete result contains an error.
-     * @param deleteResult Database delete result to inspect.
-     * @param errorMessage Base error message to include in the exception.
-     */
-    public static void saveDeleteResult(Database.DeleteResult deleteResult, String errorMessage) {
-        QueueExpertAccessValidationCrudSupport.saveDeleteResult(deleteResult, errorMessage);
-    }
 }

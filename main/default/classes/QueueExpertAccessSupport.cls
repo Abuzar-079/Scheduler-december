@@ -198,15 +198,6 @@ public with sharing class QueueExpertAccessSupport {
     }
 
     /**
-     * @description Throws an AuraHandledException when a delete result contains an error.
-     * @param deleteResult Database delete result to inspect.
-     * @param errorMessage Base error message to include in the exception.
-     */
-    public static void saveDeleteResult(Database.DeleteResult deleteResult, String errorMessage) {
-        QueueExpertAccessValidationSupport.saveDeleteResult(deleteResult, errorMessage);
-    }
-
-    /**
      * @description Verifies that the supplied parent record is accessible.
      * @param parentId Parent record identifier to validate.
      */
@@ -240,14 +231,6 @@ public with sharing class QueueExpertAccessSupport {
     }
 
     /**
-     * @description Verifies delete access for attachments on the supplied parent registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertAttachmentDeleteAccess(Id parentId) {
-        QueueExpertAccessEntitySupport.assertAttachmentDeleteAccess(parentId);
-    }
-
-    /**
      * @description Verifies read access for attachments on the supplied parent registration.
      * @param parentId Parent registration identifier.
      */
@@ -256,34 +239,10 @@ public with sharing class QueueExpertAccessSupport {
     }
 
     /**
-     * @description Verifies create access for notes on the supplied parent registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertNoteCreateAccess(Id parentId) {
-        QueueExpertAccessEntitySupport.assertNoteCreateAccess(parentId);
-    }
-
-    /**
-     * @description Verifies update access for notes on the supplied parent registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertNoteUpdateAccess(Id parentId) {
-        QueueExpertAccessEntitySupport.assertNoteUpdateAccess(parentId);
-    }
-
-    /**
      * @description Verifies read access for notes on the supplied parent registration.
      * @param parentId Parent registration identifier.
      */
     public static void assertNoteReadAccess(Id parentId) {
         QueueExpertAccessEntitySupport.assertNoteReadAccess(parentId);
-    }
-
-    /**
-     * @description Verifies delete access for notes on the supplied parent registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertNoteDeleteAccess(Id parentId) {
-        QueueExpertAccessEntitySupport.assertNoteDeleteAccess(parentId);
     }
 }

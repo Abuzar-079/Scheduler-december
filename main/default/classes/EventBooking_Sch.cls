@@ -2056,22 +2056,6 @@ Id=Name=Email=Phone='';
     }
 
     /**
-     * @description Cancels a registration.
-     * @param regId Id of the registration.
-     * @return Always null.
-     */
-    @AuraEnabled
-    Public Static Registration_SCH__c getUpdateReg(String regId){
-        if(String.isNotEmpty(regId)){
-            if(!Schema.sObjectType.Registration_SCH__c.isUpdateable() || !Schema.sObjectType.Registration_SCH__c.fields.Status__c.isUpdateable()){
-                throw new AuraHandledException('You do not have permission to cancel registrations.');
-            }
-            update as user new Registration_SCH__c(Id=regId, Status__c='Cancelled');
-        }
-        return null;
-    }
-
-    /**
      * @description Creates a registration and, when needed, its contact.
      * @param fname First name.
      * @param lname Last name.

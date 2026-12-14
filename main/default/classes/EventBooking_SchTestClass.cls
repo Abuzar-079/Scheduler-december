@@ -599,23 +599,6 @@ public class EventBooking_SchTestClass {
     }
 
     @IsTest
-    static void testGetUpdateReg() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Registration_SCH__c result = EventBooking_Sch.getUpdateReg(reg.Id);
-            Test.stopTest();
-
-            System.assertEquals(null, result, 'Should return null');
-
-            // Verify status was updated
-            Registration_SCH__c updatedReg = [SELECT Id, Status__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE LIMIT 1];
-            System.assertEquals('Cancelled', updatedReg.Status__c, 'Status should be Cancelled');
-        }
-    }
-
-    @IsTest
     static void testCreateReg() {
         System.runAs(testUser()) {
             Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];

@@ -1,7 +1,7 @@
 import { LightningElement, api, track } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { notifyRecordUpdateAvailable } from 'lightning/uiRecordApi';
+import { deleteRecord, notifyRecordUpdateAvailable } from 'lightning/uiRecordApi';
 import TIME_ZONE from '@salesforce/i18n/timeZone';
 
 import initSetUp from '@salesforce/apex/Queue_Expert_Sch.initSetUp';
@@ -9,8 +9,6 @@ import getRecordsOfLocations from '@salesforce/apex/Queue_Expert_Sch.getRecordsO
 import getRegDetails from '@salesforce/apex/Queue_Expert_Sch.getRegDetails';
 import setStatus from '@salesforce/apex/Queue_Expert_Sch.setStatus';
 import uploadFile from '@salesforce/apex/Queue_Expert_Sch.uploadFile';
-import saveNotes from '@salesforce/apex/Queue_Expert_Sch.saveNotes';
-import deleteAT from '@salesforce/apex/Queue_Expert_Sch.deleteAT';
 import updateRecordValues from '@salesforce/apex/Queue_Expert_Sch.updateRecordValues';
 import popUpRecordsOfId from '@salesforce/apex/Queue_Expert_Sch.popUpRecordsOfId';
 import fetchLookUpValues from '@salesforce/apex/InputLookUp_Sch.fetchLookUpValues';
@@ -19,6 +17,7 @@ import findLookupRecords from '@salesforce/apex/InputLookUp_Sch.findRecords';
 
 import {
     extractErrorMessage,
+    saveRecord,
     computeElapsedWait,
     decorateExpertQueueItems,
     decorateNotes,
@@ -891,18 +890,13 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         }
         this.isLoading = true;
         try {
-            const payload = {
-                sObjectType: 'Note',
+            const note = await saveRecord('Note', {
                 Title: String(this.newNote.Title).trim(),
                 IsPrivate: Boolean(this.newNote.IsPrivate),
                 Body: this.newNote.Body || '',
                 ParentId: parentId
-            };
-            const result = await saveNotes({
-                nn: JSON.stringify(payload),
-                regID: parentId
             });
-            this.selectedNotes = result || [];
+            this.selectedNotes = [...this.selectedNotes, note];
             this.showNoteModal = false;
             this.showNotification('Note Saved', 'Note added to registration.', 'success');
         } catch (error) {
@@ -930,10 +924,7 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         }
         this.isLoading = true;
         try {
-            await deleteAT({
-                raId: this.deleteTargetId,
-                objName: this.deleteTargetType
-            });
+            await deleteRecord(this.deleteTargetId);
             if (this.deleteTargetType === 'Attachment') {
                 this.selectedAttachments = this.selectedAttachments.filter((a) => a.Id !== this.deleteTargetId);
             } else if (this.deleteTargetType === 'Note') {

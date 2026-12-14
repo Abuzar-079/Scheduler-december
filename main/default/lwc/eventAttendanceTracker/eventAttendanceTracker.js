@@ -741,7 +741,7 @@ async handleRescheduleDateChange(event) {
         });
         this.rescheduleDateConflict = !available;
     } catch {
-        // fail open — server-side check in rescheduleSession is still authoritative
+        // fail open — the server checks the date again when the class is moved
     } finally {
         this.isCheckingDate = false;
     }

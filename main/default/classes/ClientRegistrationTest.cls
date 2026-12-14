@@ -607,51 +607,6 @@ private class ClientRegistrationTest {
     }
 
     @IsTest
-    static void testUpdateReg() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id, Status__c FROM Registration_SCH__c LIMIT 1];
-            Registration_SCH__c toUpdate = new Registration_SCH__c(Id = reg.Id, Cancellation_Reasons__c = null);
-
-            Test.startTest();
-            String updatedId = ClientRegistration.updateReg(JSON.serialize(toUpdate));
-            Test.stopTest();
-
-            System.assertEquals(reg.Id, updatedId);
-            Registration_SCH__c afterUpdate = [SELECT Status__c FROM Registration_SCH__c WHERE Id = :reg.Id];
-            System.assertEquals('Cancelled', afterUpdate.Status__c);
-        }
-    }
-
-    @IsTest
-    static void testUpdateRegBlankInput() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            try {
-                ClientRegistration.updateReg('');
-                //System.assert(false, 'Expected AuraHandledException');
-            } catch (AuraHandledException e) {
-                System.assert(true);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
-    static void testUpdateRegNotFound() {
-        System.runAs(testUser()) {
-            Registration_SCH__c fake = new Registration_SCH__c(Id = null);
-            Test.startTest();
-            try {
-                ClientRegistration.updateReg(JSON.serialize(fake));
-                //System.assert(false, 'Expected AuraHandledException');
-            } catch (AuraHandledException e) {
-                System.assert(true);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
     static void testGetReg() {
         System.runAs(testUser()) {
             Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
