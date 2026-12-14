@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
-    <fullName>Public__c</fullName>
+    <fullName>Open_To_All__c</fullName>
     <defaultValue>false</defaultValue>
     <label>Public</label>
     <trackTrending>false</trackTrending>

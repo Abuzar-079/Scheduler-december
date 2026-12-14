@@ -128,12 +128,12 @@ private class ClientRegistrationTest {
             Test.stopTest();
 
             Attendance__c saved = [
-                SELECT Unique_Key__c, Status__c
+                SELECT Duplicate_Check__c, Status__c
                 FROM Attendance__c
                 WHERE Registration__c = :reg.Id AND Attendance_Date__c = :Date.today().addDays(1)
             ];
             String expectedKey = reg.Id + '_' + String.valueOf(Date.today().addDays(1));
-            System.assertEquals(expectedKey, saved.Unique_Key__c);
+            System.assertEquals(expectedKey, saved.Duplicate_Check__c);
         }
     }
 

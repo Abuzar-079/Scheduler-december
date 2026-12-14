@@ -144,6 +144,13 @@
                 return;
             }
 
+            // Only well-formed values are added to the PayPal SDK address.
+            if (!/^[A-Za-z0-9_-]+$/.test(activeClientId) || (activeCurrency && !/^[A-Z]{3}$/.test(activeCurrency))) {
+                showError('PayPal configuration is not valid.');
+                notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal configuration is not valid.' });
+                return;
+            }
+
             if (window.paypal && currentClientId === activeClientId && currentCurrency === activeCurrency && currentCountry === activeCountry) {
                 initCardFields();
                 return;

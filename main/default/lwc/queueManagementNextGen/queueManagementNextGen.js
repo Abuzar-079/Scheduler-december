@@ -420,7 +420,7 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
     get nextTokenDisplay() {
         let maxToken = 0;
         this.combinedTodayCheckInRecords.forEach((rec) => {
-            const parsed = parseInt(String(rec?.Token_Number__c || '').replace(/\D/g, ''), 10);
+            const parsed = parseInt(String(rec?.Queue_Number__c || '').replace(/\D/g, ''), 10);
             if (!Number.isNaN(parsed) && parsed > maxToken) {
                 maxToken = parsed;
             }
@@ -441,8 +441,8 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
         const total = this.checkedInTodayCount;
         const serving = this.servingNowCount;
         const tokenReg = this.nowServingTokenReg;
-        const tokenLabel = tokenReg?.Token_Number__c
-            ? `#${tokenReg.Token_Number__c}`
+        const tokenLabel = tokenReg?.Queue_Number__c
+            ? `#${tokenReg.Queue_Number__c}`
             : [tokenReg?.Customer_Name__c, tokenReg?.Customer_Lastname__c].filter(Boolean).join(' ').trim();
         const nextToken = `#${this.nextTokenDisplay}`;
 

@@ -79,7 +79,7 @@ public with sharing class Queue_Sch_QueryHelper {
 
     private static String getBookedRegsListQuery(List<String> conditions){
         String baseQuery =
-            'SELECT Id, Name, Customer_Name__c, Wait_Time_Exceeded__c, Token_Number__c, Customer_Lastname__c, ' +
+            'SELECT Id, Name, Customer_Name__c, Wait_Time_Exceeded__c, Queue_Number__c, Customer_Lastname__c, ' +
             'Customer_Email__c, Booked_Current_Status__c, Customer_Contact__c, Expert_Location__c, ' +
             'Expert_Location__r.Name, Product2__r.SCH_Wait_Threshold__c, Product2__r.Name, Company__c, Status__c, ' +
             'waiting_Time__c, Booked_Date__c, Registration_Time__c, Checked_in_Date_Time__c, Appointment_DateDt__c, ' +
@@ -137,7 +137,7 @@ public with sharing class Queue_Sch_QueryHelper {
 
     private static List<Registration_SCH__c> getOpenQueueRegistrations(GetRegLocationQueueContext context){
         String baseQuery =
-            'SELECT Id, Name, User__c, Customer_Name__c, Wait_Time_Exceeded__c, Token_Number__c, Customer_Lastname__c, Customer_Email__c, ' +
+            'SELECT Id, Name, User__c, Customer_Name__c, Wait_Time_Exceeded__c, Queue_Number__c, Customer_Lastname__c, Customer_Email__c, ' +
             'Booked_Current_Status__c, Customer_Contact__c, Expert_Location__c, Expert_Location__r.Name, Product2__r.SCH_Wait_Threshold__c, ' +
             'Product2__r.Name, Company__c, Status__c, waiting_Time__c, Booked_Date__c, Registration_Time__c, Checked_in_Date_Time__c ' +
             'FROM Registration_SCH__c WHERE Registration_Time__c = NULL AND Product2__c != NULL AND Status__c != :canVal ';
@@ -146,7 +146,7 @@ public with sharing class Queue_Sch_QueryHelper {
 
     private static List<Registration_SCH__c> getBookedQueueRegistrations(GetRegLocationQueueContext context){
         String baseQuery =
-            'SELECT Id, Name, User__c, Customer_Name__c, Wait_Time_Exceeded__c, Token_Number__c, Customer_Lastname__c, Customer_Email__c, ' +
+            'SELECT Id, Name, User__c, Customer_Name__c, Wait_Time_Exceeded__c, Queue_Number__c, Customer_Lastname__c, Customer_Email__c, ' +
             'Booked_Current_Status__c, Customer_Contact__c, Expert_Location__c, Expert_Location__r.Name, Product2__r.SCH_Wait_Threshold__c, ' +
             'Product2__r.Name, Company__c, Status__c, waiting_Time__c, Booked_Date__c, Registration_Time__c, Checked_in_Date_Time__c, ' +
             'Appointment_DateDt__c, End_Time__c, Contact__c, Contact__r.Name FROM Registration_SCH__c WHERE Status__c = :bookVal ' +

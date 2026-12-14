@@ -90,7 +90,7 @@ public with sharing class Queue_Sch_RecordHelper {
                        Customer_Contact__c, Expert_Location__c, Expert_Location__r.Name, Registration_Time__c,
                        Product2__c, Product2__r.Name, End_Time__c, Status__c, Cancellation_Reasons__c,
                        Queue__c, Booked_Date__c, Checked_in_Date_Time__c, Booked_Current_Status__c,
-                       Customer_Status__c, Token_Number__c
+                       Customer_Status__c, Queue_Number__c
                 FROM Registration_SCH__c WHERE Id = :registrationId WITH USER_MODE LIMIT 1];
     }
 
@@ -130,7 +130,7 @@ public with sharing class Queue_Sch_RecordHelper {
         recordToUpdate.Booked_Current_Status__c = 'NotInProgress';
         recordToUpdate.Check_In__c = true;
         recordToUpdate.Customer_Status__c = 'Attended';
-        recordToUpdate.Token_Number__c = getNextTokenNumber(locationId);
+        recordToUpdate.Queue_Number__c = getNextTokenNumber(locationId);
     }
 
     private static InsertRecordsContext buildInsertRecordsContext(Queue_Sch_InsertRecordsRequest request){
@@ -258,7 +258,7 @@ public with sharing class Queue_Sch_RecordHelper {
         registration.Check_In__c = true;
         registration.Customer_Status__c = 'Attended';
         registration.Registration_Type__c = 'Walk in';
-        registration.Token_Number__c = context.nextTokenNumber;
+        registration.Queue_Number__c = context.nextTokenNumber;
     }
 
     private static Id getOrCreateContactId(Queue_Sch_InsertRecordsRequest request){

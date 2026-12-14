@@ -60,7 +60,7 @@ public with sharing class Queue_Sch_Support {
 
             // commented by Abuzar on 2026-03-24 for the Checkmarkx issue and added below line "Apex SOQL SOSL USER MODE MISSING"
             // wrapper.records = [
-            //     SELECT Id, Name, Customer_Name__c, Expert_Location__r.Image__c, Token_Number__c, Customer_Lastname__c, Customer_Email__c,
+            //     SELECT Id, Name, Customer_Name__c, Expert_Location__r.Image__c, Queue_Number__c, Customer_Lastname__c, Customer_Email__c,
             //            Customer_Contact__c, Expert_Location__c, Expert_Location__r.Name, Product2__r.Name, Company__c, Status__c, waiting_Time__c,
             //            Booked_Date__c, RecordTypeId, Product2__r.SCH_Wait_Threshold__c, Booked_Current_Status__c, Registration_Time__c,
             //            Checked_in_Date_Time__c, User__c
@@ -74,7 +74,7 @@ public with sharing class Queue_Sch_Support {
             //     LIMIT 1000
             // ];
             wrapper.records = [
-                SELECT Id, Name, Customer_Name__c, Expert_Location__r.Image__c, Token_Number__c, Customer_Lastname__c, Customer_Email__c,
+                SELECT Id, Name, Customer_Name__c, Expert_Location__r.Image__c, Queue_Number__c, Customer_Lastname__c, Customer_Email__c,
                        Customer_Contact__c, Expert_Location__c, Expert_Location__r.Name, Product2__r.Name, Company__c, Status__c, waiting_Time__c,
                        Booked_Date__c, RecordTypeId, Product2__r.SCH_Wait_Threshold__c, Booked_Current_Status__c, Registration_Time__c,
                        Checked_in_Date_Time__c, User__c
@@ -495,13 +495,13 @@ public with sharing class Queue_Sch_Support {
         Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
         // commented by Abuzar on 2026-03-24 for the Checkmarkx issue and added below line "Apex SOQL SOSL USER MODE MISSING"
         // List<Registration_SCH__c> regs = [
-        //     SELECT Id, Token_Number__c, Product2__c, Product2__r.Name, LastModifiedDate
+        //     SELECT Id, Queue_Number__c, Product2__c, Product2__r.Name, LastModifiedDate
         //     FROM Registration_SCH__c
         //     WHERE Id = :regId
         //     LIMIT 1
         // ];
         List<Registration_SCH__c> regs = [
-            SELECT Id, Token_Number__c, Product2__c, Product2__r.Name, LastModifiedDate
+            SELECT Id, Queue_Number__c, Product2__c, Product2__r.Name, LastModifiedDate
             FROM Registration_SCH__c
             WHERE Id = :regId
             WITH USER_MODE
@@ -523,13 +523,14 @@ public with sharing class Queue_Sch_Support {
 
     private static Integer getWorkbenchRefreshValue(){
         // commented by Abuzar on 2026-03-24 for the Checkmarkx issue and added below line "Apex SOQL SOSL USER MODE MISSING"
-        // List<SystemCode__c> sysWB = [SELECT Workbench_Refresh__c FROM SystemCode__c WITH USER_MODE LIMIT 1];
-        List<SystemCode__c> sysWB = [SELECT Workbench_Refresh__c FROM SystemCode__c WITH USER_MODE LIMIT 1];
+        // List<SystemCode__c> sysWB = [SELECT Workbench_Reload__c FROM SystemCode__c WITH USER_MODE LIMIT 1];
+        List<SystemCode__c> sysWB = [SELECT Workbench_Reload__c FROM SystemCode__c WITH USER_MODE LIMIT 1];
         //changes end here by Abuzar
         if(sysWB.isEmpty()){
             return 0;
         }
-        return Integer.valueOf(sysWB[0].Workbench_Refresh__c);
+        Decimal minutes = sysWB[0].Workbench_Reload__c;
+        return minutes == null ? 0 : minutes.intValue();
     }
 
     private static Set<Id> getActiveLocationIds(){
@@ -582,7 +583,7 @@ public with sharing class Queue_Sch_Support {
         }
         String cancelled = 'Cancelled';
         return [
-            SELECT Id, Name, User__c, Customer_Name__c, Wait_Time_Exceeded__c, Token_Number__c, Customer_Lastname__c, Customer_Email__c,
+            SELECT Id, Name, User__c, Customer_Name__c, Wait_Time_Exceeded__c, Queue_Number__c, Customer_Lastname__c, Customer_Email__c,
                    Customer_Contact__c, Expert_Location__c, Expert_Location__r.Name, Product2__r.Name, Company__c, Status__c, waiting_Time__c,
                    Booked_Date__c, RecordTypeId, Product2__r.SCH_Wait_Threshold__c, Booked_Current_Status__c, Registration_Time__c, Checked_in_Date_Time__c
             FROM Registration_SCH__c

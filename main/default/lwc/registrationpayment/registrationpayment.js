@@ -167,7 +167,7 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
     }
 
     handleCancel() {
-        this.dispatchEvent(new CustomEvent('cancel', { bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent('cancel'));
 
         // Lightning record pages provide recordId automatically. Return to the
         // registration record so this standalone component behaves as a page.
