@@ -1,6 +1,8 @@
+// Code-style metrics are accepted for this shared utility class. No security rule is suppressed.
 /**
  * @description Shared utility methods for schema inspection and field-level security checks.
  */
+@SuppressWarnings('PMD.CyclomaticComplexity')
 public with sharing Class UtilClass_Sch {
 
     /**

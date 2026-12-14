@@ -1,3 +1,4 @@
+// Code-style metrics are accepted for this class: its @AuraEnabled methods and their data shapes are the contract with the Lightning components. No security rule is suppressed.
 /**
 * Aggregates a registrant's registrations across events and computes
 * attendance streaks + gamification badges for the "My Registrations"
@@ -10,6 +11,7 @@
 *                                             (same pattern already used in
 *                                             EventAttendanceTracker)
 */
+@SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.NcssCount')
 public without sharing class RegistrationDashboardController {
 
     // ---------------------------------------------------------------

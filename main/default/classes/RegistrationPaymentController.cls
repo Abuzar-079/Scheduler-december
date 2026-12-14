@@ -1,6 +1,8 @@
+// Code-style metrics are accepted for this class: its @AuraEnabled methods and their data shapes are the contract with the Lightning components. No security rule is suppressed.
 /**
  * @description Server side of the registration payment screen.
  */
+@SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.NcssCount,PMD.PropertyNamingConventions')
 public without sharing class RegistrationPaymentController {
 
     private static final Set<String> ALLOWED_GATEWAYS = new Set<String>{

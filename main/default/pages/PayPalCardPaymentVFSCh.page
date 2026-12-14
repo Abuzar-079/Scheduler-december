@@ -86,9 +86,31 @@
         let currentCurrency = null;
         let currentCountry = null;
 
+        // The page only exchanges messages with the Salesforce page that embeds it.
+        const expectedParentOrigin = getEmbeddingOrigin();
+        let parentOrigin = null;
+
+        function getEmbeddingOrigin() {
+            if (window.location.ancestorOrigins && window.location.ancestorOrigins.length) {
+                return window.location.ancestorOrigins[0];
+            }
+            try {
+                return document.referrer ? new URL(document.referrer).origin : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function isFromParent(event) {
+            if (event.source !== window.parent) return false;
+            return !expectedParentOrigin || event.origin === expectedParentOrigin;
+        }
+
         notifyLWC({ type: 'VF_READY' });
 
         window.addEventListener('message', function(event) {
+            if (!isFromParent(event)) return;
+            parentOrigin = event.origin;
             const data = event.data;
             if (!data) return;
 
@@ -168,9 +190,10 @@
                 cardFields = window.paypal.CardFields({
                     createOrder: function() {
                         return new Promise((resolve, reject) => {
-                            window.parent.postMessage({ type: 'CREATE_ORDER', amount: amount }, '*');
+                            notifyLWC({ type: 'CREATE_ORDER', amount: amount });
 
                             function handleOrderCreated(e) {
+                                if (!isFromParent(e)) return;
                                 if (e.data && e.data.type === 'ORDER_CREATED') {
                                     window.removeEventListener('message', handleOrderCreated);
                                     resolve(e.data.orderId);
@@ -285,7 +308,14 @@
         }
 
         function notifyLWC(msg) {
-            window.parent.postMessage(msg, '*');
+            const targetOrigin = parentOrigin || expectedParentOrigin;
+            if (targetOrigin) {
+                window.parent.postMessage(msg, targetOrigin);
+            } else if (msg.type === 'VF_READY') {
+                // The browser reported no parent origin. Only the empty ready signal is sent without one;
+                // the parent replies from its own origin and every later message goes to that origin only.
+                window.parent.postMessage({ type: 'VF_READY' }, '*');
+            }
         }
     </script>
 </body>

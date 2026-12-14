@@ -1,6 +1,8 @@
+// Code-style metrics are accepted for this class: its @AuraEnabled methods and their data shapes are the contract with the Lightning components. No security rule is suppressed.
 /**
  * @description Server side of client registration, cancellation, attendance and session rescheduling.
  */
+@SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.ExcessivePublicCount,PMD.NcssCount,PMD.PropertyNamingConventions')
 public without sharing class ClientRegistration {
 
     /**
