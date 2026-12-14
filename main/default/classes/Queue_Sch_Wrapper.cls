@@ -160,6 +160,11 @@ public class Queue_Sch_Wrapper {
     @AuraEnabled @TestVisible public String locationName { get; set; }
 
     /**
+     * @description Token number the next check-in of today will get.
+     */
+    @AuraEnabled @TestVisible public String nextTokenNumber { get; set; }
+
+    /**
      * @description Initializes the scheduler wrapper with empty collections and default values.
      */
     public Queue_Sch_Wrapper() {

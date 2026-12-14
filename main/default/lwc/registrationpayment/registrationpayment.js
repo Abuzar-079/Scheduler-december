@@ -1,5 +1,6 @@
 import { LightningElement, api } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
+import { startTimer } from 'c/schedulerUtilsSch';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import fetchInitialCardDetails from '@salesforce/apex/RegistrationPaymentController.fetchInitialCardDetails';
 import getRegistrationForPayment from '@salesforce/apex/RegistrationPaymentController.getRegistrationForPayment';
@@ -71,7 +72,6 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
                 }                
                 if (registration) {                    
                     const reg = registration.registration;
-                    console.log('Currency from registration: ', registration.currencyIsCode);
                     this.registrationName = reg.Name;
                     this.email = reg.Customer_Email__c || '';
                     this.registrationCurrency = registration.currencyIsCode || '';
@@ -218,7 +218,6 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
 
         this.isLoading = true;
         this.paymentError = '';
-        console.log('Inside handleChasePay');
         try {
             const reqObj = {
                 registrationId: this.effectiveRegistrationId,
@@ -240,11 +239,9 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
                 country: this.country
             };
             const result = await createCardPayment({ reqJSON: JSON.stringify(reqObj) });
-            console.log('Result from createCardPayment: ', JSON.stringify(result));
             this.handlePayResult(result);
         } catch (error) {
             this.showError(this.reduceError(error));
-            console.log('Error in handleChasePay: ', error);
         } finally {
             this.isLoading = false;
         }
@@ -252,7 +249,6 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
 
     // New flow for Stripe / PayPal / Authorize.Net - tokenize via c-pci-card-fields, then post the token
     async handleTokenizedPay() {
-        console.log('Inside handleTokenizedPay');
         const validationError = this.validateGateway();
         if (validationError) {
             this.showError(validationError);
@@ -263,22 +259,16 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
         this.paymentError = '';
 
         try {
-            console.log('Inside try');
             const pciField = this.template.querySelector('c-pci-card-fields-sch');//c-pci-card-fields
-            console.log('after queryselector');
             //const tokenResult = await pciField.processPayment();
             const tokenResult = await pciField.tokenize();
-            console.log('after tokensize');
-            console.log('>> [record_Payment_Lwc] Received Token Result from c-pci-card-fields:', JSON.stringify(tokenResult));
                     if (!tokenResult || tokenResult.success === false) {
                         this.showError(tokenResult.error);
-                         console.log('tokenResult.error: '+ tokenResult.error);
                         //this.dispatchEvent(new ShowToastEvent({ title: 'Error', message: tokenRes?.error || 'Payment Submission Failed', variant: 'error' }));
                         this.isLoading = false;
                         return;
                     }
-              console.log('after tokenResult error');
-              console.log('>> [record_Payment_Lwc] Tokenization successful. Token: ' + tokenResult.token);              
+              
             const reqObj = {
                 registrationId: this.effectiveRegistrationId,
                 selectedGateway: this.selectedGateway,
@@ -321,8 +311,7 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
 
     showError(message) {
         this.paymentError = message;
-        // eslint-disable-next-line @lwc/lwc/no-async-operation
-        setTimeout(() => {
+        startTimer(() => {
             this.paymentError = '';
         }, 6000);
     }

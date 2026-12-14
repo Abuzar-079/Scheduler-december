@@ -24,7 +24,8 @@ import {
     decorateExpertQueueItems,
     decorateNotes,
     decorateAttachments,
-    buildUpdateRecordValuesPayload
+    buildUpdateRecordValuesPayload,
+    openRecordInNewTab
 } from './queueExpertUtils';
 
 const LOOKUP_CONFIG = {
@@ -730,23 +731,11 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
     async handleOpenRecord(event) {
         event.preventDefault();
         event.stopPropagation();
-        const recordId = event.currentTarget.dataset.id;
-        if (!recordId) {
-            return;
-        }
-        try {
-            const url = await this[NavigationMixin.GenerateUrl]({
-                type: 'standard__recordPage',
-                attributes: {
-                    recordId,
-                    objectApiName: 'Registration_SCH__c',
-                    actionName: 'view'
-                }
-            });
-            window.open(url || `/${recordId}`, '_blank', 'noopener,noreferrer');
-        } catch {
-            window.open(`/${recordId}`, '_blank', 'noopener,noreferrer');
-        }
+        await openRecordInNewTab(
+            (pageReference) => this[NavigationMixin.GenerateUrl](pageReference),
+            event.currentTarget.dataset.id,
+            'Registration_SCH__c'
+        );
     }
 
     /* ================= CANCEL MODAL ================= */
@@ -872,10 +861,12 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
                 const idx = reader.result.indexOf(base64Mark);
                 const fileContents = idx >= 0 ? reader.result.substring(idx + base64Mark.length) : reader.result;
                 const result = await uploadFile({
-                    parent: parentId,
-                    fileName: file.name,
-                    base64Data: encodeURIComponent(fileContents),
-                    contentType: file.type
+                    request: {
+                        parent: parentId,
+                        fileName: file.name,
+                        base64Data: encodeURIComponent(fileContents),
+                        contentType: file.type
+                    }
                 });
                 this.selectedAttachments = result || [];
                 this.showNotification('Uploaded', `${file.name} uploaded.`, 'success');

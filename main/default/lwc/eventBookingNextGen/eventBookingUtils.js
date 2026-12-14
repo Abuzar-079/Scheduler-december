@@ -3,15 +3,18 @@
  * scoped locally inside the unified eventBookingNextGen component bundle.
  */
 
-const BADGE_PALETTES = [
-    { bg: '#1D4ED8', bgEnd: '#1E40AF', ring: 'rgba(29, 78, 216, 0.24)' },
-    { bg: '#0F766E', bgEnd: '#115E59', ring: 'rgba(15, 118, 110, 0.24)' },
-    { bg: '#6D28D9', bgEnd: '#5B21B6', ring: 'rgba(109, 40, 217, 0.24)' },
-    { bg: '#B45309', bgEnd: '#92400E', ring: 'rgba(180, 83, 9, 0.24)' },
-    { bg: '#BE123C', bgEnd: '#9F1239', ring: 'rgba(190, 18, 60, 0.24)' },
-    { bg: '#1E3A8A', bgEnd: '#172554', ring: 'rgba(30, 58, 138, 0.24)' },
-    { bg: '#047857', bgEnd: '#065F46', ring: 'rgba(4, 120, 87, 0.24)' }
-];
+import { getEventBadgeStyle, getEventBadgeTheme, getNameInitials, normalizeWeekDays } from 'c/schedulerUtilsSch';
+import { createQrDataUrl } from 'c/qrCodeSch';
+
+export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, startTimer } from 'c/schedulerUtilsSch';
+
+export function getEventInitials(name) {
+    return getNameInitials(name, 'EV');
+}
+
+export function buildQrSvgDataUri(value) {
+    return createQrDataUrl(value, { dark: '#0F1728', level: 'M', margin: 2 });
+}
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTH_NAMES = [
@@ -19,57 +22,9 @@ const MONTH_NAMES = [
     'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-export function getEventInitials(name) {
-    if (!name || typeof name !== 'string') {
-        return 'EV';
-    }
-    const cleaned = name.trim().replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
-    if (!cleaned) {
-        return 'EV';
-    }
-    const words = cleaned.split(/\s+/).filter(Boolean);
-    if (words.length >= 2) {
-        return `${words[0][0]}${words[1][0]}`.toUpperCase();
-    }
-    return words[0].slice(0, 2).toUpperCase();
-}
-
-export function getEventBadgeTheme(seedText) {
-    const str = String(seedText || 'Event');
-    let hash = 0;
-    for (let i = 0; i < str.length; i += 1) {
-        hash = (hash * 31 + str.charCodeAt(i)) % 997;
-    }
-    return BADGE_PALETTES[Math.abs(hash) % BADGE_PALETTES.length];
-}
-
-export function getEventBadgeStyle(seedText) {
-    const t = getEventBadgeTheme(seedText);
-    return `background:linear-gradient(135deg, ${t.bg} 0%, ${t.bgEnd} 100%);color:#FFFFFF;box-shadow:0 4px 12px ${t.ring}, 0 0 0 2.5px #FFFFFF, 0 0 0 4px ${t.ring};`;
-}
-
 export function getEventStripeStyle(seedText) {
     const t = getEventBadgeTheme(seedText);
     return `border-top:3px solid ${t.bg};`;
-}
-
-export function extractErrorMessage(error) {
-    if (!error) {
-        return 'An unexpected error occurred.';
-    }
-    if (typeof error === 'string') {
-        return error;
-    }
-    if (Array.isArray(error.body)) {
-        return error.body.map((e) => e.message).filter(Boolean).join('; ');
-    }
-    if (error.body && typeof error.body.message === 'string') {
-        return error.body.message;
-    }
-    if (typeof error.message === 'string') {
-        return error.message;
-    }
-    return 'An unexpected error occurred.';
 }
 
 export function formatTimeDisplay(rawTime) {
@@ -139,7 +94,7 @@ export function formatCurrency(amount, currencyCode = 'USD') {
             currency: currencyCode || 'USD',
             minimumFractionDigits: val % 1 === 0 ? 0 : 2
         }).format(val);
-    } catch (e) {
+    } catch {
         return `$${val.toFixed(2)}`;
     }
 }
@@ -162,19 +117,6 @@ export function toIsoDate(dateObj) {
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
-}
-
-export function normalizeWeekDays(weekDaysVal) {
-    if (Array.isArray(weekDaysVal)) {
-        return weekDaysVal.map((d) => String(d).trim()).filter(Boolean);
-    }
-    if (typeof weekDaysVal === 'string') {
-        return weekDaysVal
-            .split(';')
-            .map((d) => d.trim())
-            .filter(Boolean);
-    }
-    return [];
 }
 
 export function buildCalendarMonth(events, year, month) {
@@ -238,7 +180,7 @@ export function parseSeatingLayout(layoutJson, bookedSeats = [], selectedSeats =
     let parsed;
     try {
         parsed = typeof layoutJson === 'string' ? JSON.parse(layoutJson) : layoutJson;
-    } catch (e) {
+    } catch {
         return { rows: [], hasSeats: false, totalSeats: 0, openSeats: 0 };
     }
 
@@ -328,50 +270,6 @@ export function autoPickSeats(seatingRows, count) {
         }
     }
     return allOpen.slice(0, needed);
-}
-
-export function buildQrSvgDataUri(value) {
-    const text = String(value || 'AXOLT-PASS');
-    const size = 21;
-    const isFinder = (r, c) =>
-        (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
-    const finderPixel = (r, c) => {
-        const lr = r < 7 ? r : r - (size - 7);
-        const lc = c < 7 ? c : c - (size - 7);
-        if (r >= size - 7 && c >= size - 7) {
-            return false;
-        }
-        if (lr === 0 || lr === 6 || lc === 0 || lc === 6) {
-            return true;
-        }
-        if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) {
-            return true;
-        }
-        return false;
-    };
-
-    let seed = 7;
-    for (let i = 0; i < text.length; i += 1) {
-        seed = (seed * 33 + text.charCodeAt(i)) % 104729;
-    }
-
-    const rects = [];
-    for (let r = 0; r < size; r += 1) {
-        for (let c = 0; c < size; c += 1) {
-            let dark = false;
-            if (isFinder(r, c)) {
-                dark = finderPixel(r, c);
-            } else {
-                const mix = (seed + r * 37 + c * 53 + r * c * 11) % 13;
-                dark = mix < 6;
-            }
-            if (dark) {
-                rects.push(`<rect x="${c + 1}" y="${r + 1}" width="1" height="1" fill="#0F1728"/>`);
-            }
-        }
-    }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 2} ${size + 2}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#FFFFFF"/>${rects.join('')}</svg>`;
-    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
 export function buildCsvContent(headers, rows) {
