@@ -1,10 +1,4 @@
-/**
- * @description Agent action that books attendees into an event slot.
- */
 global with sharing class CreateBookingAction {
-    /**
-     * @description One attendee to register.
-     */
     @JsonAccess(serializable='always' deserializable='always')
     global class AttendeeInput {
         @InvocableVariable(required=true description='Contact Id of this attendee, from a prior Find Contact result.')
@@ -18,9 +12,6 @@ global with sharing class CreateBookingAction {
         @InvocableVariable(required=false description='Phone of this attendee.')
         global String phone;
     }
-    /**
-     * @description Booking confirmed by the user.
-     */
     @JsonAccess(serializable='always' deserializable='always')
     global class BookingRequest {
         @InvocableVariable(required=true description='The Event Id being registered for.')
@@ -38,17 +29,11 @@ global with sharing class CreateBookingAction {
         @InvocableVariable(required=true description='Must be true. Only call this action after the user has explicitly confirmed the booking details.')
         global Boolean confirmed;
     }
-    /**
-     * @description Confirmation of one registration.
-     */
     @JsonAccess(serializable='always' deserializable='always')
     global class BookingConfirmation {
         @InvocableVariable global String registrationNumber;
         @InvocableVariable global String attendeeName;
     }
-    /**
-     * @description Outcome of the booking.
-     */
     @JsonAccess(serializable='always' deserializable='always')
     global class BookingResult {
         @InvocableVariable global List<BookingConfirmation> confirmations;
@@ -56,31 +41,26 @@ global with sharing class CreateBookingAction {
         @InvocableVariable global Boolean hasError;
         @InvocableVariable global String errorMessage;
     }
-
-    /**
-     * @description Books one or more attendees into an event slot after the user confirmed the details.
-     * @param requests Requests passed in by the agent or flow.
-     * @return One result per request.
-     */
+    
     @InvocableMethod(label='Create Booking' description='Books one or more attendees into an event slot. Only call this after the user has explicitly confirmed all details — never call it speculatively.')
     global static List<BookingResult> createBooking(List<BookingRequest> requests) {
         BookingResult result = new BookingResult();
         result.confirmations = new List<BookingConfirmation>();
         result.success = false;
         result.hasError = false;
-
+        
         BookingRequest req = requests[0];
-
+        
         if (req.confirmed != true) {
             result.hasError = true;
             result.errorMessage = 'Booking was not confirmed by the user.';
             return new List<BookingResult>{ result };
                 }
-
+        
         try {
             List<EventBooking_Sch.BookingGroup> groups = new List<EventBooking_Sch.BookingGroup>();
             EventBooking_Sch.BookingGroup grp = new EventBooking_Sch.BookingGroup();
-
+            
             List<Registration_SCH__c> regs = new List<Registration_SCH__c>();
             for (Integer i = 0; i < req.attendees.size(); i++) {
                 AttendeeInput a = req.attendees[i];
@@ -102,33 +82,21 @@ global with sharing class CreateBookingAction {
                 }
                 regs.add(r);
             }
-
+            
             grp.parent = regs[0];
             grp.children = new List<Registration_SCH__c>();
             for (Integer i = 1; i < regs.size(); i++) {
                 grp.children.add(regs[i]);
             }
             groups.add(grp);
-            EventBooking_Sch.ResultWrapper wrapperResult = EventBooking_Sch.createEventBookings(JSON.serialize(groups));
-
+            EventBooking_Sch.resultWrapper wrapperResult = EventBooking_Sch.createEventBookings(JSON.serialize(groups));
+            
             Set<Id> allRegIds = new Set<Id>();
-            if (wrapperResult.parentRegs != null) {
-                for (Registration_SCH__c r : wrapperResult.parentRegs) {
-                    if (r.Id != null) {
-                        allRegIds.add(r.Id);
-                    }
-                }
-            }
-            if (wrapperResult.childRegs != null) {
-                for (Registration_SCH__c r : wrapperResult.childRegs) {
-                    if (r.Id != null) {
-                        allRegIds.add(r.Id);
-                    }
-                }
-            }
-
+            if (wrapperResult.parentRegs != null) for (Registration_SCH__c r : wrapperResult.parentRegs) if (r.Id != null) allRegIds.add(r.Id);
+            if (wrapperResult.childRegs != null) for (Registration_SCH__c r : wrapperResult.childRegs) if (r.Id != null) allRegIds.add(r.Id);
+            
             if (!allRegIds.isEmpty()) {
-                List<Registration_SCH__c> allInserted = [SELECT Id, Name, Customer_Name__c, Customer_Lastname__c FROM Registration_SCH__c WHERE Id IN :allRegIds WITH USER_MODE];
+                List<Registration_SCH__c> allInserted = [SELECT Id, Name, Customer_Name__c, Customer_Lastname__c FROM Registration_SCH__c WHERE Id IN :allRegIds];
                 result.success = true;
                 for (Registration_SCH__c reg : allInserted) {
                     BookingConfirmation c = new BookingConfirmation();
@@ -143,8 +111,9 @@ global with sharing class CreateBookingAction {
         } catch (Exception e) {
             result.hasError = true;
             result.errorMessage = 'An error occurred while booking. Please try again.';
+            System.debug('CreateBookingAction error: ' + e.getMessage() + ' / ' + e.getStackTraceString());
         }
-
+        
         return new List<BookingResult>{ result };
             }
 }

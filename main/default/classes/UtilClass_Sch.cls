@@ -38,40 +38,6 @@ public with sharing Class UtilClass_Sch {
         return String.escapeSingleQuotes(allFields);
     }
 
-    /**
-     * @description Resolves an object name supplied by a client to the API name held in the schema, so that only
-     *              real objects the running user can read ever reach a dynamic query.
-     * @param objectName Requested object API name.
-     * @return Schema API name of the object.
-     */
-    public static String getQueryableObjectName(String objectName) {
-        return getReadableObject(objectName).getName();
-    }
-
-    /**
-     * @description Resolves a field name supplied by a client to the API name held in the schema.
-     * @param objectName Requested object API name.
-     * @param fieldName Requested field API name.
-     * @return Schema API name of the field.
-     */
-    public static String getQueryableFieldName(String objectName, String fieldName) {
-        Map<String, Schema.SObjectField> fieldMap = getReadableObject(objectName).fields.getMap();
-        Schema.SObjectField field = String.isBlank(fieldName) ? null : fieldMap.get(fieldName.trim());
-        if (field == null || !field.getDescribe().isAccessible()) {
-            throw new AuraHandledException('The requested field is not available.');
-        }
-        return field.getDescribe().getName();
-    }
-
-    private static Schema.DescribeSObjectResult getReadableObject(String objectName) {
-        Schema.SObjectType objectType = String.isBlank(objectName) ? null : Schema.getGlobalDescribe().get(objectName.trim());
-        Schema.DescribeSObjectResult describeResult = objectType == null ? null : objectType.getDescribe(SObjectDescribeOptions.DEFERRED);
-        if (describeResult == null || !describeResult.isAccessible()) {
-            throw new AuraHandledException('The requested object is not available.');
-        }
-        return describeResult;
-    }
-
     private static String buildFieldList(Schema.DescribeSObjectResult describeResult, Set<String> ignoredFieldsSet) {
         Map<String, Schema.SObjectField> fieldMap = describeResult.fields.getMap();
         Set<String> allFieldsSet = new Set<String>();

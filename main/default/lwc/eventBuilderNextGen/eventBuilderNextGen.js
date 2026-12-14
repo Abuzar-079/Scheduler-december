@@ -29,7 +29,7 @@ import createQuickLocation from '@salesforce/apex/EventBuilder.createQuickLocati
 import {
     WEEKDAY_LIST,
     getEventInitials,
-    startTimer,
+    getEventBadgeStyle,
     extractErrorMessage,
     isoToLocalInput,
     splitIsoToDateAndTime,
@@ -132,14 +132,7 @@ const DEFAULT_SESS = () => ({
 });
 
 export default class EventBuilderNextGen extends NavigationMixin(LightningElement) {
-    _recordId;
-    @api
-    get recordId() {
-        return this._recordId;
-    }
-    set recordId(value) {
-        this._recordId = value;
-    }
+    @api recordId;
 
     @track isLoading = false;
     @track bannerError = '';
@@ -646,7 +639,8 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const val = event.target.value || '';
         this.setLookupSearchTerm(type, val);
         clearTimeout(this._lookupTimers[type]);
-        this._lookupTimers[type] = startTimer(() => {
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this._lookupTimers[type] = setTimeout(() => {
             this.runLookup(type, val);
         }, 220);
     }
@@ -654,7 +648,8 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
     handleLookupBlur(event) {
         const type = event.target.dataset.lookup;
         clearTimeout(this._blurTimers[type]);
-        this._blurTimers[type] = startTimer(() => {
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this._blurTimers[type] = setTimeout(() => {
             this.setDropdownVisible(type, false);
         }, 180);
     }
@@ -717,7 +712,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         this.setLookupSearchTerm(type, '');
 
         if (type === 'event') {
-            this._recordId = id;
+            this.recordId = id;
             this.clearSubForms();
             this.loadInitialData();
         } else if (type === 'user') {
@@ -736,7 +731,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
     }
 
     handleNewBlankEvent() {
-        this._recordId = null;
+        this.recordId = null;
         this.eventSearchTerm = '';
         this.eventRecord = DEFAULT_EVENT();
         this.zones = [];
@@ -844,7 +839,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             const payload = buildCleanEventPayload(this.eventRecord);
             const savedId = await saveEvent({ eventRecord: payload });
             this.eventRecord = { ...this.eventRecord, Id: savedId };
-            this._recordId = savedId;
+            this.recordId = savedId;
             this.showToast('Success', 'Event saved successfully!', 'success');
             this.loadRecentEventsList();
         } catch (err) {
@@ -1662,7 +1657,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             this.isLoading = true;
             const newEventId = await cloneEventApex({ eventId: this.recordId });
             this.showToast('Success', 'Event cloned successfully!', 'success');
-            this._recordId = newEventId;
+            this.recordId = newEventId;
             await this.loadInitialData();
             this.loadRecentEventsList();
         } catch (err) {

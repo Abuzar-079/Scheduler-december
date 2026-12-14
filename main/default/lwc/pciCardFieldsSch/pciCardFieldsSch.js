@@ -1,6 +1,5 @@
 import { LightningElement, api, track } from 'lwc';
 import { loadScript } from 'lightning/platformResourceLoader';
-import { startTimer } from 'c/schedulerUtilsSch';
 import getGatewayConfiguration from '@salesforce/apex/RegistrationPaymentController.getGatewayConfiguration';
 import createPayPalOrder from '@salesforce/apex/RegistrationPaymentController.createPayPalOrder';
 //import getPaymentProfiles from '@salesforce/apex/RegistrationPaymentController.getPaymentProfiles';
@@ -18,6 +17,8 @@ export default class PciCardFieldsSch extends LightningElement {
     authNetPendingPromise = null;
     @track authNetWrapperUrl = '';
     
+    _lastTokenizedName = '';
+
     get isAuthorizeNet() {
         return this.activeGatewayName.toLowerCase().includes('authorize');
     }
@@ -52,7 +53,10 @@ export default class PciCardFieldsSch extends LightningElement {
         return this._accountId;
     }
     set accountId(val) {
-        this.applyAccountId(val);
+        if (this._accountId !== val) {
+            this._accountId = val;
+            this.fetchProfiles();
+        }
     }
 
     @api
@@ -60,7 +64,7 @@ export default class PciCardFieldsSch extends LightningElement {
         return this._accountId;
     }
     set customer(val) {
-        this.applyAccountId(val);
+        this.accountId = val;
     }
 
     @api
@@ -68,7 +72,12 @@ export default class PciCardFieldsSch extends LightningElement {
         return this._gatewayId;
     }
     set gatewayId(val) {
-        this.applyGatewayId(val);
+        if (this._gatewayId !== val) {
+            this._gatewayId = val;
+            this.resetGatewayState();
+            this.fetchGatewayDetails();
+            this.fetchProfiles();
+        }
     }
 
     @api
@@ -76,7 +85,7 @@ export default class PciCardFieldsSch extends LightningElement {
         return this._gatewayId;
     }
     set payGate(val) {
-        this.applyGatewayId(val);
+        this.gatewayId = val;
     }
 
     @api gatewayName = '';
@@ -84,41 +93,13 @@ export default class PciCardFieldsSch extends LightningElement {
     @api orgId;
     @api amount = 0;
     @api currency = '';
-    _saveForFuture = false;
-    @api
-    get saveForFuture() {
-        return this._saveForFuture;
-    }
-    set saveForFuture(value) {
-        this._saveForFuture = value;
-    }
+    @api saveForFuture = false;
     @api disabled = false;
 
-    _selectedPaymentProfile = '';
-    @api
-    get selectedPaymentProfile() {
-        return this._selectedPaymentProfile;
-    }
-    set selectedPaymentProfile(value) {
-        this._selectedPaymentProfile = value;
-    }
-    _paymentProfileOptions = [];
-    @api
-    get paymentProfileOptions() {
-        return this._paymentProfileOptions;
-    }
-    set paymentProfileOptions(value) {
-        this._paymentProfileOptions = value;
-    }
+    @api selectedPaymentProfile = '';
+    @api paymentProfileOptions = [];
 
-    _cardName = '';
-    @api
-    get cardName() {
-        return this._cardName;
-    }
-    set cardName(value) {
-        this._cardName = value;
-    }
+    @api cardName = '';
     @api cardType = '';
     @api email = '';
     @api cardNumber = '';
@@ -139,22 +120,6 @@ export default class PciCardFieldsSch extends LightningElement {
     paypalPendingPromise = null;
     isMountingStripe = false;
     handleAuthorizeNetMessageBound = null;
-
-    applyAccountId(val) {
-        if (this._accountId !== val) {
-            this._accountId = val;
-            this.fetchProfiles();
-        }
-    }
-
-    applyGatewayId(val) {
-        if (this._gatewayId !== val) {
-            this._gatewayId = val;
-            this.resetGatewayState();
-            this.fetchGatewayDetails();
-            this.fetchProfiles();
-        }
-    }
 
  connectedCallback() {
     this.handleAuthorizeNetMessageBound = this.handleAuthorizeNetMessage.bind(this);
@@ -190,7 +155,7 @@ disconnectedCallback() {
             try {
                 this.stripeCardElement.unmount();
                 this.stripeCardElement.destroy();
-            } catch {
+            } catch (e) {
                 // ignore unmount error
             }
             this.stripeCardElement = null;
@@ -207,6 +172,7 @@ disconnectedCallback() {
     async fetchGatewayDetails() {
         const queryId = this._gatewayId || this.gatewayName;
         if (!queryId) return;
+        console.log('>> [pciCardFields] Fetching gateway details for:', queryId);
         try {
             const config = await getGatewayConfiguration({ 
                 gatewayId: queryId || '', 
@@ -217,13 +183,14 @@ disconnectedCallback() {
                 if (config.gatewayType) this.resolvedGatewayType = config.gatewayType;
                 if (config.publishableKey) this.resolvedPublishableKey = config.publishableKey || config.apiLoginId || '';
                 this.resolvedGatewayId = config.gatewayId || queryId;
+                console.log(`>> [pciCardFields] Gateway resolved: Name=${this.resolvedGatewayName}, Type=${this.resolvedGatewayType}, ID=${this.resolvedGatewayId}`);
 
                 if (this.isStripe && this.isNotUsingSavedProfile) {
-                    startTimer(() => {
+                    setTimeout(() => {
                         this.initStripeElements();
                     }, 100);
                 } else if (this.isPayPal && this.isNotUsingSavedProfile) {
-                    startTimer(() => {
+                    setTimeout(() => {
                         this.handleIframeLoaded();
                     }, 100);
                 } /*else if (this.isAuthorizeNet && this.isNotUsingSavedProfile) {
@@ -237,10 +204,11 @@ disconnectedCallback() {
 
     async fetchProfiles() {
         if (!this._accountId) {
-            this._paymentProfileOptions = [{ label: 'New Card', value: 'New Card' }];
+            this.paymentProfileOptions = [{ label: 'New Card', value: 'New Card' }];
             return;
         }
         try {
+            console.log('>> [pciCardFields] Fetching payment profiles for accountId:', this._accountId, 'gatewayId:', this._gatewayId);
             //const profiles = await getPaymentProfiles({ accountId: this._accountId, gatewayId: this._gatewayId || '' });
             const options = [{ label: 'New Card', value: 'New Card' }];
             /*if (Array.isArray(profiles) && profiles.length > 0) {
@@ -254,11 +222,12 @@ disconnectedCallback() {
                     });
                 });
             }*/
-            this._paymentProfileOptions = options;
-            this._selectedPaymentProfile = 'New Card';
+            this.paymentProfileOptions = options;
+            this.selectedPaymentProfile = 'New Card';
+            console.log('>> [pciCardFields] Loaded payment profiles count:', options.length - 1);
         } catch (err) {
             console.warn('>> [pciCardFields] Notice fetching payment profiles:', err);
-            this._paymentProfileOptions = [{ label: 'New Card', value: 'New Card' }];
+            this.paymentProfileOptions = [{ label: 'New Card', value: 'New Card' }];
         }
     }
 
@@ -331,14 +300,14 @@ disconnectedCallback() {
     // Event Handlers for Profile & Checkbox
     // --------------------------------------------------------------------------
     handleProfileChange(event) {
-        this._selectedPaymentProfile = event.target.value;
+        this.selectedPaymentProfile = event.target.value;
         this.dispatchEvent(new CustomEvent('profilechange', {
             detail: { value: this.selectedPaymentProfile }
         }));
     }
 
     handleSaveCardToggle(event) {
-        this._saveForFuture = event.target.checked;
+        this.saveForFuture = event.target.checked;
         this.dispatchEvent(new CustomEvent('savecardtoggle', {
             detail: { checked: this.saveForFuture, value: this.saveForFuture }
         }));
@@ -373,18 +342,16 @@ disconnectedCallback() {
                     try {
                         this.stripeCardElement.unmount();
                         this.stripeCardElement.destroy();
-                    } catch {
+                    } catch (e) {
                         // ignore
                     }
                     this.stripeCardElement = null;
                 }
 
-                startTimer(() => {
+                setTimeout(() => {
                     const container = this.template.querySelector('.stripe-element-wrapper');
                     if (container) {
-                        while (container.firstChild) {
-                            container.removeChild(container.firstChild);
-                        }
+                        container.innerHTML = '';
                         this.stripeCardElement = this.stripeElementsInstance.create('card', {
                             style: {
                                 base: {
@@ -396,6 +363,7 @@ disconnectedCallback() {
                             }
                         });
                         this.stripeCardElement.mount(container);
+                        console.log('>> [pciCardFields] Stripe Elements mounted successfully.');
                     }
                     this.isMountingStripe = false;
                 }, 150);
@@ -454,6 +422,7 @@ disconnectedCallback() {
                 }
             }
             if (clientId) {
+                console.log('>> [pciCardFields] Initializing PayPal iframe with Client ID:', clientId, 'Currency:', this.currency, 'Country:', this.countryCode);
                 this.postToPayPal({
                     type: 'INIT_PAYPAL',
                     clientId: String(clientId).trim(),
@@ -470,18 +439,14 @@ disconnectedCallback() {
     handleIframeMouseDown(event) {
         const iframe = event.target;
         if (iframe) {
-            startTimer(() => {
-                try {
-                    iframe.focus();
-                } catch {
-                    // Focus is a convenience only; the field still works when the browser refuses it.
-                }
+            setTimeout(() => {
+                try { iframe.focus(); } catch (e) {}
             }, 0);
         }
     }
 
     async handlePayPalMessage(event) {
-        const data = event.data;
+        let data = event.data;
         if (!data || typeof data !== 'object') return;
         // if (!data) return;
 
@@ -489,7 +454,7 @@ disconnectedCallback() {
         // if (typeof data === 'string') {
         //     try {
         //         data = JSON.parse(data);
-        //     } catch {
+        //     } catch (e) {
         //         return; 
         //     }
         // }
@@ -537,11 +502,13 @@ disconnectedCallback() {
         }
 
         if (data.type === 'VF_READY') {
+            console.log('>> [pciCardFields] Received VF_READY signal from PayPal iframe.');
             this.handleIframeLoaded(event);
             return;
         }
 
         if (data.type === 'CREATE_ORDER') {
+            console.log('>> [pciCardFields] Received CREATE_ORDER request from iframe. Requesting order creation from Apex...');
             try {
                 const orderId = await createPayPalOrder({
                     amount: this.amount > 0 ? this.amount : 10,
@@ -549,6 +516,7 @@ disconnectedCallback() {
                     currencyCode: this.currency,
                     orgId: this.orgId
                 });
+                console.log('>> [pciCardFields] PayPal Order created successfully. Order ID:', orderId);
                 this.postToPayPal({
                     type: 'ORDER_CREATED',
                     orderId: String(orderId),
@@ -566,6 +534,7 @@ disconnectedCallback() {
             }
         } else if (data.type === 'ON_APPROVE') {
             const approvedId = data.orderID || data.orderId;
+            console.log('>> [pciCardFields] FULL PayPal ON_APPROVE Result Payload:', JSON.stringify(data));
             if (this.paypalPendingPromise) {
                 this.paypalPendingPromise.resolve({
                     success: true,
@@ -579,8 +548,9 @@ disconnectedCallback() {
                 });
             }
         } else if (data.type === 'FIELDS_READY') {
+            console.log('>> [pciCardFields] PayPal Hosted Fields ready.');
             if (!this.cardName) {
-                this._cardName = '';
+                this.cardName = '';
                 this.dispatchChange('Name_on_Card__c', this.cardName);
             }
         } else if (data.type === 'PAYPAL_ERROR') {
@@ -595,8 +565,41 @@ disconnectedCallback() {
     // Input Handlers
     // --------------------------------------------------------------------------
     handleNameChange(event) {
-        this._cardName = event.target.value;
+        this.cardName = event.target.value;
         this.dispatchChange('Name_on_Card__c', this.cardName);
+    }
+
+    handleNameBlur(event) {
+        if (this.isAuthorizeNet && this.isNotUsingSavedProfile) {
+            if (this.cardName !== this._lastTokenizedName) {
+                //this.initAuthorizeNetHosted();
+            }
+        }
+    }
+
+    handleCardTypeChange(event) {
+        this.cardType = event.target.value;
+        this.dispatchChange('CardType__c', this.cardType);
+    }
+
+    handleCardNumberChange(event) {
+        this.cardNumber = event.target.value;
+        this.dispatchChange('Card_Number__c', this.cardNumber);
+    }
+
+    handleMonthChange(event) {
+        this.expMonth = event.target.value;
+        this.dispatchChange('Card_Expiration_Month__c', this.expMonth);
+    }
+
+    handleYearChange(event) {
+        this.expYear = event.target.value;
+        this.dispatchChange('Card_Expiration_Year__c', this.expYear);
+    }
+
+    handleCvvChange(event) {
+        this.cvv = event.target.value;
+        this.dispatchEvent(new CustomEvent('cvvchange', { detail: { value: this.cvv } }));
     }
 
     dispatchChange(field, value) {
@@ -610,6 +613,7 @@ disconnectedCallback() {
     // --------------------------------------------------------------------------
     @api
     async processPayment() {
+        console.log('>> [pciCardFields] processPayment called. Gateway:', this.activeGatewayName);
         if (this.isUsingSavedProfile) {
             const res = {
                 success: true,
@@ -617,6 +621,7 @@ disconnectedCallback() {
                 token: this.selectedPaymentProfile,
                 saveForFuture: false
             };
+            console.log('>> [pciCardFields] processPayment: Using Saved Profile ->', JSON.stringify(res));
             return res;
         }
 
@@ -628,6 +633,7 @@ disconnectedCallback() {
         }
 
         if (this.isPayPal) {
+            console.log('>> [pciCardFields] Triggering PayPal submission via iframe postMessage...');
             return new Promise((resolve, reject) => {
                 this.paypalPendingPromise = { resolve, reject };
                 this.postToPayPal({
@@ -639,11 +645,13 @@ disconnectedCallback() {
         }
 
         if (this.isStripe) {
+            console.log('>> [pciCardFields] Triggering Stripe Elements tokenization...');
             if (!this.stripeInstance || !this.stripeCardElement) {
                 throw new Error('Stripe is not fully initialized.');
             }
             const nameToPass = this.cardName || 'Cardholder';
             const result = await this.stripeInstance.createToken(this.stripeCardElement, { name: nameToPass });
+            console.log('>> [pciCardFields] FULL Stripe createToken Result:', JSON.stringify(result));
             if (result.error) {
                 console.error('>> [pciCardFields] Stripe Token Error:', result.error.message);
                 throw new Error(result.error.message);
@@ -653,6 +661,15 @@ disconnectedCallback() {
             const expMonthVal = cardObj.exp_month ? String(cardObj.exp_month).padStart(2, '0') : '';
             const expYearVal = cardObj.exp_year ? String(cardObj.exp_year) : '';
             const brandVal = cardObj.brand || '';
+            console.log('>> [pciCardFields] Stripe Token Details Received:', {
+                tokenId: result.token?.id,
+                brand: brandVal,
+                last4: last4Val,
+                expMonth: expMonthVal,
+                expYear: expYearVal,
+                cardholder: nameToPass,
+                saveForFuture: this.saveForFuture
+            });
             return {
                 success: true,
                 token: result.token.id,
@@ -696,11 +713,13 @@ disconnectedCallback() {
 
     @api
     async tokenize() {
+        console.log('inside pci');
         return await this.processPayment();
     }
 
     /*async initAuthorizeNetHosted() {
         this.isLoadingAuthNet = true;
+        this._lastTokenizedName = this.cardName;
         try {
             const isSandbox = this.resolvedGatewayName.toLowerCase().includes('sandbox') || this.resolvedGatewayName.toLowerCase().includes('test');
             this.authNetActionUrl = isSandbox ? 'https://test.authorize.net/payment/payment' : 'https://accept.authorize.net/payment/payment';
@@ -715,7 +734,7 @@ disconnectedCallback() {
             });
 
             if (this.hostedFormToken) {
-                startTimer(() => {
+                setTimeout(() => {
                     const form = this.template.querySelector('[data-id="authNetForm"]');
                     if (form) {
                         form.submit();
@@ -739,6 +758,7 @@ disconnectedCallback() {
 
     handleAuthorizeNetMessage = (event) => {
         try {
+            console.log('[pciCardFields] MESSAGE RECEIVED:', event?.origin, event?.data);
             let data = event?.data;
 
             if (!data) {
@@ -748,7 +768,7 @@ disconnectedCallback() {
 
                 try {
                     data = JSON.parse(data);
-                } catch {
+                } catch (e) {
 
                     if (data.indexOf('action=') === 0) {
 
@@ -769,7 +789,7 @@ disconnectedCallback() {
                         data = params;
 
                     } else {
-                        console.warn('>> [pciCardFields] Unrecognized message.');
+                        console.warn('>> [pciCardFields] Unrecognized message:', data);
                         return;
                     }
                 }
@@ -779,12 +799,14 @@ disconnectedCallback() {
                 return;
             }
 
+            console.log('[pciCardFields] Parsed message:', JSON.stringify(data));
 
             if (data.action !== 'transactResponse' && data.action !== 'resizeWindow' && data.action !== 'cancel') {
                 return;
             }
 
             if (data.action === 'resizeWindow') {
+                console.log('>> [pciCardFields] Authorize.Net resizeWindow:', JSON.stringify(data));
                 return;
             }
 
@@ -794,17 +816,19 @@ disconnectedCallback() {
             }
 
             if (data.action === 'transactResponse') {
+                console.log('[pciCardFields] TRANSACT RESPONSE RECEIVED');
                 let response = data.response;
 
                 if (typeof response === 'string') {
 
                     try {
                         response = JSON.parse(response);
-                    } catch {
-                        console.error('[pciCardFields] Failed to parse response.');
+                    } catch (e) {
+                        console.error('[pciCardFields] Failed to parse response:', response);
                         return;
                     }
                 }
+                console.log('[pciCardFields] Authorize.Net transaction response:', JSON.stringify(response));
                 if (!response) {
                     console.error('[pciCardFields] Empty Authorize.Net response.');
                     return;
@@ -823,7 +847,15 @@ disconnectedCallback() {
                         rawResult: response
                     };
 
-                    this.dispatchEvent(new CustomEvent('iframepaymentsuccess', { detail: tokenData }));
+                    console.log('[pciCardFields] Dispatching iframepaymentsuccess:', JSON.stringify(tokenData));
+                    this.dispatchEvent(new CustomEvent('iframepaymentsuccess',
+                        {
+                            detail: tokenData,
+                            bubbles: true,
+                            composed: true
+                        }
+                    )
+                    );
 
                     if (this.authNetPendingPromise) {
 
@@ -834,7 +866,7 @@ disconnectedCallback() {
                     return;
                 }
 
-                console.error('[pciCardFields] Authorize.Net transaction was not approved.');
+                console.error('[pciCardFields] Authorize.Net transaction was not approved:', JSON.stringify(response));
 
                 if (this.authNetPendingPromise) {
                     this.authNetPendingPromise.reject(new Error('Authorize.Net transaction was not approved.'));
