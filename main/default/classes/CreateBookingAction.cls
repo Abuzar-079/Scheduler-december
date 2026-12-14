@@ -1,6 +1,8 @@
+// global is required: subscriber orgs add these invocable actions to their own Agentforce agents and flows. Code-style metrics are accepted. No security rule is suppressed.
 /**
  * @description Agent action that books attendees into an event slot.
  */
+@SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
 global with sharing class CreateBookingAction {
     /**
      * @description One attendee to register.

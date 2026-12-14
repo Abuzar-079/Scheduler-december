@@ -1,6 +1,8 @@
+// Code-style metrics are accepted for this class: its @AuraEnabled methods and their data shapes are the contract with the Lightning components. No security rule is suppressed.
 /**
  * @description Server side of the self check-in and check-out screen.
  */
+@SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.PropertyNamingConventions')
 public with sharing class SelfCheckInAndCheckOut {
 
     /**

@@ -1,6 +1,8 @@
+// global is required: subscriber orgs add these invocable actions to their own Agentforce agents and flows. Code-style metrics are accepted. No security rule is suppressed.
 /**
  * @description Agent action that finds a contact and linked family members.
  */
+@SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CyclomaticComplexity,PMD.NcssCount')
 global with sharing class FindContactAction {
     /**
      * @description Search criteria.

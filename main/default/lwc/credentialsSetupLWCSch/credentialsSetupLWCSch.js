@@ -14,6 +14,8 @@ export default class CredentialsSetupLWCSch extends LightningElement {
     currentStatus = '';
     isLoading = false;
     cred2Upsert = { sobjectType: 'CredentialsSCH__c', Name: '' };
+    // API names of the secrets already saved for the credential being edited; the server never sends their values.
+    savedSecrets = [];
     showDelModal = false;
 
     // Payment is the only supported type for this component.
@@ -61,12 +63,14 @@ export default class CredentialsSetupLWCSch extends LightningElement {
         this.currentStatus = 'New';
         this.flows = 'upsertCredential';
         this.cred2Upsert = { sobjectType: 'CredentialsSCH__c' };
+        this.savedSecrets = [];
     }
 
     @api
     showTabs() {
         this.flows = 'tabs';
         this.cred2Upsert = {};
+        this.savedSecrets = [];
         this.initial();
     }
 
@@ -143,6 +147,7 @@ export default class CredentialsSetupLWCSch extends LightningElement {
             editCredEncrp({ credentialId: credToEdit })
                 .then((res) => {
                     this.cred2Upsert = res?.editCredentials || {};
+                    this.savedSecrets = res?.savedSecrets || [];
                     this.isLoading = false;
                 })
                 .catch((err) => {
@@ -218,5 +223,15 @@ export default class CredentialsSetupLWCSch extends LightningElement {
     }
     get isUpsertCredential() {
         return this.flows === 'upsertCredential';
+    }
+    get secretHints() {
+        const saved = new Set(this.savedSecrets || []);
+        const hint = (field) => (saved.has(field) ? 'Saved. Leave blank to keep it.' : '');
+        return {
+            password: hint('Password_Transkey__c'),
+            encryptedKey: hint('Encrypted_Key__c'),
+            parentPassword: hint('Parent_Password__c'),
+            signature: hint('Signature__c')
+        };
     }
 }

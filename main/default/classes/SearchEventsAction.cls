@@ -1,6 +1,8 @@
+// global is required: subscriber orgs add these invocable actions to their own Agentforce agents and flows. No security rule is suppressed.
 /**
  * @description Agent action that searches events open for booking.
  */
+@SuppressWarnings('PMD.AvoidGlobalModifier')
 global with sharing class SearchEventsAction {
     /**
      * @description Search criteria.

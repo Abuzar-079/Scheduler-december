@@ -1,3 +1,4 @@
+// Code-style metrics are accepted for this trigger handler, which keeps the calendar sync rules in one place. No security rule is suppressed.
 /**
  * EventCalendarSyncHandler
  *
@@ -11,6 +12,7 @@
  * date: WhatId (= Event__c.Id) + ActivityDate is already a unique pair per
  * scheduled day, so existing Events are matched on that instead of a stored key.
  */
+@SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
 public without sharing class EventCalendarSyncHandler {
 
     private static final Set<String> RESCHEDULE_OR_ADDED = new Set<String>{ 'Rescheduled', 'Added' };

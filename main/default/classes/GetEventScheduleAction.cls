@@ -1,6 +1,8 @@
+// global is required: subscriber orgs add these invocable actions to their own Agentforce agents and flows. No security rule is suppressed.
 /**
  * @description Agent action that lists the bookable slots of an event.
  */
+@SuppressWarnings('PMD.AvoidGlobalModifier')
 global with sharing class GetEventScheduleAction {
     /**
      * @description Event whose schedule is requested.

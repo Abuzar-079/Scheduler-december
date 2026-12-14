@@ -1,3 +1,4 @@
+// Size metrics are accepted for this test class: every test method adds to them. No security rule is suppressed.
 /**
 * Combined test class for:
 *   - RegistrationPaymentController
@@ -15,6 +16,7 @@
 *     HttpCalloutMock implementation that routes on the request endpoint.
 * Adjust field/object API names here if they differ slightly in your org.
 */
+@SuppressWarnings('PMD.CyclomaticComplexity')
 @IsTest
 private class PaymentAndCredentialsControllerTest {
     private static final String MOCK_ORDER_ID = 'ORDER-MOCK-1';
@@ -416,14 +418,64 @@ private class PaymentAndCredentialsControllerTest {
     @IsTest
     static void testEditCredEncrp() {
         System.runAs(testUser()) {
-            CredentialsSCH__c cs = new CredentialsSCH__c(Name = 'EditCred', Type__c = 'Payment');
+            CredentialsSCH__c cs = new CredentialsSCH__c(Name = 'EditCred', Type__c = 'Payment',
+                Username_Login__c = 'client-id', Password_Transkey__c = 'secret-1', Signature__c = 'sig-1');
             insert cs;
 
             Test.startTest();
             CredentialsSetupController_Sch.Wrapper wr = CredentialsSetupController_Sch.editCredEncrp(cs.Id);
             Test.stopTest();
 
-            System.assertNotEquals(null, wr, 'Wrapper should always be returned, even if lookup fails internally');
+            System.assertEquals(cs.Id, wr.editCredentials.Id, 'The credential should be opened for editing');
+            System.assertEquals('client-id', wr.editCredentials.Username_Login__c, 'Non-secret fields are shown');
+            System.assertEquals(null, wr.editCredentials.Password_Transkey__c, 'The password must not reach the browser');
+            System.assertEquals(null, wr.editCredentials.Signature__c, 'The signature must not reach the browser');
+            System.assertEquals(
+                new Set<String>{ 'Password_Transkey__c', 'Signature__c' },
+                new Set<String>(wr.savedSecrets),
+                'The screen is told which secrets are saved, not their values'
+            );
+        }
+    }
+
+    @IsTest
+    static void testFetchCredentialHidesSecrets() {
+        System.runAs(testUser()) {
+            insert new CredentialsSCH__c(Name = 'ListCred', Type__c = 'Payment', Password_Transkey__c = 'secret-1',
+                Encrypted_Key__c = 'sk_test_1', Parent_Password__c = 'parent-1', Parent_Key__c = 'pk_test_1');
+
+            Test.startTest();
+            CredentialsSetupController_Sch.Wrapper wr = CredentialsSetupController_Sch.fetchCredential();
+            Test.stopTest();
+
+            CredentialsSCH__c listed = wr.allCredentials[0];
+            System.assertEquals(null, listed.Password_Transkey__c, 'The password must not reach the browser');
+            System.assertEquals(null, listed.Encrypted_Key__c, 'The secret key must not reach the browser');
+            System.assertEquals(null, listed.Parent_Password__c, 'The parent password must not reach the browser');
+            System.assertEquals('pk_test_1', listed.Parent_Key__c, 'The publishable key is not a secret');
+            System.assertEquals('secret-1', [SELECT Password_Transkey__c FROM CredentialsSCH__c WHERE Name = 'ListCred'].Password_Transkey__c, 'The stored value is unchanged');
+        }
+    }
+
+    @IsTest
+    static void testSaveCredentialKeepsBlankSecrets() {
+        System.runAs(testUser()) {
+            CredentialsSCH__c cs = new CredentialsSCH__c(Name = 'KeepCred', Type__c = 'Payment',
+                Password_Transkey__c = 'secret-1', Signature__c = 'sig-1', URL__c = 'https://old.example.com');
+            insert cs;
+            CredentialsSCH__c edited = CredentialsSetupController_Sch.editCredEncrp(cs.Id).editCredentials;
+            edited.URL__c = 'https://new.example.com';
+            edited.Signature__c = 'sig-2';
+
+            Test.startTest();
+            CredentialsSetupController_Sch.Wrapper wr = CredentialsSetupController_Sch.saveCredential(JSON.serialize(edited));
+            Test.stopTest();
+
+            CredentialsSCH__c saved = [SELECT URL__c, Password_Transkey__c, Signature__c FROM CredentialsSCH__c WHERE Name = 'KeepCred'];
+            System.assertEquals('', wr.errorMsg, 'Saving should succeed');
+            System.assertEquals('https://new.example.com', saved.URL__c, 'The changed field is saved');
+            System.assertEquals('secret-1', saved.Password_Transkey__c, 'A secret left blank keeps the stored value');
+            System.assertEquals('sig-2', saved.Signature__c, 'A newly entered secret replaces the stored value');
         }
     }
 

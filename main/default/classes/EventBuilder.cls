@@ -1,6 +1,8 @@
+// Code-style metrics are accepted for this class: its @AuraEnabled methods and their data shapes are the contract with the Lightning components. No security rule is suppressed.
 /**
  * @description Server side of the event builder.
  */
+@SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.ExcessivePublicCount,PMD.NcssCount')
 public without sharing class EventBuilder {
     /**
      * @description Returns the images uploaded for a speaker.

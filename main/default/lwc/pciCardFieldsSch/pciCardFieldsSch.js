@@ -3,6 +3,28 @@ import { loadScript } from 'lightning/platformResourceLoader';
 import { startTimer } from 'c/schedulerUtilsSch';
 import getGatewayConfiguration from '@salesforce/apex/RegistrationPaymentController.getGatewayConfiguration';
 import createPayPalOrder from '@salesforce/apex/RegistrationPaymentController.createPayPalOrder';
+
+// Messages are accepted only from Salesforce-hosted frames (the PayPal Visualforce page) and from Authorize.Net.
+const TRUSTED_FRAME_DOMAINS = ['force.com', 'salesforce.com', 'site.com', 'salesforce-sites.com'];
+const AUTHORIZE_NET_DOMAINS = ['authorize.net'];
+const PAYPAL_MESSAGE_TYPES = new Set(['VF_READY', 'CREATE_ORDER', 'ON_APPROVE', 'FIELDS_READY', 'PAYPAL_ERROR']);
+
+function originMatches(origin, domains) {
+    if (!origin || origin === 'null') {
+        return false;
+    }
+    if (origin === window.location.origin) {
+        return true;
+    }
+    let url;
+    try {
+        url = new URL(origin);
+    } catch {
+        return false;
+    }
+    const host = url.hostname;
+    return url.protocol === 'https:' && domains.some((domain) => host === domain || host.endsWith('.' + domain));
+}
 //import getPaymentProfiles from '@salesforce/apex/RegistrationPaymentController.getPaymentProfiles';
 //import resolveCountryAndStateCodes from '@salesforce/apex/RegistrationPaymentController.resolveCountryAndStateCodes';
 //import getHostedFormToken from '@salesforce/apex/RegistrationPaymentController.getHostedFormToken';
@@ -409,6 +431,8 @@ disconnectedCallback() {
     }
 
     paypalIframeWindow = null;
+    // Origin of the PayPal frame, learned from its first trusted message; messages are only posted to it.
+    paypalOrigin = null;
 
     getPayPalTargetWindow() {
         const iframe = this.template.querySelector('iframe.paypal-iframe');
@@ -420,13 +444,13 @@ disconnectedCallback() {
 
     postToPayPal(payload) {
         const targetWindow = this.getPayPalTargetWindow();
-        if (!targetWindow) {
-            console.warn('>> [pciCardFields] Cannot post message: PayPal target window not found.');
+        if (!targetWindow || !this.paypalOrigin) {
+            // The frame announces itself with VF_READY, which sends the setup again once its origin is known.
             return;
         }
         try {
             const cleanData = JSON.parse(JSON.stringify(payload));
-            targetWindow.postMessage(cleanData, '*');
+            targetWindow.postMessage(cleanData, this.paypalOrigin);
         } catch (err) {
             console.error('>> [pciCardFields] postToPayPal Error:', err);
         }
@@ -483,6 +507,8 @@ disconnectedCallback() {
     async handlePayPalMessage(event) {
         const data = event.data;
         if (!data || typeof data !== 'object') return;
+        if (!PAYPAL_MESSAGE_TYPES.has(data.type) || !originMatches(event.origin, TRUSTED_FRAME_DOMAINS)) return;
+        this.paypalOrigin = event.origin;
         // if (!data) return;
 
       
@@ -742,6 +768,9 @@ disconnectedCallback() {
             let data = event?.data;
 
             if (!data) {
+                return;
+            }
+            if (!originMatches(event.origin, [...TRUSTED_FRAME_DOMAINS, ...AUTHORIZE_NET_DOMAINS])) {
                 return;
             }
             if (typeof data === 'string') {

@@ -1,3 +1,5 @@
+// Size metrics are accepted for this test class: every test method adds to them. No security rule is suppressed.
+@SuppressWarnings('PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private class EventBuilderTest {
 
