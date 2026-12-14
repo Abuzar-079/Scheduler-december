@@ -6,7 +6,7 @@
     </caseValues>
     <caseValues>
         <plural>true</plural>
-        <value>Codici sistema</value>
+        <value><!-- Codice sistema --></value>
     </caseValues>
     <gender>Masculine</gender>
     <startsWith>Consonant</startsWith>

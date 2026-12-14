@@ -6,7 +6,7 @@ import getAllContactDetailsEO from '@salesforce/apex/ClientRegistration.getConta
 //import getSearchRecordEO from '@salesforce/apex/ClientRegistration.getSearchRecordEO';
 import getSearchRecordEO from '@salesforce/apex/ClientRegistration.getSearchRecord';
 //import SaveRecordsEO from '@salesforce/apex/ClientRegistration.SaveRecordsEO';
-import SaveRecordsEO from '@salesforce/apex/ClientRegistration.saveContactsEO';
+import SaveRecordsEO from '@salesforce/apex/ClientRegistration.SaveContactsEO';
 //import createFamilyId from '@salesforce/apex/ClientRegistration.createFamilyId';
 import getConsentSettings from '@salesforce/apex/ClientRegistration.getConsentSettings';
 
@@ -159,7 +159,7 @@ handleConsentToggle(event) {
             this.pShowSearchPanel = false;
             return;
         }
-        getSearchRecordEO({ searchString: this.pSearchString, isChild: false, family: '' })
+        getSearchRecordEO({ searchString: this.pSearchString, IsChild: false, Family: '' })
             .then((result) => {
                 //this.searchResults = (result || []).map((r) => ({ ...r, initials: initialsFromName(r.Name) }));
                 this.searchResults = (result || []).map((r, i) => ({
@@ -205,7 +205,7 @@ handleConsentToggle(event) {
         }
         this.isLoading = true;
         getAllContactDetailsEO({
-            conId: this.parentContactId
+            ConId: this.parentContactId
         })
             .then((result) => {
                 this.parentClient = { ...emptyClient(), ...result.ParentClient };
@@ -270,7 +270,7 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
 
         const isChild = !this.childClients[index].data.Contact.Is_Adult__c;
 
-        getSearchRecordEO({ searchString, isChild, family: '' })
+        getSearchRecordEO({ searchString, IsChild: isChild, Family: '' })
             .then((result) => {
                 //this.searchResults = (result || []).map((r) => ({ ...r, initials: initialsFromName(r.Name) }));
                 this.searchResults = (result || []).map((r, i) => ({
@@ -314,7 +314,7 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
         }
         this.isLoading = true;
         getAllContactDetailsEO({
-            conId: child.contactId
+            ConId: child.contactId
         })
             .then((result) => {
                 const data = { ...emptyClient(), ...result.ParentClient };
@@ -448,11 +448,12 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
 
     persistRecords(closeAfter) {
         const childClientsJson = this.childClients.map((c) => JSON.stringify(c.data));
+        console.log('consentAccepted: '+this.consentAccepted+', consentMessage: '+this.consentMessage+', requireConsent: '+this.requireConsent);
         return SaveRecordsEO({
-            parentClient: JSON.stringify(this.parentClient),
-            childClientsJson: childClientsJson,
-            consentGiven: this.requireConsent ? this.consentAccepted : false,
-            consentMessage: this.consentMessage
+            ParentClient: JSON.stringify(this.parentClient),
+            ChildClientsJson: childClientsJson,
+            ConsentGiven: this.requireConsent ? this.consentAccepted : false,
+            ConsentMessage: this.consentMessage
         })
             .then((result) => {
                 if (result.errMsg) {

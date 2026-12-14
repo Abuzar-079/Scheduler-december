@@ -178,12 +178,7 @@ public with sharing class Queue_Sch_RecordHelper {
         return queues[0].Id;
     }
 
-    /**
-     * @description Returns the token number the next check-in of today will get.
-     * @param locationId Id of the location.
-     * @return Token number with at least two digits.
-     */
-    public static String getNextTokenNumber(String locationId){
+    private static String getNextTokenNumber(String locationId){
         List<Registration_SCH__c> todaysRecords = [
             SELECT Id
             FROM Registration_SCH__c

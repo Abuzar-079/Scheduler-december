@@ -3,9 +3,14 @@
  * scoped locally inside queueManagementNextGen.
  */
 
-import { getBadgeStyle, getInitials } from 'c/schedulerUtilsSch';
-
-export { extractErrorMessage, openRecordInNewTab, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
+const BADGE_PALETTES = [
+    { bg: '#1D4ED8', bgEnd: '#1E40AF', ring: 'rgba(29, 78, 216, 0.22)' },
+    { bg: '#0F766E', bgEnd: '#115E59', ring: 'rgba(15, 118, 110, 0.22)' },
+    { bg: '#6D28D9', bgEnd: '#5B21B6', ring: 'rgba(109, 40, 217, 0.22)' },
+    { bg: '#B45309', bgEnd: '#92400E', ring: 'rgba(180, 83, 9, 0.22)' },
+    { bg: '#1E3A8A', bgEnd: '#172554', ring: 'rgba(30, 58, 138, 0.22)' },
+    { bg: '#047857', bgEnd: '#065F46', ring: 'rgba(4, 120, 87, 0.22)' }
+];
 
 const EMAIL_REGEX = /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})|(([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}))$/;
 const PHONE_REGEX = /^((\+[1-9]{1,4}[ -]*)|(\([0-9]{2,3}\)[ -]*)|([0-9]{2,4}[ -]*))*[0-9]{3,4}[ -]*[0-9]{3,4}$/;
@@ -16,6 +21,72 @@ export const DATE_FILTER_OPTIONS = [
     { label: 'Future', value: 'Future Appointments' },
     { label: 'Past', value: 'Past Appointments' }
 ];
+
+export function extractErrorMessage(error) {
+    if (!error) {
+        return 'An unexpected error occurred.';
+    }
+    if (typeof error === 'string') {
+        return error;
+    }
+    if (Array.isArray(error.body)) {
+        return error.body.map((e) => e.message).filter(Boolean).join('; ');
+    }
+    if (error.body && typeof error.body.message === 'string') {
+        return error.body.message;
+    }
+    if (typeof error.message === 'string') {
+        return error.message;
+    }
+    return 'An unexpected error occurred.';
+}
+
+export function getInitials(firstName, lastName, fallback = 'Q') {
+    const full = [firstName, lastName].filter(Boolean).join(' ').trim();
+    if (!full) {
+        return fallback;
+    }
+    const words = full.replace(/[^a-zA-Z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+        return `${words[0][0]}${words[1][0]}`.toUpperCase();
+    }
+    return words[0].slice(0, 2).toUpperCase();
+}
+
+export function getBadgeStyle(seedText) {
+    const str = String(seedText || 'Queue');
+    let hash = 0;
+    for (let i = 0; i < str.length; i += 1) {
+        hash = (hash * 31 + str.charCodeAt(i)) % 997;
+    }
+    const theme = BADGE_PALETTES[Math.abs(hash) % BADGE_PALETTES.length];
+    return `background:linear-gradient(135deg, ${theme.bg} 0%, ${theme.bgEnd} 100%);color:#ffffff;box-shadow:0 3px 10px ${theme.ring};`;
+}
+
+export function isoToLocalInput(rawValue) {
+    if (!rawValue) {
+        return '';
+    }
+    const str = String(rawValue).trim();
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str)) {
+        return str;
+    }
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) {
+        return str.length >= 16 ? str.slice(0, 16) : '';
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+export function splitIsoToDateAndTime(rawValue) {
+    const local = isoToLocalInput(rawValue);
+    if (!local || !local.includes('T')) {
+        return { date: local && /^\d{4}-\d{2}-\d{2}$/.test(local) ? local : '', time: '' };
+    }
+    const [date, time] = local.split('T');
+    return { date: date || '', time: (time || '').slice(0, 5) };
+}
 
 export function combineDateAndTime(dateStr, timeStr, fallbackTime = '09:00') {
     if (!dateStr) {

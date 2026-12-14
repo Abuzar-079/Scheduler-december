@@ -92,10 +92,14 @@ function buildDiscoveryReply(events, lower) {
 
 function buildCapacityReply(events) {
     let totalAvail = 0;
+    let seatingCount = 0;
     let waitlistCount = 0;
     (events || []).forEach((item) => {
         const e = item.EVT || item;
         totalAvail += Number(e.Available_Registrations__c || 0);
+        if (e.Type_Of_Event__c && String(e.Type_Of_Event__c).toLowerCase().includes('seat')) {
+            seatingCount += 1;
+        }
         if (e.Allow_Waiting_List__c) {
             waitlistCount += 1;
         }

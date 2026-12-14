@@ -48,7 +48,7 @@ export default class SelfCheckin extends LightningElement {
                 this.message = result.message;
                 this.step    = 'error';
             }
-        } catch {
+        } catch (e) {
             this.message = 'Check-in failed. Please try again.';
             this.step    = 'error';
         } finally {

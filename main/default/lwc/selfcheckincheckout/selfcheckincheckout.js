@@ -3,11 +3,13 @@ import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import fetchActiveEvents from '@salesforce/apex/SelfCheckInAndCheckOut.fetchActiveEvents';
 import fetchEventandRegs from '@salesforce/apex/SelfCheckInAndCheckOut.fetchEventandRegs';
 import fetchSearchRegs from '@salesforce/apex/SelfCheckInAndCheckOut.fetchSearchRegs';
-import saveCheckInRegs from '@salesforce/apex/SelfCheckInAndCheckOut.saveCheckInRegs';
-import saveCheckOutRegs from '@salesforce/apex/SelfCheckInAndCheckOut.saveCheckOutRegs';
+// import fetchFamMembers from '@salesforce/apex/SelfCheckInAndCheckOut.fetchFamMembers';
+import saveCheckInRegs from '@salesforce/apex/SelfCheckInAndCheckOut.save_CheckInRegs';
+import saveCheckOutRegs from '@salesforce/apex/SelfCheckInAndCheckOut.save_CheckOutRegs';
 import fetchObjTypes from '@salesforce/apex/SelfCheckInAndCheckOut.fetchObjTypes';
-import { createQrDataUrl } from 'c/qrCodeSch';
-import { startTimer } from 'c/schedulerUtilsSch';
+import { loadScript, loadStyle } from 'lightning/platformResourceLoader';
+import QR_GENERATOR from '@salesforce/resourceUrl/QR_Generator';
+import QR_CSS from '@salesforce/resourceUrl/QR_css';
 
 const STATUS_CLASS_MAP = { Booked: 'booked', 'Checked In': 'checked-in', 'Checked Out': 'checked-out' };
 
@@ -46,8 +48,8 @@ export default class SelfCheckInCheckOut extends LightningElement {
     scanTimer;
     _searchDebounce;
 
-    // QR images by registration id, so that each code is drawn only once.
-    _qrImages = new Map();
+    qrLibLoading = false;
+    qrReady = false;
 
     connectedCallback() {
         this.loadObjectPrefixes();
@@ -62,8 +64,6 @@ export default class SelfCheckInCheckOut extends LightningElement {
 
     disconnectedCallback() {
         window.removeEventListener('keypress', this.handleScanKeypress);
-        clearTimeout(this.scanTimer);
-        clearTimeout(this._searchDebounce);
     }
 
     // ---------- derived getters ----------
@@ -120,18 +120,10 @@ export default class SelfCheckInCheckOut extends LightningElement {
                 status: r.regn.Status__c,
                 statusClass: `status-badge ${STATUS_CLASS_MAP[r.regn.Status__c] || ''}`,
                 appointmentDate: r.regn.Appointment_DateDt__c,
-                qrImage: this.getQrImage(r.regn.Id),
                 isSelected,
                 rowClass
             };
         });
-    }
-
-    getQrImage(regId) {
-        if (!this._qrImages.has(regId)) {
-            this._qrImages.set(regId, createQrDataUrl(regId));
-        }
-        return this._qrImages.get(regId);
     }
 
     get allCardClass() {
@@ -280,7 +272,7 @@ get disableCheckOut() {
     handleRegSearchChange(event) {
         this.regSearchStr = event.target.value;
         clearTimeout(this._searchDebounce);
-        this._searchDebounce = startTimer(() => {
+        this._searchDebounce = setTimeout(() => {
             this.isLoading = true;
             fetchSearchRegs({ regName: this.regSearchStr, evtId: this.eventId })
                 .then((result) => {
@@ -369,7 +361,7 @@ get disableCheckOut() {
         if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
         this.scanBuffer += String.fromCharCode(event.which);
         if (this.scanTimer) clearTimeout(this.scanTimer);
-        this.scanTimer = startTimer(() => {
+        this.scanTimer = setTimeout(() => {
             const code = this.scanBuffer.trim();
             this.scanBuffer = '';
             if (code.length >= 4) {
@@ -380,16 +372,15 @@ get disableCheckOut() {
 
     flashRow(regId) {
         this.flashRegId = regId;
-        startTimer(() => {
+        setTimeout(() => {
             if (this.flashRegId === regId) this.flashRegId = '';
         }, 700);
     }
 
-    processScannedCode(scannedText) {
-        // Booking passes hold "registration id|registration name"; desk labels hold the id only.
-        const code = scannedText.split('|')[0].trim();
+    processScannedCode(code) {
         const eventPrefix = this.objectPrefixes.event__c;
         const regPrefix = this.objectPrefixes.registration_sch__c;
+        const relPrefix = this.objectPrefixes.contact_relationship__c;
 
         if (eventPrefix && code.startsWith(eventPrefix) && this.activeEvents.length > 0) {
             const isValid = this.activeEvents.some((evt) => evt.Id === code);
@@ -436,6 +427,32 @@ get disableCheckOut() {
             return;
         }
 
+        if (relPrefix && code.startsWith(relPrefix)) {
+            this.isLoading = true;
+            fetchFamMembers({ Family: code })
+                .then((fam) => {
+                    if (!fam || fam.length === 0) {
+                        this.showError('Sorry! There are no members in this Family.');
+                        return;
+                    }
+                    const famRegs = this.allRegistrations.filter((r) =>
+                        fam.some((f) => f.Parent_Contact__c === r.regn.Contact__c)
+                    );
+                    if (famRegs.length === 0) {
+                        this.showError('Sorry! There are no registrations for this Family.');
+                        return;
+                    }
+                    this.scanFamId = fam[0].Family__c;
+                    this.scanFamName = fam[0].Family__r ? fam[0].Family__r.Name : '';
+                    this.registrations = famRegs;
+                    this.regStatus = 'family';
+                    this.selectedRowKeys = famRegs.map((r) => r.regn.Id);
+                })
+                .catch((error) => this.showError(error))
+                .finally(() => (this.isLoading = false));
+            return;
+        }
+
         if (code !== '' && !this.evtSearchStr && !this.regSearchStr) {
             this.showError('Invalid QR Code.');
         }
@@ -444,7 +461,8 @@ get disableCheckOut() {
     // ---------- print ----------
 
     handlePrint() {
-        startTimer(() => window.print(), 300);
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        setTimeout(() => window.print(), 300);
     }
 
     // ---------- toasts ----------
@@ -464,4 +482,41 @@ get disableCheckOut() {
         if (error && error.body && error.body.message) return error.body.message;
         return 'An unknown error occurred';
     }
+    renderedCallback() {
+    if (!this.qrLibLoading) {
+        this.qrLibLoading = true;
+        Promise.all([
+            loadStyle(this, QR_CSS + '/QR_css/css/Qrcode.css'),
+            loadScript(this, QR_GENERATOR + '/QR_Generator/jquery-2.2.4.js')
+                .then(() => loadScript(this, QR_GENERATOR + '/QR_Generator/qrcode/Qrcode.js'))
+                .then(() => loadScript(this, QR_GENERATOR + '/QR_Generator/qrcode/jqueryQrcode.js'))
+        ])
+            .then(() => {
+                this.qrReady = true;
+                this.renderQrCodes();
+            })
+            .catch((error) => this.showError(error));
+        return;
+    }
+    if (this.qrReady) {
+        this.renderQrCodes();
+    }
+}
+
+renderQrCodes() {
+    if (!window.jQuery) return;
+    this.template.querySelectorAll('.qr-code').forEach((el) => {
+        if (el.children.length > 0) return; // already drawn, skip
+        const qrValue = el.dataset.qrValue;
+        if (!qrValue) return;
+        window.jQuery(el).qrcode({
+            render: 'canvas',
+            border: 0,
+            text: qrValue,
+            height: 96,
+            width: 96,
+            correctLevel: 2
+        });
+    });
+}
 }

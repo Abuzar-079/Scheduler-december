@@ -27,9 +27,7 @@ import {
     buildQueueFormState,
     decorateWaitingList,
     decorateBookedRegistrations,
-    buildQueueCsvContent,
-    openRecordInNewTab,
-    startTimer
+    buildQueueCsvContent
 } from './queueManagementUtils';
 
 const LOOKUP_CONFIG = {
@@ -585,7 +583,8 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
 
         this._lookupSeq += 1;
         this.isLookupLoading = true;
-        this._lookupTimer = startTimer(() => {
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this._lookupTimer = setTimeout(() => {
             this.runLookupSearch(key, val);
         }, LOOKUP_DEBOUNCE_MS);
     }
@@ -593,7 +592,8 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
     handleLookupBlur() {
         clearTimeout(this._lookupTimer);
         clearTimeout(this._blurTimer);
-        this._blurTimer = startTimer(() => {
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this._blurTimer = setTimeout(() => {
             this.activeDropdown = '';
         }, LOOKUP_BLUR_DELAY_MS);
     }
@@ -1050,11 +1050,23 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
     async handleOpenRecord(event) {
         event.preventDefault();
         event.stopPropagation();
-        await openRecordInNewTab(
-            (pageReference) => this[NavigationMixin.GenerateUrl](pageReference),
-            event.currentTarget.dataset.id,
-            'Registration_SCH__c'
-        );
+        const recordId = event.currentTarget.dataset.id;
+        if (!recordId) {
+            return;
+        }
+        try {
+            const url = await this[NavigationMixin.GenerateUrl]({
+                type: 'standard__recordPage',
+                attributes: {
+                    recordId,
+                    objectApiName: 'Registration_SCH__c',
+                    actionName: 'view'
+                }
+            });
+            window.open(url || `/${recordId}`, '_blank', 'noopener,noreferrer');
+        } catch {
+            window.open(`/${recordId}`, '_blank', 'noopener,noreferrer');
+        }
     }
 
     async handleRecordSelect(event) {
