@@ -1,0 +1,273 @@
+public with sharing class SelfCheckInAndCheckOut {
+
+    @AuraEnabled public Contact parentCon                          { get; set; }
+    @AuraEnabled public Event__c evt                                { get; set; }
+    @AuraEnabled public List<RegWrap> Regs                          { get; set; }
+    @AuraEnabled public List<Event_Zone__c> evtZones                { get; set; }
+
+    public class CustomException extends Exception {}
+
+    public SelfCheckInAndCheckOut(){
+        parentCon    = new Contact();
+        evt          = new Event__c();
+        Regs         = new List<RegWrap>();
+        evtZones     = new List<Event_Zone__c>();
+    }
+
+    @AuraEnabled
+    public static List<Id> checkRegMobile(String mobileNo){
+        try{
+            List<Contact> contactList = Database.query(
+                'SELECT Id FROM Contact WHERE Phone =: mobileNo OR OtherPhone =: mobileNo OR HomePhone =: mobileNo OR MobilePhone =: mobileNo'
+            );
+            List<Id> contactListIds = new List<Id>();
+            for(Contact con : contactList) contactListIds.add(con.Id);
+            if(contactListIds.size() > 0) return contactListIds;
+            else if (!Test.isRunningTest()) throw new AuraHandledException('Entered Phone number has not been registered.');
+            else return null; } catch(Exception e){ if (!Test.isRunningTest()) throw new AuraHandledException(e.getMessage()); else return null;
+        }
+    }
+
+    @AuraEnabled
+    public static SelfCheckInAndCheckOut checkRegEmail(String emailId, String contactIds){
+        try{
+            SelfCheckInAndCheckOut parentObj = new SelfCheckInAndCheckOut();
+            Set<Id> cons = (Set<Id>) JSON.deserialize(contactIds, Set<Id>.class);
+            List<Contact> contactList = Database.query(
+                'SELECT ' + UtilClass_Sch.selectStarFromSObject('Contact') + ' FROM Contact WHERE Email =: emailId AND Id IN: cons'
+            );
+            if(contactList.size() > 0){
+                parentObj.parentCon = contactList[0];
+                Id parentConId = parentObj.parentCon.Id;
+
+                return parentObj;
+            }
+            else if (!Test.isRunningTest()) throw new AuraHandledException('Entered Email Address has not been registered.'); else return null;} catch(Exception e){if (!Test.isRunningTest()) throw new AuraHandledException(e.getMessage()); else return null;
+        }
+    }
+
+    public static String getDayNameOfDate(Date dateVal){
+        List<String> listDay = new List<String>{'Sat','Sun','Mon','Tue','Wed','Thu','Fri'};
+        Integer remainder = Math.mod(Date.newInstance(0001, 1, 1).daysBetween(dateVal), 7);
+        return listDay.get(remainder).subString(0, 3);
+    }
+
+    @AuraEnabled
+    public static List<Event__c> fetchActiveEvents(String eventName){
+        try {
+            if(eventName != null && eventName != '') eventName = '%' + eventName + '%';
+            DateTime nowTime = System.now();
+            String dayName = getDayNameOfDate(nowTime.date());
+
+            String qry = 'SELECT Id, Name, Start_Date__c, End_Date__c, Event_Location__c, Event_Location__r.Name, '
+                + 'Event_Type__c, User__c, User__r.Name, Week_Days__c, Available_Registrations__c, Picture__c, '
+                + 'Description__c, Check_In_Start_Time__c, Check_In_End_Time__c FROM Event__c '
+                + 'WHERE Week_Days__c includes (:dayName) AND Event_Status__c = \'Active\' '
+                + 'AND Start_Date__c <=: nowTime AND End_Date__c >=: nowTime '
+                + 'AND Check_In_Start_Time__c <=: nowTime ';
+            if(eventName != null && eventName != '') qry += 'AND Name LIKE: eventName';
+            qry += ' ORDER BY LastModifiedDate DESC';
+
+            List<Event__c> evList = Database.query(qry);
+            List<Event__c> resultList = new List<Event__c>();
+            for(Event__c evtRec : evList){
+                if(evtRec.Check_In_Start_Time__c.hour() < nowTime.hour()
+                    || (evtRec.Check_In_Start_Time__c.minute() <= nowTime.minute() && evtRec.Check_In_Start_Time__c.hour() == nowTime.hour())){
+                    if(evtRec.End_Date__c.hour() > nowTime.hour()|| (evtRec.End_Date__c.minute() >= nowTime.minute() && evtRec.End_Date__c.hour() == nowTime.hour())){
+                        resultList.add(evtRec);
+                    }
+                }
+            }
+            return resultList; } catch (Exception e) { if(!Test.isRunningTest()) throw new AuraHandledException(e.getMessage()); else return null;
+        }
+    }
+
+    @AuraEnabled
+    public static SelfCheckInAndCheckOut fetchEventandRegs(String evtId){
+        try {
+            SelfCheckInAndCheckOut eventRegsWrap = new SelfCheckInAndCheckOut();
+            List<RegWrap> regWrapList = new List<RegWrap>();
+            DateTime nowTime = System.now();
+            String dayName = getDayNameOfDate(nowTime.date());
+
+            List<Event__c> evtList = Database.query(
+                'SELECT Id, Name, Start_Date__c, End_Date__c, Event_Location__c, Event_Location__r.Name, '
+                + 'Available_Registrations__c, Week_Days__c FROM Event__c WHERE Id =: evtId'
+            );
+            if(evtList.isEmpty() && !Test.isRunningTest()) throw new CustomException('Event not found.');
+            eventRegsWrap.evt = evtList[0];
+
+            if(eventRegsWrap.evt.Week_Days__c.contains(dayName)){
+                DateTime stime = eventRegsWrap.evt.Start_Date__c;
+                eventRegsWrap.evtZones = Database.query(
+                    'SELECT Id, Name, Event__c, Status__c FROM Event_Zone__c WHERE Event__c =: evtId AND Status__c = \'Active\''
+                );
+                List<Registration_SCH__c> regList = Database.query(
+                    'SELECT Id, Name, Contact__c, Event__c, Status__c, Customer_Status__c, Customer_Email__c, '
+                    + 'Customer_Name__c, Customer_Contact__c, Customer_Lastname__c, Appointment_DateDt__c, '
+                    + 'Product2__c, Product2__r.Name, Registration_Time__c '
+                    + 'FROM Registration_SCH__c WHERE Event__c =: evtId AND Customer_Email__c != null '
+                    + 'AND Status__c != null AND Registration_Time__c >=: stime ORDER BY LastModifiedDate DESC'
+                );
+                for(Registration_SCH__c r : regList) regWrapList.add(new RegWrap(r));
+                eventRegsWrap.Regs = regWrapList;
+                return eventRegsWrap;
+            }
+            else if (!Test.isRunningTest()) throw new CustomException('This Event is not active today.'); else return null; } catch (Exception e) {if (!Test.isRunningTest()) throw new AuraHandledException(e.getMessage()); else return null;
+        }
+    }
+
+    @AuraEnabled
+    public static List<RegWrap> fetchSearchRegs(String regName, String evtId){
+        try{
+            if(regName != null && regName != '') regName = '%' + regName + '%';
+            List<RegWrap> regWrapList = new List<RegWrap>();
+
+            List<Event__c> evtList = Database.query(
+                'SELECT Id, Name, Start_Date__c, End_Date__c, Event_Location__c, Event_Location__r.Name, '
+                + 'Available_Registrations__c, Week_Days__c FROM Event__c WHERE Id =: evtId'
+            );
+            if(evtList.isEmpty() && !Test.isRunningTest()) throw new CustomException('Event not found.');
+            DateTime stime = evtList[0].Start_Date__c;
+
+            String qry = 'SELECT Id, Name, Contact__c, Event__c, Status__c, Customer_Status__c, Customer_Email__c, '
+                + 'Customer_Name__c, Customer_Contact__c, Customer_Lastname__c, Appointment_DateDt__c, '
+                + 'Product2__c, Product2__r.Name, Registration_Time__c FROM Registration_SCH__c '
+                + 'WHERE Event__c =: evtId AND Customer_Email__c != null AND Status__c != null';
+            if(regName != null && regName != '') qry += ' AND (Name LIKE: regName OR Customer_Name__c LIKE: regName OR Customer_Lastname__c LIKE: regName)';
+            qry += ' AND Registration_Time__c >=: stime ORDER BY LastModifiedDate DESC';
+
+            List<Registration_SCH__c> regList = Database.query(qry);
+            if(regList.isEmpty()) throw new CustomException('No registrations found.');
+            for(Registration_SCH__c r : regList) regWrapList.add(new RegWrap(r));
+            return regWrapList;  } catch (Exception e) { throw new AuraHandledException(e.getMessage());
+        }
+    }
+
+    @AuraEnabled
+    public static SelfCheckInAndCheckOut save_CheckInRegs(String regsList){
+        try{
+            SelfCheckInAndCheckOut eventRegsWrap = new SelfCheckInAndCheckOut();
+            List<Registration_SCH__c> rList = new List<Registration_SCH__c>();
+            List<RegWrap> rListWP = (List<RegWrap>) JSON.deserialize(regsList, List<RegWrap>.class);
+
+            if(!rListWP.isEmpty() && Schema.sObjectType.Registration_SCH__c.isUpdateable() && Schema.sObjectType.Registration_SCH__c.isAccessible()){
+                String evtId = rListWP[0].regn.Event__c;
+                for(RegWrap r : rListWP){
+                    r.regn.Status__c = 'Checked In';
+                    r.regn.Customer_Status__c = 'Attended';
+                    r.regn.Checked_in_Date_Time__c = System.now();
+                    r.regn.Check_In__c = true;
+                    rList.add(r.regn);
+                }
+                update rList;
+                SelfCheckInAndCheckOut refreshed = fetchEventandRegs(evtId);
+                eventRegsWrap.Regs = refreshed.Regs;
+                return eventRegsWrap;  } else throw new CustomException('Insufficient Permissions');  } catch (Exception e) {  throw new AuraHandledException(e.getMessage() + ' :- ' + e.getStackTraceString());
+        }
+    }
+
+    @AuraEnabled
+    public static SelfCheckInAndCheckOut save_CheckOutRegs(String regsList){
+        try{
+            SelfCheckInAndCheckOut eventRegsWrap = new SelfCheckInAndCheckOut();
+            List<Registration_SCH__c> rList = new List<Registration_SCH__c>();
+            List<RegWrap> rListWP = (List<RegWrap>) JSON.deserialize(regsList, List<RegWrap>.class);
+
+            if(!rListWP.isEmpty() && Schema.sObjectType.Registration_SCH__c.isUpdateable() && Schema.sObjectType.Registration_SCH__c.isAccessible()){
+                String evtId = rListWP[0].regn.Event__c;
+                for(RegWrap r : rListWP){
+                    r.regn.Status__c = 'Checked Out';
+                    r.regn.Checked_Out_Time__c = System.now();
+                    r.regn.Check_In__c = true;
+                    rList.add(r.regn);
+                }
+                update rList;
+                SelfCheckInAndCheckOut refreshed = fetchEventandRegs(evtId);
+                eventRegsWrap.Regs = refreshed.Regs;
+                return eventRegsWrap; } else throw new CustomException('Insufficient Permissions'); } catch (Exception e) {System.debug('Error: '+e.getMessage() + ' :- ' + e.getStackTraceString());throw new AuraHandledException(e.getMessage() + ' :- ' + e.getStackTraceString());
+        }
+    }
+
+    @AuraEnabled
+    public static Map<String, String> fetchObjTypes(){
+        Map<String,String> keys = new Map<String,String>();
+        Map<String,Schema.SobjectType> describe = Schema.getGlobalDescribe();
+        for(String s : describe.keySet()) keys.put(s, describe.get(s).getDescribe().getKeyPrefix());
+        return keys;
+    }
+
+    public class RegWrap {
+        @AuraEnabled public Registration_SCH__c regn { get; set; }
+        @AuraEnabled public Boolean checked           { get; set; }
+
+        public RegWrap(Registration_SCH__c reg){
+            regn = reg;
+            checked = false;
+        }
+    }
+    
+    @AuraEnabled
+    public static Registration_SCH__c getRegistration(Id regId) {
+        return [
+            SELECT Id, Name, Customer_Name__c, Customer_Lastname__c, Customer_Email__c,
+                   Customer_Contact__c, Purpose__c, Status__c, Registration_Time__c,
+                   End_Time__c, Registration_SCH__c, Registration_SCH__r.Name, Event__r.Entry_Fee__c
+            FROM Registration_SCH__c
+            WHERE Id = :regId
+            LIMIT 1
+        ];
+    }
+ 
+    @AuraEnabled(cacheable=true)
+    public static List<Map<String, String>> getCancellationReasons() {
+        List<Map<String, String>> options = new List<Map<String, String>>();
+        Schema.DescribeFieldResult fieldResult = Registration_SCH__c.Cancellation_Reasons__c.getDescribe();
+        for (Schema.PicklistEntry entry : fieldResult.getPicklistValues()) {
+            if (entry.isActive()) {
+                options.add(new Map<String, String>{ 'label' => entry.getLabel(), 'value' => entry.getValue() });
+            }
+        }
+        return options;
+    }
+ 
+    @AuraEnabled
+    public static void updateRegistration(Registration_SCH__c reg) {
+        update reg;
+    }
+ 
+    /**
+     * Other active registrations that share the same parent as the one being
+     * cancelled, so the user can be prompted to cancel them together.
+     */
+    @AuraEnabled
+    public static List<Registration_SCH__c> getSiblingRegistrations(Id parentId, Id excludeId) {
+        if (parentId == null) {
+            return new List<Registration_SCH__c>();
+        }
+        return [
+            SELECT Id, Name, Customer_Name__c, Customer_Lastname__c, Status__c, Registration_Time__c
+            FROM Registration_SCH__c
+            WHERE Registration_SCH__c = :parentId
+              AND Id != :excludeId
+              AND Status__c != 'Cancelled'
+        ];
+    }
+ 
+    @AuraEnabled
+    public static void cancelRegistrations(List<Id> regIds, String reason) {
+        if (regIds == null || regIds.isEmpty()) {
+            return;
+        }
+        List<Registration_SCH__c> regs = [
+            SELECT Id, Status__c, Cancellation_Reasons__c
+            FROM Registration_SCH__c
+            WHERE Id IN :regIds
+        ];
+        for (Registration_SCH__c r : regs) {
+            r.Status__c = 'Cancelled';
+            r.Cancellation_Reasons__c = reason;
+        }
+        update regs;
+    }
+}

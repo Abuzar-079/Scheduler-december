@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Payment_Status__c</fullName>
+    <externalId>false</externalId>
+    <formula>IF( AND( Amount_Paid__c = 0,Total_Registration_Price__c = 0),&quot;&quot;
+,IF( Amount_Paid__c = Total_Registration_Price__c,
+&quot;Paid&quot;,
+IF(Amount_Paid__c &gt; Total_Registration_Price__c,
+&quot;Over-paid&quot;,
+IF(Amount_Paid__c &lt; Total_Registration_Price__c,
+&quot;Under-paid&quot;,
+IF(AND((Amount_Paid__c + Total_Registration_Price__c) = 0, Total_Registration_Price__c&gt; 0),
+&quot;Not Paid&quot;,
+&quot;&quot;
+)
+)
+)
+)
+)</formula>
+    <formulaTreatBlanksAs>BlankAsZero</formulaTreatBlanksAs>
+    <label>Payment Status</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

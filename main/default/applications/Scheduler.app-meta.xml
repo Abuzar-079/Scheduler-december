@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomApplication xmlns="http://soap.sforce.com/2006/04/metadata">
+    <brand>
+        <headerColor>#0070D2</headerColor>
+        <shouldOverrideOrgTheme>false</shouldOverrideOrgTheme>
+    </brand>
+    <description>App for Scheduler</description>
+    <formFactors>Small</formFactors>
+    <formFactors>Large</formFactors>
+    <isNavAutoTempTabsDisabled>false</isNavAutoTempTabsDisabled>
+    <isNavPersonalizationDisabled>false</isNavPersonalizationDisabled>
+    <isNavTabPersistenceDisabled>false</isNavTabPersistenceDisabled>
+    <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
+    <label>Scheduler</label>
+    <navType>Standard</navType>
+    <tabs>Event__c</tabs>
+    <tabs>Event_Builder</tabs>
+    <tabs>Event_Booking_LWC</tabs>
+    <tabs>Registration_SCH__c</tabs>
+    <tabs>standard-Contact</tabs>
+    <tabs>Queue_Management_LWC</tabs>
+    <tabs>Workbench_LWC</tabs>
+    <tabs>Queue__c</tabs>
+    <tabs>standard-Product2</tabs>
+    <uiType>Lightning</uiType>
+    <utilityBar>Scheduler_UtilityBar</utilityBar>
+</CustomApplication>

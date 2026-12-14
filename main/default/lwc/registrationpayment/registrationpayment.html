@@ -1,0 +1,115 @@
+<template>
+    <template if:true={isLoading}>
+        <div class="page-loading-overlay" role="status" aria-live="polite">
+            <lightning-spinner alternative-text="Processing payment" size="medium"></lightning-spinner>
+        </div>
+    </template>
+
+    <main class="payment-page">
+        <section class="payment-shell" aria-labelledby="payment-page-title">
+            <header class="payment-step-header">
+                <div class="payment-step-icon">
+                    <lightning-icon icon-name="utility:moneybag" size="small" alternative-text="Payment"></lightning-icon>
+                </div>
+                <div class="payment-step-content">
+                    <span class="payment-eyebrow">EVENT BOOKING</span>
+                    <h1 id="payment-page-title">Complete payment</h1>
+                    <p>Review the registration and enter your payment details to confirm the booking.</p>
+                </div>
+            </header>
+
+            <template if:true={paymentError}>
+                <div class="payment-error" role="alert">
+                    <lightning-icon icon-name="utility:error" size="x-small" alternative-text="Error"></lightning-icon>
+                    <span>{paymentError}</span>
+                </div>
+            </template>
+
+            <div class="payment-layout">
+                <section class="slds-card payment-form-card" aria-labelledby="payment-details-heading">
+                    <header class="payment-card-header">
+                        <div class="payment-card-icon">
+                            <lightning-icon icon-name="utility:shield" size="small" alternative-text="Payment details"></lightning-icon>
+                        </div>
+                        <div>
+                            <h2 id="payment-details-heading">Payment details</h2>
+                            <p>Select a gateway and provide the required billing information.</p>
+                        </div>
+                    </header>
+
+                    <div class="payment-card-body">
+                        <div class="payment-section">
+                            <h3>Payment method</h3>
+                            <lightning-combobox label="Payment Gateway" value={selectedGateway} placeholder="Select payment gateway..." options={paymentGateway} onchange={handlePaymentGateway} required></lightning-combobox>
+                        </div>
+
+                        <template if:true={isChase}>
+                            <div class="payment-section">
+                                <h3>Card details</h3>
+                                <div class="slds-grid slds-wrap slds-gutters_small">
+                                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Card Number" type="text" maxlength="19" value={cardNumber} onchange={handleCardNumber} required></lightning-input></div>
+                                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-combobox label="Card Type" value={cardType} options={cardTypes} onchange={handleCardType} placeholder="Select card type" required></lightning-combobox></div>
+                                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4"><lightning-combobox label="Expiry Month" value={expiryMonth} options={expiryMonthOptions} onchange={handleExpiryMonth} required></lightning-combobox></div>
+                                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4"><lightning-combobox label="Expiry Year" value={expiryYear} options={expiryYearOptions} onchange={handleExpiryYear} required></lightning-combobox></div>
+                                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="CVV" type="password" maxlength="4" value={cvv} onchange={handleCvv} required></lightning-input></div>
+                                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Card Holder Name" value={cardHolderName} onchange={handleCardHolderName} required></lightning-input></div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <template if:false={isChase}>
+                            <template if:true={selectedGateway}>
+                                <div class="payment-section">
+                                    <h3>Card details</h3>
+                                    <lightning-input label="Card Holder Name" value={cardHolderName} onchange={handleCardHolderName} required></lightning-input>
+                                    <div class="secure-card-fields"><c-pci-card-fields-sch gateway-id={selectedGateway} gateway-name={selectedGatewayLabel} amount={amount} currency="USD" disabled={isLoading}></c-pci-card-fields-sch></div>
+                                </div>
+                            </template>
+                        </template>
+
+                        <div class="payment-section">
+                            <h3>Contact and amount</h3>
+                            <div class="slds-grid slds-wrap slds-gutters_small">
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Payment Amount" type="number" step="0.01" value={amount} onchange={handleAmount} required></lightning-input></div>
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Email" type="email" value={email} onchange={handleEmail}></lightning-input></div>
+                            </div>
+                        </div>
+
+                        <div class="payment-section payment-section-last">
+                            <h3>Billing address <span>Optional</span></h3>
+                            <div class="slds-grid slds-wrap slds-gutters_small">
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Address Line 1" value={addressLine1} onchange={handleAddressLine1}></lightning-input></div>
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3"><lightning-input label="City" value={city} onchange={handleCity}></lightning-input></div>
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3"><lightning-input label="State/Province" value={state} onchange={handleState}></lightning-input></div>
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3"><lightning-input label="Zip/Postal Code" value={zip} onchange={handleZip}></lightning-input></div>
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3"><lightning-input label="Country" value={country} onchange={handleCountry}></lightning-input></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <aside class="payment-summary-column">
+                    <section class="slds-card payment-summary-card" aria-labelledby="booking-summary-heading">
+                        <header class="payment-summary-header">
+                            <div class="payment-summary-icon"><lightning-icon icon-name="utility:summary" size="small" alternative-text="Booking summary"></lightning-icon></div>
+                            <div><h2 id="booking-summary-heading">Booking summary</h2><p>Confirm the details before payment.</p></div>
+                        </header>
+                        <div class="payment-summary-body">
+                            <div class="summary-row"><span>Registration</span><strong>{registrationDisplayName}</strong></div>
+                            <div class="summary-row"><span>Attendees</span><strong>{attendeeCount}</strong></div>
+                            <div class="summary-total"><span>Total due</span><lightning-formatted-number value={amount} format-style="currency" currency-code="USD"></lightning-formatted-number></div>
+                            <p class="secure-payment-note"><lightning-icon icon-name="utility:lock" size="xx-small" alternative-text="Secure"></lightning-icon>Your payment details are processed securely.</p>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+        </section>
+
+        <footer class="slds-docked-form-footer payment-actions">
+            
+                <lightning-button label="Cancel" class="slds-m-right_small" variant="neutral" onclick={handleCancel} disabled={isLoading}></lightning-button>
+                <lightning-button label="Pay Now" variant="brand" icon-name="utility:money" onclick={handlePay} disabled={isLoading}></lightning-button>
+            
+        </footer>
+    </main>
+</template>

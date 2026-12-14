@@ -1,0 +1,210 @@
+<template>
+    <lightning-card>
+        <div class="slds-assistive-text" aria-live="polite">{scanAnnouncement}</div>
+        <div class="content-wrapper">
+        <div if:true={isLoading} class="spinner-wrap">
+            <lightning-spinner alternative-text="Loading" size="medium" variant="brand"></lightning-spinner>
+        </div>
+
+        <template if:true={hasEvent}>
+            <div class="checkin-page slds-p-around_medium">
+                <!-- Current event -->
+                <div class="event-summary slds-grid slds-grid_align-spread slds-wrap">
+                    <div class="event-summary__primary slds-col">
+                        <div class="event-summary__copy">
+                            <p class="eyebrow">Active event</p>
+                            <h1 class="event-summary__title">{event.Name}</h1>
+                        </div>
+                        <template if:true={showFamilyPill}>
+                            <lightning-pill label={scanFamName} onremove={handleRemoveFamily} class="slds-m-left_small">
+                            </lightning-pill>
+                        </template>
+                    </div>
+                    <div class="event-summary__meta slds-col">
+                        <div class="event-summary__date">
+                            <lightning-icon icon-name="utility:clock" size="x-small" alternative-text="Event time"></lightning-icon>
+                            <lightning-formatted-date-time value={event.Start_Date__c} year="numeric" month="short"
+                                day="numeric" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                            <span class="date-separator">&#8594;</span>
+                            <lightning-formatted-date-time value={event.End_Date__c} year="numeric" month="short"
+                                day="numeric" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                        </div>
+                        <template if:false={fromEvtRecord}>
+                            <lightning-button label="Change event" icon-name="utility:change_record_type" variant="neutral"
+                                onclick={handleChangeEvent}></lightning-button>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="toolbar slds-grid slds-grid_align-spread slds-wrap">
+                    <div class="toolbar__search slds-col">
+                        <lightning-input type="search" label="Search registrations" variant="label-hidden"
+                            placeholder="Search by registration ID or guest name" value={regSearchStr} onchange={handleRegSearchChange}>
+                        </lightning-input>
+                    </div>
+                    <div class="toolbar__actions slds-col">
+                        <lightning-button-icon class="print-button" icon-name="utility:print" alternative-text="Print"
+                            title="Print attendee list" onclick={handlePrint}></lightning-button-icon>
+                    </div>
+                </div>
+
+                <!-- Stat cards -->
+                <div class="slds-grid slds-wrap slds-gutters slds-p-bottom_medium">
+                    <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
+                        <div class={allCardClass} data-card="all" onclick={handleChangeRegStatus}>
+                            <p class="stat-label">Total</p>
+                            <p class="stat-value">{totalRegs}</p>
+                        </div>
+                    </div>
+                    <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
+                        <div class={bookedCardClass} data-card="booked" onclick={handleChangeRegStatus}>
+                            <p class="stat-label">Awaiting Check In</p>
+                            <p class="stat-value">{bookedRegs}</p>
+                        </div>
+                    </div>
+                    <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
+                        <div class={attendedCardClass} data-card="attended" onclick={handleChangeRegStatus}>
+                            <p class="stat-label">Checked In</p>
+                            <p class="stat-value">{checkedInRegs}</p>
+                        </div>
+                    </div>
+                    <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
+                        <div class={checkoutCardClass} data-card="checkout" onclick={handleChangeRegStatus}>
+                            <p class="stat-label">Checked Out</p>
+                            <p class="stat-value">{checkedOutRegs}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Registrations list -->
+                <template if:true={hasRegistrations}>
+                    <div class={listContainerClass}>
+                        <template for:each={tableData} for:item="reg">
+                            <div key={reg.key} class={reg.rowClass} data-reg-id={reg.regId} onclick={handleRowClick}>
+                                <div class="reg-check">
+                                    <template if:true={reg.isSelected}>
+                                        <lightning-icon icon-name="utility:check" size="xx-small" variant="inverse">
+                                        </lightning-icon>
+                                    </template>
+                                </div>
+                                <div class="reg-main">
+                                    <div class="reg-top">
+                                        <a href={reg.regUrl} target="_blank" class="reg-number" onclick={stopRowClick}>
+                                            {reg.regName}
+                                        </a>
+                                        <span class={reg.statusClass}>{reg.status}</span>
+                                    </div>
+                                    <p class="reg-name">{reg.customerFullName}</p>
+                                    <div class="reg-meta">
+                                        <span>{reg.customerEmail}</span>
+                                        <span>{reg.customerContact}</span>
+                                    </div>
+                                </div>
+                                <div class="reg-date">
+                                    <lightning-formatted-date-time value={reg.appointmentDate} year="numeric"
+                                        month="short" day="numeric" hour="2-digit" minute="2-digit">
+                                    </lightning-formatted-date-time>
+                                </div>
+                                <div class="reg-qr qr-code" data-qr-value={reg.regId}></div>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+                <template if:false={hasRegistrations}>
+                    <div class="empty-state">
+                        <lightning-icon icon-name="utility:groups" size="medium" class="slds-m-bottom_small">
+                        </lightning-icon>
+                        <p class="slds-text-heading_small">No registrations yet</p>
+                        <p class="slds-text-body_small slds-text-color_weak">Scan a QR code or search above.</p>
+                    </div>
+                </template>
+
+                <!-- Footer actions -->
+                <footer class="slds-docked-form-footer checkin-actions">
+                    <span class="selection-label">{selectionLabel}</span>
+                    <div class="checkin-actions__buttons">
+                        <lightning-button label="Check Out" variant="destructive" icon-name="utility:checkout"
+                            disabled={disableCheckOut} onclick={handleCheckOut} class="slds-m-right_small">
+                        </lightning-button>
+                        <lightning-button label="Check In" variant="success" icon-name="utility:checkin"
+                            disabled={disableCheckIn} onclick={handleCheckIn}>
+                        </lightning-button>
+                    </div>
+                </footer>
+            </div>
+        </template>
+
+        <!-- Switch / choose event modal -->
+        <template if:true={showEventModal}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="event-modal-heading"
+                class="slds-modal slds-fade-in-open slds-modal_medium event-modal">
+                <div class="slds-modal__container event-modal__container">
+                    <header class="event-modal__header">
+                        <div class="event-modal__title-wrap">
+                            <span class="event-modal__icon">
+                                <lightning-icon icon-name="standard:event" size="small" alternative-text=""></lightning-icon>
+                            </span>
+                            <div>
+                                <p class="event-modal__eyebrow">Check-in desk</p>
+                                <h2 id="event-modal-heading" class="event-modal__title">Select an event</h2>
+                            </div>
+                        </div>
+                        <lightning-button-icon icon-name="utility:close" alternative-text="Close"
+                            class="event-modal__close" onclick={handleCloseEventModal}
+                            variant="bare"></lightning-button-icon>
+                    </header>
+                    <div class="slds-modal__content event-modal__content">
+                        <p class="event-modal__intro">Choose the active event you want to manage. You can switch events at any time.</p>
+                        <lightning-input type="search" label="Search active events" variant="label-hidden"
+                            placeholder="Search active events" value={evtSearchStr} onchange={handleEvtSearchChange} class="event-search">
+                        </lightning-input>
+                        <div class="event-results-heading">
+                            <span>{eventResultLabel}</span>
+                            <span class="event-results-heading__hint">Select to continue</span>
+                        </div>
+
+                        <template if:true={hasActiveEvents}>
+                            <ul class="event-list">
+                                <template for:each={eventOptions} for:item="evt">
+                                    <li key={evt.Id}>
+                                        <button class="event-row" type="button" data-record-id={evt.Id} onclick={handleSelectEvent}>
+                                            <span class="event-row__calendar">
+                                                <lightning-icon icon-name="utility:event" size="x-small" alternative-text=""></lightning-icon>
+                                            </span>
+                                            <span class="event-row__main">
+                                                <span class="event-row__name">{evt.Name}</span>
+                                                <span class="event-row__details">
+                                                    <lightning-formatted-date-time value={evt.Start_Date__c} month="short" day="numeric"
+                                                        hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                                                    <template if:true={evt.Event_Type__c}>
+                                                        <span class="event-row__dot">&bull;</span>
+                                                        <span>{evt.Event_Type__c}</span>
+                                                    </template>
+                                                    <template if:true={evt.locationName}>
+                                                        <span class="event-row__dot">&bull;</span>
+                                                        <span>{evt.locationName}</span>
+                                                    </template>
+                                                </span>
+                                            </span>
+                                            <lightning-icon class="event-row__arrow" icon-name="utility:chevronright" size="x-small"
+                                                alternative-text=""></lightning-icon>
+                                        </button>
+                                    </li>
+                                </template>
+                            </ul>
+                        </template>
+                        <template if:false={hasActiveEvents}>
+                            <div class="event-empty-state" role="status">
+                                <lightning-icon icon-name="utility:search" size="small" alternative-text=""></lightning-icon>
+                                <p class="event-empty-state__title">No active events found</p>
+                                <p class="event-empty-state__text">Try a different search, or check that an event is currently active.</p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </section>
+            <div class="slds-backdrop slds-backdrop_open"></div>
+        </template>
+        </div>
+    </lightning-card>
+</template>

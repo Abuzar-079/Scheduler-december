@@ -1,0 +1,247 @@
+.rd-wrap {
+    width: 100%;
+    padding: 1rem 0.25rem;
+}
+
+.rd-header {
+    margin-bottom: 1rem;
+}
+
+.rd-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin: 0 0 0.75rem 0;
+    color: #1a1a2e;
+}
+
+.rd-summary-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.rd-summary-card {
+    flex: 1;
+    background: #f4f6f9;
+    border-radius: 10px;
+    padding: 0.6rem 0.4rem;
+    text-align: center;
+}
+
+.rd-summary-card.rd-highlight {
+    background: linear-gradient(135deg, #ff9966, #ff5e62);
+    color: #fff;
+}
+
+.rd-summary-value {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.rd-summary-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    opacity: 0.8;
+}
+
+.rd-reg-card {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 0.85rem;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.rd-reg-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.rd-event-name {
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin: 0;
+    color: #1a1a2e;
+}
+
+.rd-reg-number {
+    font-size: 0.75rem;
+    color: #6b7280;
+    margin: 0.1rem 0 0 0;
+}
+
+.rd-streak-badge {
+    background: #fff3e0;
+    color: #d84315;
+    font-weight: 700;
+    font-size: 0.85rem;
+    border-radius: 999px;
+    padding: 0.2rem 0.6rem;
+    white-space: nowrap;
+}
+
+.rd-progress-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.rd-progress-track {
+    flex: 1;
+    height: 8px;
+    background: #eef0f4;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.rd-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #34c759, #2fa8ea);
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+
+.rd-progress-label {
+    font-size: 0.72rem;
+    color: #6b7280;
+    white-space: nowrap;
+}
+
+.rd-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.65rem;
+}
+
+.rd-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 0.15rem 0.5rem 0.15rem 0.35rem;
+}
+
+.rd-badge-label {
+    line-height: 1;
+}
+
+.rd-badge-success {
+    background: #e6f7ec;
+    color: #1b8a4c;
+}
+
+.rd-badge-warning {
+    background: #fff4e0;
+    color: #b06b00;
+}
+
+.rd-badge-inverse {
+    background: #eef1ff;
+    color: #4338ca;
+}
+
+.rd-survey-block {
+    margin-top: 0.75rem;
+    padding-top: 0.65rem;
+    border-top: 1px dashed #e5e7eb;
+}
+
+.rd-survey-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #1a1a2e;
+    margin: 0 0 0.4rem 0;
+}
+
+.rd-stars {
+    display: flex;
+    gap: 0.2rem;
+    margin-bottom: 0.5rem;
+}
+
+.rd-star {
+    font-size: 1.3rem;
+    line-height: 1;
+    color: #d1d5db;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s ease, transform 0.1s ease;
+}
+
+.rd-star:hover {
+    transform: scale(1.12);
+}
+
+.rd-star-filled {
+    color: #f5a623;
+}
+
+.rd-survey-textarea {
+    width: 100%;
+    min-height: 56px;
+    resize: vertical;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.78rem;
+    font-family: inherit;
+    box-sizing: border-box;
+    margin-bottom: 0.5rem;
+}
+
+.rd-survey-error {
+    color: #b3261e;
+    font-size: 0.72rem;
+    margin: 0 0 0.4rem 0;
+}
+
+.rd-survey-submit {
+    background: #2fa8ea;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.rd-survey-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.rd-survey-done {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+}
+
+.rd-survey-done-label {
+    color: #1b8a4c;
+    font-weight: 600;
+}
+
+.rd-survey-done-rating {
+    color: #6b7280;
+}
+
+.rd-error {
+    color: #b3261e;
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+.rd-empty {
+    color: #6b7280;
+    font-size: 0.85rem;
+    text-align: center;
+}

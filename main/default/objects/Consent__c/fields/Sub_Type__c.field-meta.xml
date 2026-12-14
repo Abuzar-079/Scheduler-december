@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Sub_Type__c</fullName>
+    <label>Sub-Type</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Consent to the collection and disclosure of personal information</fullName>
+                <default>false</default>
+                <label>Consent to the collection and disclosure of personal information</label>
+            </value>
+            <value>
+                <fullName>CCFS Notice of Collection and Disclosure</fullName>
+                <default>false</default>
+                <label>CCFS Notice of Collection and Disclosure</label>
+            </value>
+            <value>
+                <fullName>OW Notice of Collection and Disclosure</fullName>
+                <default>false</default>
+                <label>OW Notice of Collection and Disclosure</label>
+            </value>
+            <value>
+                <fullName>EarlyON Notice of Collection and Disclosure</fullName>
+                <default>false</default>
+                <label>EarlyON Notice of Collection and Disclosure</label>
+            </value>
+            <value>
+                <fullName>Consent for Collection, Use and Disclosure of Sociodemographic Information</fullName>
+                <default>false</default>
+                <label>Consent for Collection, Use and Disclosure of Sociodemographic Information</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

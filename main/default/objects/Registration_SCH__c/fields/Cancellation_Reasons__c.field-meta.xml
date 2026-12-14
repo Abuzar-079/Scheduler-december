@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Cancellation_Reasons__c</fullName>
+    <label>Cancellation\Reschedule Reason</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Cancel Application (I no longer need assistance/service)</fullName>
+                <default>false</default>
+                <label>Cancel Application (I no longer need assistance/service)</label>
+            </value>
+            <value>
+                <fullName>Child Care (I do not have anyone to care for my kids)</fullName>
+                <default>false</default>
+                <label>Child Care (I do not have anyone to care for my kids)</label>
+            </value>
+            <value>
+                <fullName>Emergency (I have a family emergency)</fullName>
+                <default>false</default>
+                <label>Emergency (I have a family emergency)</label>
+            </value>
+            <value>
+                <fullName>Job Search (I have a job interview)</fullName>
+                <default>false</default>
+                <label>Job Search (I have a job interview)</label>
+            </value>
+            <value>
+                <fullName>Medical (I am sick)</fullName>
+                <default>false</default>
+                <label>Medical (I am sick)</label>
+            </value>
+            <value>
+                <fullName>Not Available (I have another appointment)</fullName>
+                <default>false</default>
+                <label>Not Available (I have another appointment)</label>
+            </value>
+            <value>
+                <fullName>School (I am attending school)</fullName>
+                <default>false</default>
+                <label>School (I am attending school)</label>
+            </value>
+            <value>
+                <fullName>Transportation (I do not have transportation)</fullName>
+                <default>false</default>
+                <label>Transportation (I do not have transportation)</label>
+            </value>
+            <value>
+                <fullName>Weather (I cannot attend due to bad weather)</fullName>
+                <default>false</default>
+                <label>Weather (I cannot attend due to bad weather)</label>
+            </value>
+            <value>
+                <fullName>Work (I am working)</fullName>
+                <default>false</default>
+                <label>Work (I am working)</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

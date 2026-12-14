@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>All</fullName>
+    <columns>NAME</columns>
+    <columns>Status__c</columns>
+    <columns>Registration__c</columns>
+    <columns>Amount__c</columns>
+    <columns>CREATED_DATE</columns>
+    <columns>Error_Message__c</columns>
+    <columns>Payment_Date__c</columns>
+    <columns>OBJECT_ID</columns>
+    <columns>Zipcode__c</columns>
+    <columns>Type__c</columns>
+    <columns>Transaction_ID__c</columns>
+    <columns>Transaction_Status__c</columns>
+    <columns>Payment_Gateway__c</columns>
+    <filterScope>Everything</filterScope>
+    <filters>
+        <field>CREATED_DATE</field>
+        <operation>equals</operation>
+        <value>TODAY</value>
+    </filters>
+    <label>All</label>
+</ListView>

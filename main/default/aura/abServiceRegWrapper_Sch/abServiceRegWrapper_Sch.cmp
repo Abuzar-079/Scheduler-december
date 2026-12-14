@@ -1,0 +1,7 @@
+<aura:component implements="force:lightningQuickAction,flexipage:availableForAllPageTypes" access="global">
+    <aura:attribute name="RId" type="String"/>
+    <aura:attribute name="MId" type="String"/>
+    <aura:attribute name="AId" type="String"/>
+     <c:manageregistrationSch  
+        rId="{!v.RId}"/>
+</aura:component>

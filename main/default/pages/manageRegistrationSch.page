@@ -1,0 +1,65 @@
+<apex:page standardcontroller="Account" sidebar="false" cache="false" showHeader="false" docType="html-5.0" lightningStylesheets="true" standardStylesheets="false">
+    <apex:includeScript value="/lightning/lightning.out.js" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+            .zen .zen-tabMenu a {
+    font-size: .83em;
+    color: #353535;
+    font-weight: bold;
+    text-decoration: none;
+}
+    .cPE_Events body {
+    display: block;
+    margin: 0;
+    font-family: 'Open Sans',sans-serif;
+    background: #fff;
+}
+    .uiDayInMonthCell--default {
+    background-color: #fff;
+    color: #696e71;
+    display: block;
+    font-family: 'ProximaNovaSoft-Regular';
+    font-size: 18px;
+    height: 30px;
+    width: 41px;
+    line-height: 30px;
+    text-align: center;
+}
+    .uiInput--datetime+.datePicker-openIcon, .uiInput--datetime .datePicker-openIcon, .uiInput--datetime+.timePicker-openIcon, .uiInput--datetime .timePicker-openIcon {
+        background: url(/projRes/ui-global-components/img/event.svg) no-repeat;
+    position: absolute;
+    left: auto;
+    width: 15px;
+    height: 15px;
+    right: .75rem;
+    bottom: 7px;
+    top: 9px;
+}
+ 
+        body button, body .x-btn, body .btn, body .btnDisabled, body .btnCancel, body .menuButton .menuButtonButton {
+    color: #333;
+    margin: 1px;
+    padding: 2px 3px;
+    border: 1px solid #b5b5b5;
+    border-bottom-color: #7f7f7f;
+    background: #C9480C;
+    </style>
+    <script>
+    var MId = '{!JSENCODE($currentPage.Parameters.mId)}';
+    var AId = '{!JSENCODE($currentPage.Parameters.aId)}';
+    var RId = '{!JSENCODE($currentPage.Parameters.rId)}';
+    !$Lightning.use("c:AppointmentBookingApp_Sch", function() {
+        !$Lightning.createComponent(
+            "c:abServiceRegWrapper_Sch",
+             {
+            "MId":MId,"AId":AId,"RId":RId
+             },
+            accounts,
+            function(cmp) {             
+                console.log(cmp);
+            });
+        });
+     </script>
+    <div id="accounts"></div>
+      
+</apex:page>

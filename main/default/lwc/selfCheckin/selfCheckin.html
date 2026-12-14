@@ -1,0 +1,72 @@
+<template>
+    <div class="sc-wrap">
+
+        <div class="sc-card">
+            <div class="sc-logo">
+                <lightning-icon icon-name="standard:event" size="large"></lightning-icon>
+            </div>
+
+            <!-- Loading -->
+            <template if:true={isLoading}>
+                <lightning-spinner alternative-text="Validating" size="medium"></lightning-spinner>
+                <p class="sc-sub">Validating your check-in link...</p>
+            </template>
+
+            <!-- Invalid token -->
+            <template if:true={isInvalid}>
+                <div class="sc-icon-wrap sc-icon-error">
+                    <lightning-icon icon-name="utility:error" size="medium"></lightning-icon>
+                </div>
+                <h1 class="sc-title">Invalid link</h1>
+                <p class="sc-sub">{message}</p>
+                <p class="sc-hint">Please ask your instructor for a new QR code.</p>
+            </template>
+
+            <!-- Email entry -->
+            <template if:true={isEmail}>
+                <h1 class="sc-title">Check in to</h1>
+                <p class="sc-event-name">{eventName}</p>
+                <p class="sc-sub">Enter the email address you registered with.</p>
+                <div class="sc-field">
+                    <input
+                        type="email"
+                        class="sc-input"
+                        placeholder="your@email.com"
+                        value={email}
+                        onchange={handleEmailChange}
+                    />
+                </div>
+                <button
+                    class="sc-btn-primary"
+                    onclick={handleSubmit}
+                    disabled={isSubmitting}
+                >
+                    <template if:false={isSubmitting}>✓ Check me in</template>
+                    <template if:true={isSubmitting}>Checking in...</template>
+                </button>
+            </template>
+
+            <!-- Success -->
+            <template if:true={isSuccess}>
+                <div class="sc-icon-wrap sc-icon-success">
+                    <lightning-icon icon-name="utility:check" size="medium"></lightning-icon>
+                </div>
+                <h1 class="sc-title">You're in!</h1>
+                <p class="sc-sub">{message}</p>
+                <p class="sc-event-name">{eventName}</p>
+                 <c-registrationdashboard email={email}></c-registrationdashboard>
+            </template>
+
+            <!-- Error -->
+            <template if:true={isError}>
+                <div class="sc-icon-wrap sc-icon-error">
+                    <lightning-icon icon-name="utility:warning" size="medium"></lightning-icon>
+                </div>
+                <h1 class="sc-title">Check-in failed</h1>
+                <p class="sc-sub">{message}</p>
+                <button class="sc-btn-secondary" onclick={retryEmail}>Try again</button>
+            </template>
+        </div>
+
+    </div>
+</template>

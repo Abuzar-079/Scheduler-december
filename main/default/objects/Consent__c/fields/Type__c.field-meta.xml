@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Type__c</fullName>
+    <label>Type</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Tier 1</fullName>
+                <default>false</default>
+                <label>Tier 1</label>
+            </value>
+            <value>
+                <fullName>HS:EarlyON</fullName>
+                <default>false</default>
+                <label>HS:EarlyON</label>
+            </value>
+            <value>
+                <fullName>HS:Ontario Works</fullName>
+                <default>false</default>
+                <label>HS:Ontario Works</label>
+            </value>
+            <value>
+                <fullName>HS:Child Care Subsidy</fullName>
+                <default>false</default>
+                <label>HS:Child Care Subsidy</label>
+            </value>
+            <value>
+                <fullName>HTI - EarlyOn First</fullName>
+                <default>false</default>
+                <label>HTI - EarlyOn First</label>
+            </value>
+            <value>
+                <fullName>HS:Vaccination</fullName>
+                <default>false</default>
+                <label>HS:Vaccination</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

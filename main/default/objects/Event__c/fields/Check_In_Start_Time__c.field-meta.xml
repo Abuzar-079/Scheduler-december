@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Check_In_Start_Time__c</fullName>
+    <description>This field is used to check in the event</description>
+    <inlineHelpText>This field is used to check in the event</inlineHelpText>
+    <label>Check-In Start Date</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>DateTime</type>
+</CustomField>

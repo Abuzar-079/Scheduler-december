@@ -1,0 +1,291 @@
+<template>
+    <lightning-spinner if:true={showMainSpin} size="large" alternative-text="Loading"></lightning-spinner>
+
+    <!-- Toast -->
+    <template if:true={toastMessage}>
+        <div class="slds-notify_container slds-is-fixed fade-out">
+            <div class="slds-notify slds-notify_toast slds-theme_success" role="status">
+                <span class="slds-assistive-text">Success</span>
+                <span class="slds-icon_container slds-icon-utility-success slds-m-right_small slds-no-flex slds-align-top" title="Success">
+                    <lightning-icon icon-name="utility:success" size="small" variant="inverse"></lightning-icon>
+                </span>
+                <div class="slds-notify__content">
+                    <h2 class="slds-text-heading_small">{toastMessage}</h2>
+                </div>
+                <div class="slds-notify__close">
+                    <lightning-button-icon icon-name="utility:close" variant="bare-inverse"
+                        alternative-text="Close notification" title="Close" onclick={closeToast}>
+                    </lightning-button-icon>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Page Header -->
+    <div class="slds-page-header slds-m-bottom_medium">
+        <div class="slds-media">
+            <div class="slds-media__figure">
+                <lightning-icon icon-name="standard:event" size="medium"></lightning-icon>
+            </div>
+            <div class="slds-media__body">
+                <h1 class="slds-page-header__title slds-text-heading_large">Registration Details</h1>
+                <p class="slds-page-header__info">Review, update, or cancel this registration</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Locked banner: past registration or already cancelled -->
+    <template if:true={showLockedBanner}>
+        <div class="slds-notify slds-notify_alert slds-theme_warning slds-m-bottom_medium" role="alert">
+            <lightning-icon icon-name="utility:lock" size="x-small" variant="inverse" class="slds-m-right_x-small"></lightning-icon>
+            {lockedMessage}
+        </div>
+    </template>
+    <!-- Refund notice: paid registration, can't self-cancel -->
+<template if:true={showRefundNotice}>
+    <div class="slds-notify slds-notify_alert slds-theme_info slds-m-bottom_medium" role="alert">
+        <lightning-icon icon-name="utility:info" size="x-small" variant="inverse" class="slds-m-right_x-small"></lightning-icon>
+        This registration has an entry fee attached. To cancel it, please follow the refund process rather than cancelling directly here.
+    </div>
+</template>
+
+    <div class="slds-card slds-card-extra">
+        <div class="slds-grid slds-gutters slds-wrap slds-p-around_medium">
+
+            <!-- Candidate Details -->
+            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                <div class="slds-p-around_medium card-shadow">
+                    <h2 class="slds-text-heading_medium slds-m-bottom_medium">Candidate Details</h2>
+
+                    <div class="slds-grid slds-gutters">
+                        <div class="slds-col slds-size_1-of-2">
+                            <lightning-input data-id="Customer_Name" label="First Name" disabled={isLocked}
+                                value={createReg.Customer_Name__c} onchange={handleInputChange}>
+                            </lightning-input>
+                        </div>
+                        <div class="slds-col slds-size_1-of-2">
+                            <lightning-input data-id="Customer_Lastname" label="Last Name" disabled={isLocked}
+                                value={createReg.Customer_Lastname__c} onchange={handleInputChange}>
+                            </lightning-input>
+                        </div>
+                    </div>
+
+                    <lightning-input data-id="Customer_Email" type="email" label="Email" disabled={isLocked}
+                        value={createReg.Customer_Email__c} onchange={handleInputChange}>
+                    </lightning-input>
+
+                    <lightning-input data-id="Customer_Contact" type="tel" label="Phone" disabled={isLocked}
+                        value={createReg.Customer_Contact__c} onchange={handleInputChange}>
+                    </lightning-input>
+
+                    <lightning-textarea data-id="Purpose" label="Purpose" disabled={isLocked}
+                        value={createReg.Purpose__c} onchange={handleInputChange} style="height: 160px;">
+                    </lightning-textarea>
+                </div>
+            </div>
+
+            <!-- Summary -->
+            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                <div class="slds-p-around_medium card-shadow">
+                    <h2 class="slds-text-heading_medium slds-m-bottom_medium">Registration Summary</h2>
+
+                    <div class="slds-grid slds-wrap slds-gutters">
+                        <div class="slds-col slds-size_1-of-2">
+                            <div class="slds-card slds-p-around_medium card-shadow" style="border: 1px solid #ddd;">
+                                <div class="slds-media slds-media_center">
+                                    <div class="slds-media__figure">
+                                        <lightning-icon icon-name="standard:number_input" size="small"></lightning-icon>
+                                    </div>
+                                    <div class="slds-media__body">
+                                        <p class="slds-text-heading_small slds-m-bottom_xx-small">Ref Number</p>
+                                        <p>{createReg.Name}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="slds-col slds-size_1-of-2">
+                            <div class="slds-card slds-p-around_medium card-shadow" style="border: 1px solid #ddd;">
+                                <div class="slds-media slds-media_center">
+                                    <div class="slds-media__figure">
+                                        <lightning-icon icon-name="standard:task" size="small"></lightning-icon>
+                                    </div>
+                                    <div class="slds-media__body">
+                                        <p class="slds-text-heading_small slds-m-bottom_xx-small">Status</p>
+                                        <p>{createReg.Status__c}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="slds-col slds-size_1-of-2 slds-m-top_medium">
+                            <div class="slds-card slds-p-around_medium card-shadow" style="border: 1px solid #ddd;">
+                                <div class="slds-media slds-media_center">
+                                    <div class="slds-media__figure">
+                                        <lightning-icon icon-name="standard:event" size="small"></lightning-icon>
+                                    </div>
+                                    <div class="slds-media__body">
+                                        <p class="slds-text-heading_small slds-m-bottom_xx-small">Date</p>
+                                        <p>
+                                            <lightning-formatted-date-time value={createReg.Registration_Time__c}
+                                                year="numeric" month="short" day="2-digit">
+                                            </lightning-formatted-date-time>
+                                            -
+                                             <lightning-formatted-date-time value={createReg.End_Time__c}
+                                                year="numeric" month="short" day="2-digit">
+                                            </lightning-formatted-date-time>
+                                            
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="slds-col slds-size_1-of-2 slds-m-top_medium">
+                            <div class="slds-card slds-p-around_medium card-shadow" style="border: 1px solid #ddd;">
+                                <div class="slds-media slds-media_center">
+                                    <div class="slds-media__figure">
+                                        <lightning-icon icon-name="standard:event" size="small"></lightning-icon>
+                                    </div>
+                                    <div class="slds-media__body">
+                                        <p class="slds-text-heading_small slds-m-bottom_xx-small">Time</p>
+                                        <p>
+                                            <lightning-formatted-date-time value={createReg.Registration_Time__c}
+                                                hour="2-digit" minute="2-digit" hour12="true">
+                                            </lightning-formatted-date-time>
+                                            -
+                                              <lightning-formatted-date-time value={createReg.End_Time__c}
+                                                hour="2-digit" minute="2-digit" hour12="true">
+                                            </lightning-formatted-date-time>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Parent registration reference, if any -->
+                        <template if:true={hasParentRegistration}>
+                            <div class="slds-col slds-size_1-of-1 slds-m-top_medium">
+                                <div class="slds-card slds-p-around_medium card-shadow" style="border: 1px solid #ddd;">
+                                    <div class="slds-media slds-media_center">
+                                        <div class="slds-media__figure">
+                                            <lightning-icon icon-name="standard:hierarchy" size="small"></lightning-icon>
+                                        </div>
+                                        <div class="slds-media__body">
+                                            <p class="slds-text-heading_small slds-m-bottom_xx-small">Parent Registration</p>
+                                            <p>{createReg.Registration_SCH__r.Name}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <template if:true={showBookingWarning}>
+        <div class="slds-notify slds-notify_alert slds-theme_error slds-m-top_medium">
+            {saveErrorMsg}
+        </div>
+    </template>
+
+    <div class="slds-docked-form-footer">
+        <lightning-button variant="neutral" label="Go Back" onclick={handleBack}></lightning-button>
+
+        <lightning-button variant="brand" label="Update Registration" class="slds-m-left_small"
+            onclick={handleUpdate} disabled={isLocked}>
+        </lightning-button>
+
+        <lightning-button variant="destructive" label="Cancel Registration" class="slds-m-left_small"
+            onclick={handleCancelClick} disabled={cancelDisabled}>
+        </lightning-button>
+    </div>
+
+    <!-- Modal 1: Cancellation reason -->
+    <template if:true={showCancelModal}>
+        <section role="dialog" tabindex="-1" aria-labelledby="modal-heading-01" aria-modal="true"
+            class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <h2 id="modal-heading-01" class="slds-modal__title">Cancel Registration</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <lightning-combobox label="Cancellation Reason" value={cancellationReason}
+                        options={cancellationReasons} onchange={handleCancellationReasonChange} required>
+                    </lightning-combobox>
+                    <template if:true={reasonMissing}>
+                        <p class="slds-text-color_error slds-m-top_x-small">Please select a reason to continue.</p>
+                    </template>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label="Close" onclick={handleCloseModal}></lightning-button>
+                    <lightning-button variant="brand" label="Continue" onclick={handleReasonContinue}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+    <!-- Modal 2: Related registrations under the same parent -->
+    <template if:true={showSiblingModal}>
+        <section role="dialog" tabindex="-1" aria-labelledby="modal-heading-02" aria-modal="true"
+            class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <h2 id="modal-heading-02" class="slds-modal__title">Related Registrations Found</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p class="slds-m-bottom_small">
+                        This registration is linked to a parent record that has other active registrations.
+                        Select any that should also be cancelled.
+                    </p>
+                    <template for:each={siblingRegs} for:item="sib">
+                        <div key={sib.Id} class="slds-box slds-box_x-small slds-m-bottom_x-small">
+                            <lightning-input type="checkbox" data-id={sib.Id} label={sib.displayLabel}
+                                checked={sib.selected} onchange={handleSiblingToggle}>
+                            </lightning-input>
+                        </div>
+                    </template>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label="Back" onclick={handleSiblingBack}></lightning-button>
+                    <lightning-button variant="brand" label="Continue" onclick={handleSiblingContinue}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+    <!-- Modal 3: Final confirmation -->
+    <template if:true={showFinalConfirm}>
+        <section role="dialog" tabindex="-1" aria-labelledby="modal-heading-03" aria-modal="true"
+            class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <h2 id="modal-heading-03" class="slds-modal__title">Confirm Cancellation</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p>Are you sure you want to cancel <strong>{createReg.Name}</strong>?</p>
+                    <template if:true={hasSelectedSiblings}>
+                        <p class="slds-m-top_small">
+                            The following related registrations will also be cancelled:
+                        </p>
+                        <ul class="slds-list_dotted slds-m-top_x-small">
+                            <template for:each={selectedSiblingLabels} for:item="label">
+                                <li key={label}>{label}</li>
+                            </template>
+                        </ul>
+                    </template>
+                    <p class="slds-m-top_small">This action cannot be undone.</p>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label="Go Back" onclick={handleFinalCancelBack}></lightning-button>
+                    <lightning-button variant="destructive" label="Yes, Cancel" onclick={handleConfirmCancel}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+</template>

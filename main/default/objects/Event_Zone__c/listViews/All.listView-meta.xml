@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>All</fullName>
+    <columns>NAME</columns>
+    <columns>Event__c</columns>
+    <columns>Start_Date__c</columns>
+    <columns>End_Date__c</columns>
+    <columns>Registration_Start_Date__c</columns>
+    <columns>Registration_End_Date__c</columns>
+    <columns>Maximum_Registrations__c</columns>
+    <columns>Show_Day_Slots__c</columns>
+    <columns>Event_Zone_Location__c</columns>
+    <filterScope>Everything</filterScope>
+    <filters>
+        <field>RECORDTYPE</field>
+        <operation>equals</operation>
+        <value>Event_Zone__c.Event</value>
+    </filters>
+    <label>All</label>
+</ListView>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Check_In_rule</fullName>
+    <active>false</active>
+    <errorConditionFormula>Check_In_Start_Time__c  &gt;=  Start_Date__c</errorConditionFormula>
+    <errorDisplayField>Check_In_Start_Time__c</errorDisplayField>
+    <errorMessage>This must be greater than or equal to Start Date</errorMessage>
+</ValidationRule>

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Type_Of_Event__c</fullName>
+    <label>Type Of Event</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Awards</fullName>
+                <default>false</default>
+                <label>Awards</label>
+            </value>
+            <value>
+                <fullName>Campaign</fullName>
+                <default>false</default>
+                <label>Campaign</label>
+            </value>
+            <value>
+                <fullName>Concert</fullName>
+                <default>false</default>
+                <label>Concert</label>
+            </value>
+            <value>
+                <fullName>Conference</fullName>
+                <default>false</default>
+                <label>Conference</label>
+            </value>
+            <value>
+                <fullName>Dinner</fullName>
+                <default>false</default>
+                <label>Dinner</label>
+            </value>
+            <value>
+                <fullName>Marketing</fullName>
+                <default>false</default>
+                <label>Marketing</label>
+            </value>
+            <value>
+                <fullName>Parade</fullName>
+                <default>false</default>
+                <label>Parade</label>
+            </value>
+            <value>
+                <fullName>Party</fullName>
+                <default>false</default>
+                <label>Party</label>
+            </value>
+            <value>
+                <fullName>Session</fullName>
+                <default>false</default>
+                <label>Session</label>
+            </value>
+            <value>
+                <fullName>Other</fullName>
+                <default>true</default>
+                <label>Other</label>
+            </value>
+            <value>
+                <fullName>Full-day classroom course</fullName>
+                <default>false</default>
+                <label>Full-day classroom course</label>
+            </value>
+            <value>
+                <fullName>Self study</fullName>
+                <default>false</default>
+                <label>Self study</label>
+            </value>
+            <value>
+                <fullName>“In Good Hands” Food Safety Certification Course (offered online)</fullName>
+                <default>false</default>
+                <label>“In Good Hands” Food Safety Certification Course (offered online)</label>
+            </value>
+            <value>
+                <fullName>Full-Day Class and Exam</fullName>
+                <default>false</default>
+                <label>Full-Day Class and Exam</label>
+            </value>
+            <value>
+                <fullName>Exam-only</fullName>
+                <default>false</default>
+                <label>Exam-only</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

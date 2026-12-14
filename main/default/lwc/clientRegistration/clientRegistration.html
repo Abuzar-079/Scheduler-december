@@ -1,0 +1,470 @@
+<template>
+    <div class="cr-container">
+        <template if:true={isLoading}>
+            <div class="cr-loading-overlay" role="status" aria-live="polite">
+                <lightning-spinner
+                    alternative-text="Loading client registration"
+                    size="medium">
+                </lightning-spinner>
+            </div>
+        </template>
+
+        <header class="cr-header">
+            <div class="cr-header-icon" aria-hidden="true">
+                <lightning-icon icon-name="utility:user" size="small"></lightning-icon>
+            </div>
+            <div class="cr-header-content">
+                <span class="cr-eyebrow">Client intake</span>
+                <h1 class="cr-title">Client Registration</h1>
+                <p class="cr-subtitle">
+                    Find an existing client or create a new client and add family members.
+                </p>
+            </div>
+            <span class="cr-header-badge">Registration</span>
+        </header>
+
+        <template if:true={exceptionError}>
+            <div class="cr-alert-wrap">
+                <div
+                    class="slds-notify slds-notify_alert slds-theme_error cr-alert"
+                    role="alert"
+                >
+                    <lightning-icon
+                        icon-name="utility:error"
+                        size="x-small"
+                        variant="inverse"
+                        class="slds-m-right_x-small"
+                    ></lightning-icon>
+                    <span>{exceptionError}</span>
+                    <div class="slds-notify__close">
+                <button
+                    class="slds-button slds-button_icon slds-button_icon-inverse"
+                    title="Close"
+                    onclick={handleCloseError}
+                >
+                    <lightning-icon
+                        icon-name="utility:close"
+                        size="x-small"
+                        variant="inverse"
+                        alternative-text="Close"
+                    ></lightning-icon>
+                    <span class="slds-assistive-text">Close</span>
+                </button>
+            </div>
+                </div>
+            </div>
+        </template>
+
+        <main class="cr-body">
+            <section class="cr-search-section" aria-labelledby="client-search-title">
+                <div class="cr-section-heading">
+                    <div>
+                        <h2 id="client-search-title" class="cr-section-title">
+                            Find an existing client
+                        </h2>
+                        <p class="cr-section-copy">
+                            Search first to prevent duplicate client records.
+                        </p>
+                    </div>
+                </div>
+<div class="slds-grid slds-wrap">
+<div class="slds-col slds-size_1-of-1 slds-large-size_8-of-12 slds-p-right_small">
+
+                <div class="cr-search-wrap">
+                    <lightning-input
+                        type="search"
+                        label="Search clients"
+                        variant="label-hidden"
+                        placeholder="Search by name, email, phone, family, or member ID"
+                        value={pSearchString}
+                        onchange={handleParentSearchChange}
+                        class="cr-search-input"
+                    ></lightning-input>
+
+                    <template if:true={pShowSearchPanel}>
+                        <div class="cr-search-results" role="list">
+                            <template for:each={searchResults} for:item="result" for:index="index">
+                                <button
+                                    type="button"
+                                    key={result.rowKey}
+                                    data-index={index}
+                                    class="cr-search-row"
+                                    onclick={handleSelectParentResult}
+                                >
+                                    <span class="cr-avatar">{result.initials}</span>
+                                    <span class="cr-search-row-text">
+                                        <span class="cr-search-row-name">{result.Name}</span>
+                                        <span class="cr-search-row-meta">
+                                            {result.Email}
+                                            <template if:true={result.Phone}>
+                                                <span aria-hidden="true"> &middot; </span>{result.Phone}
+                                            </template>
+                                        </span>
+                                    </span>
+                                    <lightning-icon
+                                        icon-name="utility:chevronright"
+                                        size="xx-small"
+                                        class="cr-row-arrow"
+                                    ></lightning-icon>
+                                </button>
+                            </template>
+                        </div>
+                    </template>
+
+                </div>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-large-size_4-of-12">
+
+                    <template if:true={hasParentContact}>
+                        <div class="cr-selected-banner" role="status">
+                            <span class="cr-status-icon">
+                                <lightning-icon
+                                    icon-name="utility:check"
+                                    size="xx-small"
+                                ></lightning-icon>
+                            </span>
+                            <span>
+                                Editing <strong>{pSearchString}</strong>
+                            </span>
+                            <button type="button" class="cr-link-btn" onclick={handleClearParent}>
+                                Start over
+                            </button>
+                        </div>
+                    </template>
+                </div>
+</div>
+            </section>
+
+            <section class="cr-card cr-card-primary" aria-labelledby="client-details-title">
+                <div class="cr-card-header">
+                    <div class="cr-card-icon">
+                        <lightning-icon icon-name="utility:user" size="x-small"></lightning-icon>
+                    </div>
+                    <div class="cr-card-heading">
+                        <span class="cr-card-step">Primary client</span>
+                        <h2 id="client-details-title" class="cr-card-title">Client details</h2>
+                    </div>
+                    <template if:true={parentConsentSigned}>
+                        <span class="cr-consent-badge">
+                            <lightning-icon icon-name="utility:check" size="xx-small"></lightning-icon>
+                            Consent on file
+                        </span>
+                    </template>
+                </div>
+
+                <div class="cr-field-grid">
+                    <label class="cr-checkbox-tile">
+                        <input
+                            type="checkbox"
+                            checked={parentClient.isOrganization}
+                            onchange={handleParentOrgToggle}
+                        />
+                        <span class="cr-checkbox-copy">
+                            <strong>Business or organization</strong>
+                            <small>Enable this when the primary client is a company.</small>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="cr-field-grid cr-grid-3">
+                    <lightning-input
+                        label="First Name"
+                        required
+                        value={parentClient.Contact.FirstName}
+                        data-field="Contact.FirstName"
+                        onchange={handleParentFieldChange}
+                    ></lightning-input>
+                    <lightning-input
+                        label="Last Name"
+                        required
+                        value={parentClient.Contact.LastName}
+                        data-field="Contact.LastName"
+                        onchange={handleParentFieldChange}
+                    ></lightning-input>
+                    <lightning-input
+                        type="tel"
+                        label="Mobile"
+                        value={parentClient.Contact.MobilePhone}
+                        data-field="Contact.MobilePhone"
+                        onchange={handleParentFieldChange}
+                    ></lightning-input>
+                </div>
+
+                <div class="cr-field-grid cr-grid-3">
+                    <lightning-input
+                        type="email"
+                        label="Email"
+                        value={parentClient.Contact.Email}
+                        data-field="Contact.Email"
+                        onchange={handleParentFieldChange}
+                    ></lightning-input>
+                    <lightning-combobox
+                        label="Birth Month"
+                        value={parentClient.Month}
+                        options={monthOptions}
+                        data-field="Month"
+                        onchange={handleParentFieldChange}
+                    ></lightning-combobox>
+                    <div class="cr-dob-pair">
+                        <lightning-combobox
+                            label="Day"
+                            value={parentClient.Day}
+                            options={dayOptions}
+                            data-field="Day"
+                            onchange={handleParentFieldChange}
+                        ></lightning-combobox>
+                        <lightning-combobox
+                            label="Year"
+                            value={parentClient.Year}
+                            options={yearOptions}
+                            data-field="Year"
+                            onchange={handleParentFieldChange}
+                        ></lightning-combobox>
+                    </div>
+                </div>
+            </section>
+
+            <section class="cr-secondary-section" aria-labelledby="secondary-clients-title">
+                <div class="cr-section-divider">
+                    <div class="cr-section-title-row">
+                        <div>
+                            <span class="cr-section-kicker">Family members</span>
+                            <div class="cr-title-with-count">
+                                <h2 id="secondary-clients-title" class="cr-section-title">
+                                    Children / secondary clients
+                                </h2>
+                                <template if:true={childCount}>
+                                    <span class="cr-badge">{childCount}</span>
+                                </template>
+                            </div>
+                            <p class="cr-section-copy">
+                                Add each person who should be linked to this registration.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <template if:false={hasChildren}>
+                    <button type="button" class="cr-empty-state" onclick={handleAddChild}>
+                        <span class="cr-empty-icon">
+                            <lightning-icon icon-name="utility:add" size="small"></lightning-icon>
+                        </span>
+                        <span class="cr-empty-content">
+                            <span class="cr-empty-title">Add a secondary client</span>
+                            <span class="cr-empty-subtitle">
+                                Add a child or another family member to this registration.
+                            </span>
+                        </span>
+                        <span class="cr-empty-action">Add person</span>
+                    </button>
+                </template>
+
+                <template for:each={childClientsForDisplay} for:item="child" for:index="cIndex">
+                    <article key={child.key} class="cr-card cr-card-child">
+                        <div class="cr-card-header cr-child-header">
+                            <div class="cr-avatar cr-avatar-child">{child.initials}</div>
+                            <div class="cr-card-heading">
+                                <span class="cr-card-step">Secondary client</span>
+                                <h3 class="cr-card-title">{child.displayLabel}</h3>
+                            </div>
+                            <template if:true={child.consentSigned}>
+                                <span class="cr-consent-badge">
+                                    <lightning-icon
+                                        icon-name="utility:check"
+                                        size="xx-small"
+                                    ></lightning-icon>
+                                    Consent on file
+                                </span>
+                            </template>
+                            <button
+                                type="button"
+                                class="cr-remove-btn"
+                                title="Remove this secondary client"
+                                aria-label="Remove this secondary client"
+                                data-index={cIndex}
+                                onclick={handleRemoveChild}
+                            >
+                                <lightning-icon
+                                    icon-name="utility:close"
+                                    size="xx-small"
+                                ></lightning-icon>
+                            </button>
+                        </div>
+
+                        
+                            <div class="slds-grid slds-wrap">
+<div class="slds-col slds-size_1-of-1 slds-large-size_4-of-12">
+<div class="cr-child-search-wrap">
+                            <lightning-input
+                                type="search"
+                                label="Search for existing secondary client"
+                                variant="label-hidden"
+                                placeholder="Search by name or phone to link an existing record"
+                                value={child.searchString}
+                                data-index={cIndex}
+                                onchange={handleChildSearchChange}
+                                class="cr-search-input"
+                            ></lightning-input>
+
+                            <template if:true={child.showSearchPanel}>
+                                <div class="cr-search-results" role="list">
+                                    <template
+                                        for:each={searchResults}
+                                        for:item="result"
+                                        for:index="rIndex"
+                                    >
+                                        <button
+                                            type="button"
+                                            key={result.rowKey}
+                                            data-index={rIndex}
+                                            data-child-index={cIndex}
+                                            class="cr-search-row"
+                                            onclick={handleSelectChildResult}
+                                        >
+                                            <span class="cr-avatar">{result.initials}</span>
+                                            <span class="cr-search-row-text">
+                                                <span class="cr-search-row-name">{result.Name}</span>
+                                                <span class="cr-search-row-meta">
+                                                    {result.Email}
+                                                    <template if:true={result.Phone}>
+                                                        <span aria-hidden="true"> &middot; </span>{result.Phone}
+                                                    </template>
+                                                </span>
+                                            </span>
+                                            <lightning-icon
+                                                icon-name="utility:chevronright"
+                                                size="xx-small"
+                                                class="cr-row-arrow"
+                                            ></lightning-icon>
+                                        </button>
+                                    </template>
+                                </div>
+                            </template>
+                            </div>
+</div>
+                        </div>
+
+                        <div class="cr-field-grid cr-grid-3 cr-fields-after-search">
+                            <lightning-input
+                                label="First Name"
+                                required
+                                value={child.data.Contact.FirstName}
+                                data-index={cIndex}
+                                data-field="Contact.FirstName"
+                                onchange={handleChildFieldChange}
+                            ></lightning-input>
+                            <lightning-input
+                                label="Last Name"
+                                required
+                                value={child.data.Contact.LastName}
+                                data-index={cIndex}
+                                data-field="Contact.LastName"
+                                onchange={handleChildFieldChange}
+                            ></lightning-input>
+                            <lightning-combobox
+                                label="Relationship to Primary Contact"
+                                value={child.data.Contact.Relationship__c}
+                                options={relationshipOptions}
+                                data-index={cIndex}
+                                data-field="Contact.Relationship__c"
+                                onchange={handleChildFieldChange}
+                            ></lightning-combobox>
+                        </div>
+
+                        <div class="cr-field-grid cr-grid-3">
+                            <lightning-input
+                                type="email"
+                                label="Email"
+                                value={child.data.Contact.Email}
+                                data-index={cIndex}
+                                data-field="Contact.Email"
+                                onchange={handleChildFieldChange}
+                            ></lightning-input>
+                            <lightning-input
+                                type="tel"
+                                label="Mobile"
+                                value={child.data.Contact.MobilePhone}
+                                data-index={cIndex}
+                                data-field="Contact.MobilePhone"
+                                onchange={handleChildFieldChange}
+                            ></lightning-input>
+                        </div>
+
+                        <label class="cr-checkbox-tile cr-checkbox-tile-small">
+                            <input
+                                type="checkbox"
+                                checked={child.data.Contact.Is_Adult__c}
+                                data-index={cIndex}
+                                data-field="Contact.Is_Adult__c"
+                                onchange={handleChildFieldChange}
+                            />
+                            <span class="cr-checkbox-copy">
+                                <strong>This person is an adult</strong>
+                            </span>
+                        </label>
+                    </article>
+                </template>
+
+                <template if:true={hasChildren}>
+                    <button type="button" class="cr-add-another-btn" onclick={handleAddChild}>
+                        <lightning-icon icon-name="utility:add" size="x-small"></lightning-icon>
+                        <span>Add another person</span>
+                    </button>
+                </template>
+            </section>
+
+            <template if:true={needsConsent}>
+                <section class="cr-card cr-consent-card" aria-labelledby="consent-title">
+                    <div class="cr-card-header">
+                        <div class="cr-card-icon cr-card-icon-consent">
+                            <lightning-icon
+                                icon-name="utility:privately_shared"
+                                size="x-small"
+                            ></lightning-icon>
+                        </div>
+                        <div class="cr-card-heading">
+                            <span class="cr-card-step">Final step</span>
+                            <h2 id="consent-title" class="cr-card-title">Consent required</h2>
+                        </div>
+                    </div>
+                    <div class="cr-consent-message">
+                        <lightning-formatted-rich-text
+                            value={consentMessage}
+                        ></lightning-formatted-rich-text>
+                    </div>
+                    <label class="cr-checkbox-tile cr-consent-inline">
+                        <input
+                            type="checkbox"
+                            checked={consentAccepted}
+                            onchange={handleConsentToggle}
+                        />
+                        <span class="cr-checkbox-copy">
+                            <strong>I have read and agree to the consent above.</strong>
+                        </span>
+                    </label>
+                </section>
+            </template>
+        </main>
+
+        <footer class="slds-docked-form-footer cr-footer">
+            <lightning-button
+                class="cr-button cr-button-secondary"
+                label="Cancel"
+                onclick={handleCancel}
+            ></lightning-button>
+            <lightning-button
+                class="cr-button cr-button-secondary"
+                label="Save &amp; New"
+                onclick={handleSaveAndNew}
+                disabled={saveDisabled}
+            ></lightning-button>
+            <lightning-button
+                class="cr-button cr-button-primary"
+                label="Save Client"
+                variant="brand"
+                onclick={handleSave}
+                disabled={saveDisabled}
+            ></lightning-button>
+        </footer>
+    </div>
+</template>

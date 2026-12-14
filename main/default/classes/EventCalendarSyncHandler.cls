@@ -1,0 +1,219 @@
+/**
+ * EventCalendarSyncHandler
+ *
+ * Keeps standard Calendar `Event` records in sync with an `Event__c`'s
+ * weekly schedule (Week_Days__c, Start_Date__c, End_Date__c) and any
+ * Session_Exception__c overrides (Cancelled / Rescheduled / Added), for the
+ * user in Event__c.User__c. Called directly from EventTrigger and
+ * SessionExceptionTrigger - no per-object handler classes.
+ *
+ * No extra field is needed to track which standard Event belongs to which
+ * date: WhatId (= Event__c.Id) + ActivityDate is already a unique pair per
+ * scheduled day, so existing Events are matched on that instead of a stored key.
+ */
+public without sharing class EventCalendarSyncHandler {
+
+    private static final Set<String> RESCHEDULE_OR_ADDED = new Set<String>{ 'Rescheduled', 'Added' };
+    private static final Set<String> CANCELLED_OR_RESCHEDULED = new Set<String>{ 'Cancelled', 'Rescheduled' };
+
+    // January 1, 2001 was a Monday - used as a fixed reference point to compute
+    // day-of-week via pure Date arithmetic (no DateTime/timezone conversion
+    // involved), since DateTime.newInstance(Date, Time).format('EEE') builds a
+    // GMT instant and formats it back in the *running context user's* timezone,
+    // which can silently roll the date backward/forward a day if that user's
+    // timezone differs from whoever entered Start_Date__c/End_Date__c.
+    private static final Date MONDAY_REFERENCE = Date.newInstance(2001, 1, 1);
+    private static final List<String> DAY_ABBREVIATIONS = new List<String>{
+        'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
+    };
+
+    private static String dayAbbreviation(Date d) {
+        Integer offset = Math.mod(MONDAY_REFERENCE.daysBetween(d), 7);
+        if (offset < 0) offset += 7; // daysBetween can go negative for dates before the reference
+        return DAY_ABBREVIATIONS[offset];
+    }
+
+    // ---- Called from EventTrigger ----
+
+    public static void handleEventAfterInsert(List<Event__c> newRecords) {
+        Set<Id> idsToSync = new Set<Id>();
+        for (Event__c evt : newRecords) {
+            if (evt.Create_Calendar_Events__c == true) idsToSync.add(evt.Id);
+        }
+        syncForEvents(idsToSync);
+    }
+
+    public static void handleEventAfterUpdate(List<Event__c> newRecords, Map<Id, Event__c> oldMap) {
+        Set<Id> idsToSync = new Set<Id>();
+        for (Event__c evt : newRecords) {
+            Event__c oldEvt = oldMap.get(evt.Id);
+            Boolean wasSyncing = oldEvt.Create_Calendar_Events__c == true;
+            Boolean isSyncing  = evt.Create_Calendar_Events__c == true;
+
+            Boolean scheduleChanged = evt.Start_Date__c != oldEvt.Start_Date__c
+                || evt.End_Date__c != oldEvt.End_Date__c
+                || evt.Week_Days__c != oldEvt.Week_Days__c
+                || evt.User__c != oldEvt.User__c
+                || evt.Name != oldEvt.Name;
+
+            if (isSyncing && (scheduleChanged || !wasSyncing)) {
+                idsToSync.add(evt.Id); // newly checked, or schedule/user/name changed
+            } else if (wasSyncing && !isSyncing) {
+                idsToSync.add(evt.Id); // checkbox turned off -> clear out its calendar Events
+            }
+        }
+        syncForEvents(idsToSync);
+    }
+
+    // ---- Called from SessionExceptionTrigger ----
+
+    public static void handleExceptionChange(Set<Id> affectedEventIds) {
+        if (affectedEventIds.isEmpty()) return;
+        Set<Id> syncEnabledIds = new Set<Id>();
+        for (Event__c evt : [
+            SELECT Id FROM Event__c WHERE Id IN :affectedEventIds AND Create_Calendar_Events__c = true
+        ]) {
+            syncEnabledIds.add(evt.Id);
+        }
+        syncForEvents(syncEnabledIds);
+    }
+
+    // ---- Core sync ----
+
+    private static void syncForEvents(Set<Id> eventIds) {
+        if (eventIds == null || eventIds.isEmpty()) return;
+
+        Map<Id, Event__c> events = new Map<Id, Event__c>([
+            SELECT Id, Name, Start_Date__c, End_Date__c, Week_Days__c,
+                   User__c, Create_Calendar_Events__c
+            FROM Event__c
+            WHERE Id IN :eventIds
+        ]);
+        if (events.isEmpty()) return;
+
+        Map<Id, List<Session_Exception__c>> excByEvent = new Map<Id, List<Session_Exception__c>>();
+        for (Session_Exception__c se : [
+            SELECT Id, Event__c, Original_Date__c, New_Date__c, Exception_Type__c
+            FROM Session_Exception__c
+            WHERE Event__c IN :eventIds
+        ]) {
+            if (!excByEvent.containsKey(se.Event__c)) excByEvent.put(se.Event__c, new List<Session_Exception__c>());
+            excByEvent.get(se.Event__c).add(se);
+        }
+
+        // Desired state, keyed by "EventId_yyyy-MM-dd" purely as an in-memory map key
+        // (nothing is stored on the record) so it's easy to diff against what exists.
+        Map<String, Event> desired = new Map<String, Event>();
+
+        for (Event__c evt : events.values()) {
+            if (evt.Create_Calendar_Events__c != true || evt.User__c == null) continue;
+
+            List<Session_Exception__c> excs = excByEvent.containsKey(evt.Id)
+                ? excByEvent.get(evt.Id) : new List<Session_Exception__c>();
+
+            // Each day's Event runs at the time-of-day carried by Start_Date__c /
+            // End_Date__c - e.g. Start_Date__c = Sep 1 11:00 AM, End_Date__c = Sep 5
+            // 8:00 PM means every generated date runs 11:00 AM - 8:00 PM that day.
+            Time dailyStartTime = evt.Start_Date__c.time();
+            Time dailyEndTime   = evt.End_Date__c.time();
+
+            for (Date d : datesForEvent(evt, excs)) {
+                Event stdEvt = new Event();
+                stdEvt.WhatId        = evt.Id;
+                stdEvt.OwnerId       = evt.User__c;
+                stdEvt.Subject       = evt.Name;
+                stdEvt.IsAllDayEvent = false;
+                stdEvt.StartDateTime = DateTime.newInstance(d, dailyStartTime);
+                stdEvt.EndDateTime   = DateTime.newInstance(d, dailyEndTime);
+                desired.put(evt.Id + '_' + d, stdEvt);
+            }
+        }
+
+        // ActivityDate is a read-only field Salesforce derives from StartDateTime -
+        // still safe to key/match on since it's the date portion of what we set.
+        Map<String, Event> existingByKey = new Map<String, Event>();
+        for (Event e : [
+            SELECT Id, WhatId, OwnerId, Subject, ActivityDate, StartDateTime, EndDateTime
+            FROM Event
+            WHERE WhatId IN :eventIds AND ActivityDate != null
+        ]) {
+            existingByKey.put(e.WhatId + '_' + e.ActivityDate, e);
+        }
+
+        List<Event> toInsert = new List<Event>();
+        List<Event> toUpdate = new List<Event>();
+        List<Event> toDelete = new List<Event>();
+
+        for (String key : desired.keySet()) {
+            Event want = desired.get(key);
+            if (existingByKey.containsKey(key)) {
+                Event have = existingByKey.get(key);
+                if (have.OwnerId != want.OwnerId || have.Subject != want.Subject
+                    || have.StartDateTime != want.StartDateTime || have.EndDateTime != want.EndDateTime) {
+                    have.OwnerId       = want.OwnerId;
+                    have.Subject       = want.Subject;
+                    have.StartDateTime = want.StartDateTime;
+                    have.EndDateTime   = want.EndDateTime;
+                    toUpdate.add(have);
+                }
+            } else {
+                toInsert.add(want);
+            }
+        }
+        for (String key : existingByKey.keySet()) {
+            if (!desired.containsKey(key)) toDelete.add(existingByKey.get(key));
+        }
+
+        if (!toDelete.isEmpty()) delete toDelete;
+        if (!toInsert.isEmpty()) insert toInsert;
+        if (!toUpdate.isEmpty()) update toUpdate;
+    }
+
+    // Same day-matching logic as ClientRegistration.getRegistrations/hasExistingClass,
+    // generalized to return the full set of dates instead of checking a single one.
+    private static Set<Date> datesForEvent(Event__c evt, List<Session_Exception__c> excs) {
+        Set<Date> result = new Set<Date>();
+
+        System.debug('datesForEvent evt.Id=' + evt.Id
+            + ' Start_Date__c=' + evt.Start_Date__c
+            + ' End_Date__c=' + evt.End_Date__c
+            + ' Week_Days__c=' + evt.Week_Days__c);
+
+        if (evt.Start_Date__c != null && evt.End_Date__c != null && String.isNotBlank(evt.Week_Days__c)) {
+            // Start_Date__c/End_Date__c are DateTime fields - normalize to Date once,
+            // since the weekly pattern and standard Event.ActivityDate are date-grained.
+            Date startDate = evt.Start_Date__c.date();
+            Date endDate   = evt.End_Date__c.date();
+
+            Set<String> weekDays = new Set<String>();
+            for (String d : evt.Week_Days__c.split(';')) {
+                if (String.isNotBlank(d)) weekDays.add(d.trim());
+            }
+            System.debug('weekDays=' + weekDays + ' startDate=' + startDate + ' endDate=' + endDate);
+
+            Set<Date> cancelledOrMovedAway = new Set<Date>();
+            for (Session_Exception__c se : excs) {
+                if (se.Original_Date__c != null && CANCELLED_OR_RESCHEDULED.contains(se.Exception_Type__c)) {
+                    cancelledOrMovedAway.add(se.Original_Date__c);
+                }
+            }
+
+            Date d = startDate;
+            while (d <= endDate) {
+                String dayAbbrev = dayAbbreviation(d);
+                if (weekDays.contains(dayAbbrev) && !cancelledOrMovedAway.contains(d)) {
+                    result.add(d);
+                }
+                d = d.addDays(1);
+            }
+        }
+
+        for (Session_Exception__c se : excs) {
+            if (se.New_Date__c != null && RESCHEDULE_OR_ADDED.contains(se.Exception_Type__c)) {
+                result.add(se.New_Date__c);
+            }
+        }
+
+        return result;
+    }
+}

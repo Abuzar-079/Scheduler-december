@@ -1,0 +1,94 @@
+<template>
+    <div class="pci-card-wrapper">
+        <!-- Secure Badge Header -->
+        <div class="pci-header">
+            <span class="pci-badge">
+                <lightning-icon icon-name="utility:lock" size="x-small" variant="inverse" class="slds-var-m-right_xx-small"></lightning-icon>
+                256-Bit PCI SAQ A Encrypted
+            </span>
+        </div>
+
+        <!-- Payment Profile Selector (Unified across Gateways) -->
+        <!--<template if:true={hasPaymentProfiles}>
+            <div class="slds-var-m-bottom_medium">
+                <lightning-combobox
+                    name="paymentProfile"
+                    label="Payment Profile"
+                    value={selectedProfile}
+                    options={profileOptions}
+                    onchange={handleProfileChange}
+                    disabled={disabled}>
+                </lightning-combobox>
+            </div>
+        </template>-->
+
+        <!-- Card Fields (Rendered when 'New Card' is selected or no saved profile) -->
+        <template if:true={isNotUsingSavedProfile}>
+            <!-- Stripe Inline Elements -->
+            <template if:true={isStripe}>
+                <div class="slds-var-m-bottom_small">
+                    <lightning-input 
+                        type="text" 
+                        label="Cardholder Name" 
+                        value={cardName} 
+                        onchange={handleNameChange}
+                        disabled={disabled}
+                        required>
+                    </lightning-input>
+                </div>
+                <div class="slds-var-m-bottom_small">
+                    <label class="slds-form-element__label"><abbr class="slds-required" title="required">*</abbr> Card Details</label>
+                    <div class="stripe-element-wrapper" lwc:dom="manual"></div>
+                </div>
+            </template>
+            <!-- PayPal Hosted Fields via Visualforce Page -->
+            <template if:true={isPayPal}>
+                <div class="paypal-iframe-wrapper">
+                    <iframe 
+                        src={vfFrameUrl} 
+                        class="paypal-iframe" 
+                        title="PayPal Security Input"
+                        tabindex="0"
+                        style="width: 100%; height: 280px; border: none; overflow: hidden; pointer-events: auto !important; position: relative; z-index: 1000;"
+                        allow="payment *" 
+                        onload={handleIframeLoaded}
+                        onmousedown={handleIframeMouseDown}>
+                    </iframe>
+                </div>
+            </template>
+
+            <template if:true={isAuthorizeNet}>
+                <div class="slds-var-m-bottom_small">
+                    <lightning-input type="text" label="Cardholder Name" value={cardName} onchange={handleNameChange} onblur={handleNameBlur}
+                        disabled={disabled} required >
+                    </lightning-input>
+                </div>
+
+                <div class="slds-var-m-bottom_small" style="position: relative; height: 400px; width: 100%; border: 1px solid #e2e8f0; border-radius: 0.25rem;">
+                    <template if:true={isLoadingAuthNet}>
+                        <lightning-spinner alternative-text="Loading secure form..." size="small"></lightning-spinner>
+                    </template>
+                    
+                    <form data-id="authNetForm" method="post" action={authNetActionUrl} target="authNetIframe">
+                        <input type="hidden" name="token" value={hostedFormToken} />
+                    </form>
+                    
+                    <iframe name="authNetIframe" width="100%" height="100%" frameborder="0" scrolling="no" onload={handleAuthNetIframeLoaded}></iframe>
+                </div>
+            </template>
+
+
+
+            <!-- Save Card for Future Payments Checkbox -->
+            <!--<div class="slds-var-m-top_small">
+                <lightning-input
+                    type="checkbox"
+                    label="Save this card for future payments"
+                    checked={saveForFuture}
+                    onchange={handleSaveCardToggle}
+                    disabled={disabled}>
+                </lightning-input>
+            </div>-->
+        </template>
+    </div>
+</template>

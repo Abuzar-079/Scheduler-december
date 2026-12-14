@@ -1,0 +1,60 @@
+{
+  "required" : [ "attendees", "confirmed", "endDateTime", "eventId", "locationId", "startDateTime" ],
+  "unevaluatedProperties" : false,
+  "properties" : {
+    "attendees" : {
+      "title" : "attendees",
+      "description" : "The primary attendee (first in the list) plus any additional attendees to register together.",
+      "maxItems" : 2000,
+      "items" : {
+        "lightning:type" : "@apexClassType/c__CreateBookingAction$AttendeeInput"
+      },
+      "lightning:type" : "lightning__listType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "confirmed" : {
+      "title" : "confirmed",
+      "description" : "Must be true. Only call this action after the user has explicitly confirmed the booking details.",
+      "lightning:type" : "lightning__booleanType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "endDateTime" : {
+      "title" : "endDateTime",
+      "description" : "End date/time of the chosen slot.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "eventId" : {
+      "title" : "eventId",
+      "description" : "The Event Id being registered for.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "locationId" : {
+      "title" : "locationId",
+      "description" : "Location Id for the chosen slot.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "startDateTime" : {
+      "title" : "startDateTime",
+      "description" : "Start date/time of the chosen slot, in the same format returned by Get Event Schedule.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "zoneId" : {
+      "title" : "zoneId",
+      "description" : "The Event Zone Id for the chosen slot, if the event uses zones/slots. Leave blank if not applicable.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    }
+  },
+  "lightning:type" : "lightning__objectType"
+}

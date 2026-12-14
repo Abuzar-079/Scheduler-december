@@ -1,0 +1,1884 @@
+<template>
+    <div class="nx-page">
+        <template lwc:if={isLoading}>
+            <div class="ax-loader-bar" aria-label="Loading event builder"></div>
+        </template>
+
+        <!-- Top Header Bar (Matches Reference UI) -->
+        <header class="eb-header" aria-label="Event builder header">
+            <div class="eb-header-left">
+                <div class="eb-title-group">
+                    <div class="eb-logo-box" aria-hidden="true">
+                        <lightning-icon icon-name="standard:event" size="small"></lightning-icon>
+                    </div>
+                    <div>
+                        <div class="eb-title-row">
+                            <h1 class="eb-title">{headerTitle}</h1>
+                            <span class={headerStatusPillClass}>
+                                <span class="dot-sm"></span>
+                                <span>{kpiStatusValue}</span>
+                            </span>
+                            <span class="type-pill-dot">
+                                <span class="dot-sm"></span>
+                                <span>{headerTypeValue}</span>
+                            </span>
+                        </div>
+                        <div class="eb-subtitle">Configure core details, zones, seating &amp; schedule</div>
+                    </div>
+                </div>
+
+                <!-- Event Lookup Search -->
+                <div class="eb-search-wrap lookup-rel">
+                    <template lwc:if={recordId}>
+                        <div class="lookup-selected">
+                            <span class="lookup-selected-text">{eventDisplayTitle}</span>
+                            <button
+                                type="button"
+                                class="lookup-clear-btn"
+                                title="Clear selected event"
+                                aria-label="Clear selected event"
+                                onclick={handleEventLookupRemove}>
+                                ✕
+                            </button>
+                        </div>
+                    </template>
+                    <template lwc:else>
+                        <div class="icon-input-box">
+                            <span class="input-lead-badge lead-purple" aria-hidden="true">
+                                <lightning-icon icon-name="utility:event" size="xx-small"></lightning-icon>
+                            </span>
+                            <input
+                                type="search"
+                                data-lookup="event"
+                                placeholder="Search existing event..."
+                                value={eventSearchTerm}
+                                onfocus={handleLookupFocus}
+                                oninput={handleLookupInput}
+                                onblur={handleLookupBlur} />
+                            <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                        </div>
+                        <template lwc:if={showEventDropdown}>
+                            <div class="lookup-dropdown" role="listbox">
+                                <template lwc:if={eventLookupResults.length}>
+                                    <template for:each={eventLookupResults} for:item="item">
+                                        <button
+                                            key={item.Id}
+                                            type="button"
+                                            class="lookup-item"
+                                            data-lookup="event"
+                                            data-id={item.Id}
+                                            data-name={item.Name}
+                                            onmousedown={handleLookupSelect}>
+                                            <span><strong>{item.Name}</strong></span>
+                                            <span class="lookup-item-sub">{item.subtitle}</span>
+                                        </button>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <div class="lookup-empty">No events found</div>
+                                </template>
+                            </div>
+                        </template>
+                    </template>
+                </div>
+            </div>
+
+            <div class="eb-header-right">
+                <template lwc:if={recordId}>
+                    <button type="button" class="btn btn-sm" data-action="new-event" onclick={handleNewBlankEvent}>
+                        + New Event
+                    </button>
+                    <button type="button" class="btn btn-sm" data-action="clone-event" disabled={disableEventActions} onclick={cloneEvent}>
+                        Clone
+                    </button>
+                    <button type="button" class="btn btn-sm" data-action="view-regs" disabled={disableEventActions} onclick={eventRegList}>
+                        All Registrations ({registrationsCount})
+                    </button>
+                </template>
+                <button type="button" class="btn btn-sm" data-action="refresh" onclick={handleRefresh}>
+                    <lightning-icon icon-name="utility:refresh" size="xx-small"></lightning-icon>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- 4-Card Joined KPI Strip (Matches Reference UI) -->
+        <section class="kpis" aria-label="Event builder summary">
+            <button type="button" class="kpi" data-action="view-regs" onclick={handleKpiRegistrationsClick}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-amber"></span>
+                    <span class="kpi-label">Total Registrations</span>
+                </div>
+                <div class="kpi-val tabular">{registrationsCount}</div>
+                <div class="kpi-sub">{kpiRegistrationsSub}</div>
+            </button>
+
+            <button type="button" class="kpi" data-name="event" onclick={handleTabChange}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-blue"></span>
+                    <span class="kpi-label">Max Capacity</span>
+                </div>
+                <div class="kpi-val tabular">{maxCapacityDisplay}</div>
+                <div class="kpi-sub">Configured event ceiling</div>
+            </button>
+
+            <button type="button" class="kpi" data-name="zones" onclick={handleTabChange}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-navy"></span>
+                    <span class="kpi-label">Event Zones</span>
+                </div>
+                <div class="kpi-val tabular">{zones.length}</div>
+                <div class="kpi-sub">{zones.length} zones configured</div>
+            </button>
+
+            <button type="button" class="kpi" data-name="seating" onclick={handleTabChange}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-green"></span>
+                    <span class="kpi-label">Floor Seating &amp; Schedule</span>
+                </div>
+                <div class="kpi-val green tabular">{totalSeatsCount} seats</div>
+                <div class="kpi-sub">{kpiSeatingScheduleSub}</div>
+            </button>
+        </section>
+
+        <!-- Inline Error Alert -->
+        <template lwc:if={bannerError}>
+            <div class="nx-banner nx-banner-error" role="alert">
+                <span>{bannerError}</span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick={clearBannerError}>Dismiss</button>
+            </div>
+        </template>
+
+        <!-- Horizontal Underline Tabs (Matches Reference UI) -->
+        <nav class="eb-tabs" role="tablist" aria-label="Event builder sections">
+            <template for:each={tabs} for:item="tab">
+                <button
+                    key={tab.value}
+                    type="button"
+                    role="tab"
+                    class={tab.className}
+                    data-name={tab.value}
+                    aria-selected={tab.ariaSelected}
+                    onclick={handleTabChange}>
+                    <lightning-icon icon-name={tab.icon} size="xx-small"></lightning-icon>
+                    <span>{tab.label}</span>
+                    <template lwc:if={tab.showCount}>
+                        <span class="tab-count-pill tabular">{tab.count}</span>
+                    </template>
+                    <template lwc:if={tab.hasNotification}>
+                        <span class="tab-notif-dot" title="Zone seating plan configured"></span>
+                    </template>
+                </button>
+            </template>
+        </nav>
+
+        <!-- Main Card Panel -->
+        <section class="panel" role="tabpanel">
+            <!-- ==================== TAB 1: EVENT DETAILS ==================== -->
+            <template lwc:if={isEventTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Core Event Information</h2>
+                        <div class="panel-subtitle">Manage event name, dates, organizer, capacity ceilings and ticket pricing</div>
+                    </div>
+                    <span class={readinessBadgeClass}>Readiness: {readinessPct}%</span>
+                </div>
+
+                <div class="panel-body">
+                    <!-- Row 1: Event Name / Event Type / Event Status -->
+                    <div class="form-grid cols-3">
+                        <div class="field">
+                            <label class="field-label">
+                                <span><span class="req">*</span>Event Name</span>
+                            </label>
+                            <input
+                                type="text"
+                                class="nx-input"
+                                maxlength="80"
+                                data-field="Name"
+                                value={eventRecord.Name}
+                                oninput={handleEventInput} />
+                        </div>
+
+                        <div class="field">
+                            <label class="field-label"><span>Event Type</span></label>
+                            <select class="nx-select" data-field="Event_Type__c" onchange={handleEventInput}>
+                                <template for:each={eventTypeOptions} for:item="opt">
+                                    <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div class="field">
+                            <label class="field-label"><span>Event Status</span></label>
+                            <select class="nx-select" data-field="Event_Status__c" onchange={handleEventInput}>
+                                <template for:each={eventStatusOptions} for:item="opt">
+                                    <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Row 2: Organizer User / Start Date+Time / End Date+Time -->
+                    <div class="form-grid cols-3">
+                        <div class="field">
+                            <label class="field-label"><span>Organizer User</span></label>
+                            <div class="lookup-rel">
+                                <template lwc:if={eventRecord.User__c}>
+                                    <div class="lookup-selected">
+                                        <span class="lookup-selected-text">{eventUserLabel}</span>
+                                        <button type="button" class="lookup-clear-btn" onclick={handleUserRemove}>✕</button>
+                                    </div>
+                                </template>
+                                <template lwc:else>
+                                    <div class="icon-input-box">
+                                        <span class="input-lead-badge lead-blue" aria-hidden="true">
+                                            <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                                        </span>
+                                        <input
+                                            type="search"
+                                            data-lookup="user"
+                                            placeholder="Search user..."
+                                            value={userSearchTerm}
+                                            onfocus={handleLookupFocus}
+                                            oninput={handleLookupInput}
+                                            onblur={handleLookupBlur} />
+                                        <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                                    </div>
+                                    <template lwc:if={showUserDropdown}>
+                                        <div class="lookup-dropdown" role="listbox">
+                                            <template lwc:if={userLookupResults.length}>
+                                                <template for:each={userLookupResults} for:item="item">
+                                                    <button
+                                                        key={item.Id}
+                                                        type="button"
+                                                        class="lookup-item"
+                                                        data-lookup="user"
+                                                        data-id={item.Id}
+                                                        data-name={item.Name}
+                                                        onmousedown={handleLookupSelect}>
+                                                        <span>{item.Name}</span>
+                                                    </button>
+                                                </template>
+                                            </template>
+                                            <template lwc:else>
+                                                <div class="lookup-empty">No matching users</div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <div class="dt-group-label">Start Date / Time</div>
+                            <div class="dt-pair">
+                                <div>
+                                    <label class="dt-sub-label"><span class="req">*</span>Date</label>
+                                    <input
+                                        type="date"
+                                        class="nx-input"
+                                        data-field="Start_Date__c"
+                                        data-part="date"
+                                        value={startDatePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                                <div>
+                                    <label class="dt-sub-label"><span class="req">*</span>Time</label>
+                                    <input
+                                        type="time"
+                                        class="nx-input"
+                                        data-field="Start_Date__c"
+                                        data-part="time"
+                                        value={startTimePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <div class="dt-group-label">End Date / Time</div>
+                            <div class="dt-pair">
+                                <div>
+                                    <label class="dt-sub-label"><span class="req">*</span>Date</label>
+                                    <input
+                                        type="date"
+                                        class="nx-input"
+                                        data-field="End_Date__c"
+                                        data-part="date"
+                                        value={endDatePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                                <div>
+                                    <label class="dt-sub-label"><span class="req">*</span>Time</label>
+                                    <input
+                                        type="time"
+                                        class="nx-input"
+                                        data-field="End_Date__c"
+                                        data-part="time"
+                                        value={endTimePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 3: Reg Start Date+Time / Reg End Date+Time / Event Location -->
+                    <div class="form-grid cols-3">
+                        <div class="field">
+                            <div class="dt-group-label">Registration Start Date</div>
+                            <div class="dt-pair">
+                                <div>
+                                    <label class="dt-sub-label">Date</label>
+                                    <input
+                                        type="date"
+                                        class="nx-input"
+                                        data-field="Registration_Start_Date__c"
+                                        data-part="date"
+                                        value={regStartDatePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                                <div>
+                                    <label class="dt-sub-label">Time</label>
+                                    <input
+                                        type="time"
+                                        class="nx-input"
+                                        data-field="Registration_Start_Date__c"
+                                        data-part="time"
+                                        value={regStartTimePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <div class="dt-group-label">Registration End Date</div>
+                            <div class="dt-pair">
+                                <div>
+                                    <label class="dt-sub-label">Date</label>
+                                    <input
+                                        type="date"
+                                        class="nx-input"
+                                        data-field="Registration_End_Date__c"
+                                        data-part="date"
+                                        value={regEndDatePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                                <div>
+                                    <label class="dt-sub-label">Time</label>
+                                    <input
+                                        type="time"
+                                        class="nx-input"
+                                        data-field="Registration_End_Date__c"
+                                        data-part="time"
+                                        value={regEndTimePart}
+                                        onchange={handleEventDateTimePart} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label class="field-label">
+                                <span>Event Location</span>
+                                <button type="button" class="inline-link-btn" data-target="event" onclick={openNewLocationModal}>
+                                    + New
+                                </button>
+                            </label>
+                            <div class="lookup-rel">
+                                <template lwc:if={eventRecord.Event_Location__c}>
+                                    <div class="lookup-selected">
+                                        <span class="lookup-selected-text">{eventLocationLabel}</span>
+                                        <button type="button" class="lookup-clear-btn" onclick={handleLocRemove}>✕</button>
+                                    </div>
+                                </template>
+                                <template lwc:else>
+                                    <div class="icon-input-box">
+                                        <span class="input-lead-badge lead-indigo" aria-hidden="true">
+                                            <lightning-icon icon-name="utility:checkin" size="xx-small"></lightning-icon>
+                                        </span>
+                                        <input
+                                            type="search"
+                                            data-lookup="eventLocation"
+                                            placeholder="Search venue..."
+                                            value={eventLocSearchTerm}
+                                            onfocus={handleLookupFocus}
+                                            oninput={handleLookupInput}
+                                            onblur={handleLookupBlur} />
+                                        <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                                    </div>
+                                    <template lwc:if={showEventLocDropdown}>
+                                        <div class="lookup-dropdown" role="listbox">
+                                            <template lwc:if={eventLocLookupResults.length}>
+                                                <template for:each={eventLocLookupResults} for:item="item">
+                                                    <button
+                                                        key={item.Id}
+                                                        type="button"
+                                                        class="lookup-item"
+                                                        data-lookup="eventLocation"
+                                                        data-id={item.Id}
+                                                        data-name={item.Name}
+                                                        onmousedown={handleLookupSelect}>
+                                                        <span>{item.Name}</span>
+                                                    </button>
+                                                </template>
+                                            </template>
+                                            <template lwc:else>
+                                                <div class="lookup-empty">No locations found</div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 4: Max Reg / Min Reg / Entry Fee -->
+                    <div class="form-grid cols-3">
+                        <div class="field">
+                            <label class="field-label"><span>Maximum Registrations</span></label>
+                            <input
+                                type="number"
+                                min="1"
+                                class="nx-input"
+                                data-field="Maximum_Registrations__c"
+                                value={eventRecord.Maximum_Registrations__c}
+                                oninput={handleEventInput} />
+                        </div>
+
+                        <div class="field">
+                            <label class="field-label"><span>Minimum Registrations</span></label>
+                            <input
+                                type="number"
+                                min="0"
+                                class="nx-input"
+                                data-field="Minimum_Registrations__c"
+                                value={eventRecord.Minimum_Registrations__c}
+                                oninput={handleEventInput} />
+                        </div>
+
+                        <div class="field">
+                            <label class="field-label"><span>Entry Fee</span></label>
+                            <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="nx-input"
+                                data-field="Entry_Fee__c"
+                                value={eventRecord.Entry_Fee__c}
+                                oninput={handleEventInput} />
+                        </div>
+                    </div>
+
+                    <!-- Row 5: Week Days + Checkboxes -->
+                    <div class="form-grid cols-2">
+                        <div class="field">
+                            <label class="field-label"><span><span class="req">*</span>Week Days</span></label>
+                            <div class="chip-row" role="group" aria-label="Event weekdays">
+                                <template for:each={weekDayChips} for:item="day">
+                                    <button
+                                        key={day.value}
+                                        type="button"
+                                        class={day.cssClass}
+                                        data-day={day.value}
+                                        onclick={handleToggleWeekDay}>
+                                        {day.label}
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="chk-row">
+                            <label class="chk-inline">
+                                <input
+                                    type="checkbox"
+                                    data-field="Has_Seating__c"
+                                    checked={eventRecord.Has_Seating__c}
+                                    onchange={handleEventCheckbox} />
+                                <span>Has Seating Plan</span>
+                            </label>
+                            <label class="chk-inline">
+                                <input
+                                    type="checkbox"
+                                    data-field="Create_Calendar_Events__c"
+                                    checked={eventRecord.Create_Calendar_Events__c}
+                                    onchange={handleEventCheckbox} />
+                                <span>Create Calendar Events</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="field">
+                        <label class="field-label"><span>Description</span></label>
+                        <textarea
+                            class="nx-textarea"
+                            data-field="Description__c"
+                            placeholder="Describe the event format, audience, and highlights..."
+                            oninput={handleEventInput}>{eventRecord.Description__c}</textarea>
+                    </div>
+                </div>
+            </template>
+
+            <!-- ==================== TAB 2: ZONES ==================== -->
+            <template lwc:if={isZonesTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Event Zones</h2>
+                        <div class="panel-subtitle">Configure venue zones, registration windows, and capacities</div>
+                    </div>
+                    <span class="pill pill-neutral tabular">{zones.length} configured</span>
+                </div>
+                <div class="panel-body">
+                    <template lwc:if={needsSavedEventWarning}>
+                        <div class="alert alert-warn">
+                            Save your Event in <strong>Event Details</strong> first before creating zones.
+                        </div>
+                    </template>
+
+                    <div class="inline-card" lwc:ref="zonesForm">
+                        <div class="inline-card-head">
+                            <strong>{zoneFormTitle}</strong>
+                        </div>
+                        <div class="form-grid cols-2">
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>Zone Name</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    maxlength="80"
+                                    data-field="Name"
+                                    value={zoneRecord.Name}
+                                    placeholder="e.g. Main Auditorium A"
+                                    oninput={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Status</span></label>
+                                <select class="nx-select" data-field="Status__c" onchange={handleZoneInput}>
+                                    <template for:each={zoneStatusOptions} for:item="opt">
+                                        <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Start Date/Time</span></label>
+                                <input
+                                    type="datetime-local"
+                                    class="nx-input"
+                                    data-field="Start_Date__c"
+                                    value={zoneRecord.Start_Date__c}
+                                    onchange={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>End Date/Time</span></label>
+                                <input
+                                    type="datetime-local"
+                                    class="nx-input"
+                                    data-field="End_Date__c"
+                                    value={zoneRecord.End_Date__c}
+                                    onchange={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Registration Start</span></label>
+                                <input
+                                    type="datetime-local"
+                                    class="nx-input"
+                                    data-field="Registration_Start_Date__c"
+                                    value={zoneRecord.Registration_Start_Date__c}
+                                    onchange={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Registration End</span></label>
+                                <input
+                                    type="datetime-local"
+                                    class="nx-input"
+                                    data-field="Registration_End_Date__c"
+                                    value={zoneRecord.Registration_End_Date__c}
+                                    onchange={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Maximum Registrations</span></label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    class="nx-input"
+                                    data-field="Maximum_Registrations__c"
+                                    value={zoneRecord.Maximum_Registrations__c}
+                                    oninput={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Minimum Registrations</span></label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    class="nx-input"
+                                    data-field="Minimum_Registrations__c"
+                                    value={zoneRecord.Minimum_Registrations__c}
+                                    oninput={handleZoneInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label">
+                                    <span>Location</span>
+                                    <button type="button" class="inline-link-btn" data-target="zone" onclick={openNewLocationModal}>
+                                        + New
+                                    </button>
+                                </label>
+                                <div class="lookup-rel">
+                                    <template lwc:if={zoneRecord.Event_Zone_Location__c}>
+                                        <div class="lookup-selected">
+                                            <span class="lookup-selected-text">{zoneLocationLabel}</span>
+                                            <button type="button" class="lookup-clear-btn" onclick={handleZoneLocRemove}>✕</button>
+                                        </div>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="icon-input-box">
+                                            <span class="input-lead-badge lead-indigo" aria-hidden="true">
+                                                <lightning-icon icon-name="utility:checkin" size="xx-small"></lightning-icon>
+                                            </span>
+                                            <input
+                                                type="search"
+                                                data-lookup="zoneLocation"
+                                                placeholder="Search location..."
+                                                value={zoneLocSearchTerm}
+                                                onfocus={handleLookupFocus}
+                                                oninput={handleLookupInput}
+                                                onblur={handleLookupBlur} />
+                                            <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                                        </div>
+                                        <template lwc:if={showZoneLocDropdown}>
+                                            <div class="lookup-dropdown" role="listbox">
+                                                <template lwc:if={zoneLocLookupResults.length}>
+                                                    <template for:each={zoneLocLookupResults} for:item="item">
+                                                        <button
+                                                            key={item.Id}
+                                                            type="button"
+                                                            class="lookup-item"
+                                                            data-lookup="zoneLocation"
+                                                            data-id={item.Id}
+                                                            data-name={item.Name}
+                                                            onmousedown={handleLookupSelect}>
+                                                            <span>{item.Name}</span>
+                                                        </button>
+                                                    </template>
+                                                </template>
+                                                <template lwc:else>
+                                                    <div class="lookup-empty">No locations found</div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </template>
+                                </div>
+                            </div>
+                            <div class="chk-row">
+                                <label class="chk-inline">
+                                    <input
+                                        type="checkbox"
+                                        data-field="Has_Seating__c"
+                                        checked={zoneRecord.Has_Seating__c}
+                                        onchange={handleZoneCheckbox} />
+                                    <span>Has Seating Plan</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-sm" onclick={clearZoneForm}>Clear</button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                disabled={needsSavedEventWarning}
+                                onclick={saveZone}>
+                                {zoneSaveLabel}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap" lwc:ref="zonesTable">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Zone Name</th>
+                                    <th>Status</th>
+                                    <th>Seating Plan</th>
+                                    <th>Max</th>
+                                    <th>Available</th>
+                                    <th>Start</th>
+                                    <th>End</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template lwc:if={zones.length}>
+                                    <template for:each={zones} for:item="row">
+                                        <tr key={row.Id}>
+                                            <td>
+                                                <strong>{row.Name}</strong>
+                                                <template lwc:if={row.LocationName}>
+                                                    <div class="cell-sub">{row.LocationName}</div>
+                                                </template>
+                                            </td>
+                                            <td><span class={row.statusPillClass}>{row.Status__c}</span></td>
+                                            <td>
+                                                <template lwc:if={row.Has_Seating__c}>
+                                                    <span class="pill pill-violet">Configured</span>
+                                                </template>
+                                                <template lwc:else>—</template>
+                                            </td>
+                                            <td class="tabular">{row.Maximum_Registrations__c}</td>
+                                            <td class="tabular">{row.Available_Registrations__c}</td>
+                                            <td class="tabular">{row.StartFormatted}</td>
+                                            <td class="tabular">{row.EndFormatted}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-xs" data-id={row.Id} onclick={handleEditZone}>Edit</button>
+                                                <button type="button" class="btn btn-xs btn-danger" data-id={row.Id} onclick={handleDeleteZone}>Delete</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <tr>
+                                        <td colspan="8"><div class="empty">No zones configured yet.</div></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+
+            <!-- ==================== TAB 3: SEATING PLAN ==================== -->
+            <template lwc:if={isSeatingTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Event Seating Plan Builder</h2>
+                        <div class="panel-subtitle">Build manual grids, generate layouts from AI prompts, or analyze floorplan images</div>
+                    </div>
+                    <span class={seatingCapacityPillClass}>{seatingCapacityLabel}</span>
+                </div>
+                <div class="panel-body">
+                    <template lwc:if={hasZoneSeatingInfo}>
+                        <div class="alert alert-info" role="alert">
+                            <span>{zoneSeatingInfoText}</span>
+                        </div>
+                    </template>
+
+                    <template lwc:if={isOverriddenByPrimary}>
+                        <div class="alert alert-warn" role="alert">
+                            <span>
+                                <strong>Overridden by Event Primary Plan:</strong> An Event Primary Seating Plan applies across all zones. Switch target to Event Level to edit it or uncheck Set as Primary.
+                            </span>
+                        </div>
+                    </template>
+
+                    <div class="form-grid cols-2">
+                        <div class="field">
+                            <label class="field-label"><span>Seating Target</span></label>
+                            <select class="nx-select" onchange={handleSeatingTargetChange}>
+                                <template for:each={seatingTargetOptions} for:item="opt">
+                                    <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <template lwc:if={isZoneSeatingTarget}>
+                            <div class="field">
+                                <label class="field-label"><span>Select Event Zone</span></label>
+                                <select class="nx-select" onchange={handleSeatingZoneChange}>
+                                    <template for:each={seatingZoneOptions} for:item="opt">
+                                        <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                        </template>
+                        <template lwc:else>
+                            <div class="field">
+                                <div class="chk-row">
+                                    <label class="chk-inline">
+                                        <input
+                                            type="checkbox"
+                                            checked={isPrimarySeatingPlan}
+                                            onchange={handlePrimaryCheckboxChange} />
+                                        <span>Set as Primary Seating Plan for Event</span>
+                                    </label>
+                                </div>
+                                <div class="cell-sub">Applies this Event-level seating plan as primary across all zones.</div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="chip-row" style="margin-bottom: 14px;">
+                        <button type="button" class="btn btn-sm" data-action="ai-prompt" onclick={openPromptModal}>
+                            ✦ Generate AI Layout from Prompt
+                        </button>
+                        <button type="button" class="btn btn-sm" data-action="manual-layout" onclick={handleCreateManualLayout}>
+                            Create Manual Layout (10×10)
+                        </button>
+                        <button type="button" class="btn btn-sm" data-action="reset-layout" onclick={handleResetLayout}>
+                            Reset Blank (10×10)
+                        </button>
+                        <button type="button" class="btn btn-sm" data-action="upload-layout" onclick={openFileUpload}>
+                            Upload Image for AI Layout
+                        </button>
+                        <input
+                            type="file"
+                            accept="image/*"
+                            onchange={handleFileChange}
+                            style="display: none;"
+                            class="fileInput" />
+                        <button type="button" class="btn btn-sm btn-primary" data-action="save-layout" onclick={handleSaveLayout}>
+                            Save Layout
+                        </button>
+                    </div>
+
+                    <template lwc:if={showLayout}>
+                        <div class="seating-help">
+                            <span><strong>Single-click</strong> dotted space → add seat</span>
+                            <span><strong>Double-click</strong> active seat → remove seat</span>
+                            <span>Use header <strong>+ / −</strong> controls to add or remove rows &amp; columns</span>
+                        </div>
+                        <div class="seating-scroll">
+                            <div class="col-header-row">
+                                <template for:each={columnIndexes} for:item="colIdx">
+                                    <div key={colIdx} class="col-ctrl">
+                                        <button type="button" class="grid-btn" title="Insert column" data-col={colIdx} onclick={handleAddColumnAt}>+</button>
+                                        <button type="button" class="grid-btn" title="Remove column" data-col={colIdx} onclick={handleRemoveColumnAt}>−</button>
+                                    </div>
+                                </template>
+                            </div>
+                            <template for:each={layoutData} for:item="row" for:index="rowIndex">
+                                <div key={row.id} class="seat-row">
+                                    <div class="row-ctrl">
+                                        <button type="button" class="grid-btn" title="Insert row below" data-row={rowIndex} onclick={handleAddRowAt}>+</button>
+                                        <button type="button" class="grid-btn" title="Remove row" data-row={rowIndex} onclick={handleRemoveRowAt}>−</button>
+                                    </div>
+                                    <template for:each={row.cells} for:item="cell" for:index="colIndex">
+                                        <div
+                                            key={cell.id}
+                                            class={cell.class}
+                                            data-row-id={rowIndex}
+                                            data-seat-id={colIndex}
+                                            onclick={handleCellClick}
+                                            ondblclick={handleCellDoubleClick}>
+                                            <template lwc:if={cell.isSeat}>{cell.text}</template>
+                                            <template lwc:else>·</template>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <template lwc:else>
+                        <div class="empty">
+                            No seating plan loaded yet. Click <strong>Create Manual Layout (10×10)</strong> or <strong>Generate AI Layout from Prompt</strong>.
+                        </div>
+                    </template>
+                </div>
+            </template>
+
+            <!-- ==================== TAB 4: AGENDA ==================== -->
+            <template lwc:if={isAgendaTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Event Agenda</h2>
+                        <div class="panel-subtitle">Organize sessions, speakers, dates, and timings</div>
+                    </div>
+                    <div class="seg" role="group" aria-label="Agenda view mode">
+                        <button type="button" class={agendaTableViewClass} data-view="table" onclick={handleAgendaViewChange}>Table</button>
+                        <button type="button" class={agendaTimelineViewClass} data-view="timeline" onclick={handleAgendaViewChange}>Timeline</button>
+                    </div>
+                </div>
+                <div class="panel-body">
+                    <template lwc:if={needsSavedEventWarning}>
+                        <div class="alert alert-warn">
+                            Save your Event in <strong>Event Details</strong> first before adding agenda sessions.
+                        </div>
+                    </template>
+
+                    <div class="inline-card" lwc:ref="agendaForm">
+                        <div class="inline-card-head">
+                            <strong>{agendaFormTitle}</strong>
+                        </div>
+                        <div class="form-grid cols-3">
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>Agenda Name</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    maxlength="80"
+                                    data-field="Name"
+                                    value={agendaRecord.Name}
+                                    placeholder="e.g. Opening Keynote"
+                                    oninput={handleAgendaInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Speaker</span></label>
+                                <select class="nx-select" data-field="Speaker__c" onchange={handleAgendaInput}>
+                                    <option value="">-- Optional Speaker --</option>
+                                    <template for:each={agendaSpeakerOptions} for:item="opt">
+                                        <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Event Date</span></label>
+                                <input
+                                    type="date"
+                                    class="nx-input"
+                                    data-field="Event_Date__c"
+                                    value={agendaRecord.Event_Date__c}
+                                    onchange={handleAgendaInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Start Time</span></label>
+                                <input
+                                    type="time"
+                                    class="nx-input"
+                                    data-field="Start_Time__c"
+                                    value={agendaRecord.Start_Time__c}
+                                    onchange={handleAgendaInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>End Time</span></label>
+                                <input
+                                    type="time"
+                                    class="nx-input"
+                                    data-field="End_Time__c"
+                                    value={agendaRecord.End_Time__c}
+                                    onchange={handleAgendaInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Event Zone</span></label>
+                                <select class="nx-select" data-field="Event_Zone__c" onchange={handleAgendaInput}>
+                                    <option value="">-- All Zones --</option>
+                                    <template for:each={agendaZoneOptions} for:item="opt">
+                                        <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label class="field-label"><span><span class="req">*</span>Description</span></label>
+                            <textarea
+                                class="nx-textarea"
+                                maxlength="255"
+                                data-field="Description__c"
+                                placeholder="Session overview and takeaways..."
+                                oninput={handleAgendaInput}>{agendaRecord.Description__c}</textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-sm" onclick={clearAgendaForm}>Clear</button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                disabled={needsSavedEventWarning}
+                                onclick={saveAgenda}>
+                                {agendaSaveLabel}
+                            </button>
+                        </div>
+                    </div>
+
+                    <template lwc:if={isAgendaTableView}>
+                        <div class="table-wrap" lwc:ref="agendaTable">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Agenda Name</th>
+                                        <th>Event Date</th>
+                                        <th>Start Time</th>
+                                        <th>End Time</th>
+                                        <th>Speaker &amp; Zone</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template lwc:if={agenda.length}>
+                                        <template for:each={agenda} for:item="row">
+                                            <tr key={row.Id}>
+                                                <td>
+                                                    <strong>{row.Name}</strong>
+                                                    <template lwc:if={row.Description__c}>
+                                                        <div class="cell-sub">{row.Description__c}</div>
+                                                    </template>
+                                                </td>
+                                                <td class="tabular">{row.Event_Date__c}</td>
+                                                <td class="tabular">{row.Start_Time__c}</td>
+                                                <td class="tabular">{row.End_Time__c}</td>
+                                                <td>{row.SpeakerDisplay} · <span class="cell-sub">{row.ZoneDisplay}</span></td>
+                                                <td>
+                                                    <button type="button" class="btn btn-xs" data-id={row.Id} onclick={handleEditAgenda}>Edit</button>
+                                                    <button type="button" class="btn btn-xs btn-danger" data-id={row.Id} onclick={handleDeleteAgenda}>Delete</button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </template>
+                                    <template lwc:else>
+                                        <tr>
+                                            <td colspan="6"><div class="empty">No agenda sessions added yet.</div></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </template>
+                    <template lwc:else>
+                        <template lwc:if={agendaByDate.length}>
+                            <template for:each={agendaByDate} for:item="grp">
+                                <div key={grp.date} class="timeline-day">
+                                    <div class="timeline-day-head">{grp.dateLabel}</div>
+                                    <template for:each={grp.items} for:item="item">
+                                        <div key={item.Id} class="timeline-item">
+                                            <div>
+                                                <span class="pill pill-info tabular">{item.Start_Time__c} – {item.End_Time__c}</span>
+                                                <strong style="margin-left: 8px;">{item.Name}</strong>
+                                                <template lwc:if={item.Description__c}>
+                                                    <div class="cell-sub" style="margin-top: 4px;">{item.Description__c}</div>
+                                                </template>
+                                            </div>
+                                            <span class="cell-sub">{item.SpeakerDisplay}</span>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </template>
+                        <template lwc:else>
+                            <div class="empty">No scheduled sessions yet.</div>
+                        </template>
+                    </template>
+                </div>
+            </template>
+
+            <!-- ==================== TAB 5: SPEAKERS ==================== -->
+            <template lwc:if={isSpeakersTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Speakers &amp; Presenters</h2>
+                        <div class="panel-subtitle">Link speakers, contacts, bios, and profile photos</div>
+                    </div>
+                    <span class="pill pill-neutral tabular">{speakers.length} linked</span>
+                </div>
+                <div class="panel-body">
+                    <template lwc:if={needsSavedEventWarning}>
+                        <div class="alert alert-warn">
+                            Save your Event in <strong>Event Details</strong> first before adding speakers.
+                        </div>
+                    </template>
+
+                    <div class="inline-card" lwc:ref="speakersForm">
+                        <div class="inline-card-head">
+                            <strong>{speakerFormTitle}</strong>
+                        </div>
+                        <div class="form-grid cols-3">
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>Speaker Name</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    maxlength="80"
+                                    data-field="Name"
+                                    value={speakerRecord.Name}
+                                    oninput={handleSpeakerInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Email</span></label>
+                                <input
+                                    type="email"
+                                    class="nx-input"
+                                    data-field="Email__c"
+                                    value={speakerRecord.Email__c}
+                                    oninput={handleSpeakerInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Phone</span></label>
+                                <input
+                                    type="tel"
+                                    class="nx-input"
+                                    data-field="Phone__c"
+                                    value={speakerRecord.Phone__c}
+                                    oninput={handleSpeakerInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Contact</span></label>
+                                <div class="lookup-rel">
+                                    <template lwc:if={speakerRecord.Contact__c}>
+                                        <div class="lookup-selected">
+                                            <span class="lookup-selected-text">{speakerContactLabel}</span>
+                                            <button type="button" class="lookup-clear-btn" onclick={handleSpeakerContactRemove}>✕</button>
+                                        </div>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="icon-input-box">
+                                            <span class="input-lead-badge lead-blue" aria-hidden="true">
+                                                <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                                            </span>
+                                            <input
+                                                type="search"
+                                                data-lookup="speakerContact"
+                                                placeholder="Search contact..."
+                                                value={contactSearchTerm}
+                                                onfocus={handleLookupFocus}
+                                                oninput={handleLookupInput}
+                                                onblur={handleLookupBlur} />
+                                            <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                                        </div>
+                                        <template lwc:if={showContactDropdown}>
+                                            <div class="lookup-dropdown" role="listbox">
+                                                <template lwc:if={contactLookupResults.length}>
+                                                    <template for:each={contactLookupResults} for:item="item">
+                                                        <button
+                                                            key={item.Id}
+                                                            type="button"
+                                                            class="lookup-item"
+                                                            data-lookup="speakerContact"
+                                                            data-id={item.Id}
+                                                            data-name={item.Name}
+                                                            onmousedown={handleLookupSelect}>
+                                                            <span>{item.Name}</span>
+                                                        </button>
+                                                    </template>
+                                                </template>
+                                                <template lwc:else>
+                                                    <div class="lookup-empty">No contacts found</div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </template>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Event Zone</span></label>
+                                <select class="nx-select" data-field="Event_Zone__c" onchange={handleSpeakerInput}>
+                                    <option value="">-- All Zones --</option>
+                                    <template for:each={speakerZoneOptions} for:item="opt">
+                                        <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="chk-row">
+                                <label class="chk-inline">
+                                    <input
+                                        type="checkbox"
+                                        data-field="Active__c"
+                                        checked={speakerRecord.Active__c}
+                                        onchange={handleSpeakerCheckbox} />
+                                    <span>Active</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="form-grid cols-2">
+                            <div class="field">
+                                <label class="field-label"><span>Bio / Description</span></label>
+                                <textarea
+                                    class="nx-textarea"
+                                    data-field="Description__c"
+                                    oninput={handleSpeakerInput}>{speakerRecord.Description__c}</textarea>
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Speaker Images</span></label>
+                                <template lwc:if={speakerImages.length}>
+                                    <div class="img-grid">
+                                        <template for:each={speakerImages} for:item="img">
+                                            <div key={img.contentDocumentId} class="img-tile">
+                                                <img src={img.url} alt={img.title} />
+                                                <div class="img-title" title={img.title}>{img.title}</div>
+                                                <button
+                                                    type="button"
+                                                    class="img-del"
+                                                    data-docid={img.contentDocumentId}
+                                                    onclick={handleDeleteSpeakerImage}>
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                                <template lwc:if={speakerRecord.Id}>
+                                    <lightning-file-upload
+                                        label=""
+                                        name="speakerImage"
+                                        accept={imageFormats}
+                                        record-id={speakerRecord.Id}
+                                        onuploadfinished={handleSpeakerUpload}
+                                        multiple>
+                                    </lightning-file-upload>
+                                </template>
+                                <template lwc:else>
+                                    <div class="cell-sub">Save the speaker first to enable image upload.</div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-sm" onclick={clearSpeakerForm}>Clear</button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                disabled={needsSavedEventWarning}
+                                onclick={saveSpeaker}>
+                                {speakerSaveLabel}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap" lwc:ref="speakersTable">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Email</th>
+                                    <th>Phone</th>
+                                    <th>Zone &amp; Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template lwc:if={speakers.length}>
+                                    <template for:each={speakers} for:item="row">
+                                        <tr key={row.Id}>
+                                            <td>
+                                                <div class="spk-cell">
+                                                    <span class="mini-av">{row.Initials}</span>
+                                                    <div>
+                                                        <strong>{row.Name}</strong>
+                                                        <template lwc:if={row.Description__c}>
+                                                            <div class="cell-sub">{row.Description__c}</div>
+                                                        </template>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>{row.Email__c}</td>
+                                            <td class="tabular">{row.Phone__c}</td>
+                                            <td>{row.ZoneDisplay} · <span class={row.activePillClass}>{row.ActiveLabel}</span></td>
+                                            <td>
+                                                <button type="button" class="btn btn-xs" data-id={row.Id} onclick={handleEditSpeaker}>Edit</button>
+                                                <button type="button" class="btn btn-xs btn-danger" data-id={row.Id} onclick={handleDeleteSpeaker}>Delete</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <tr>
+                                        <td colspan="5"><div class="empty">No speakers added yet.</div></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+
+            <!-- ==================== TAB 6: FAQs ==================== -->
+            <template lwc:if={isFaqTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Attendee FAQs</h2>
+                        <div class="panel-subtitle">Manage event questions, answers, categories, and display order</div>
+                    </div>
+                    <span class="pill pill-neutral tabular">{faqs.length} items</span>
+                </div>
+                <div class="panel-body">
+                    <template lwc:if={needsSavedEventWarning}>
+                        <div class="alert alert-warn">
+                            Save your Event in <strong>Event Details</strong> first before adding FAQs.
+                        </div>
+                    </template>
+
+                    <div class="inline-card" lwc:ref="faqForm">
+                        <div class="inline-card-head">
+                            <strong>{faqFormTitle}</strong>
+                        </div>
+                        <div class="form-grid cols-3">
+                            <div class="field">
+                                <label class="field-label"><span>Category</span></label>
+                                <select class="nx-select" data-field="Category__c" onchange={handleFAQInput}>
+                                    <template for:each={faqCategorySelectOptions} for:item="opt">
+                                        <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Sort Order</span></label>
+                                <input
+                                    type="number"
+                                    class="nx-input"
+                                    data-field="Sort_Order__c"
+                                    value={faqRecord.Sort_Order__c}
+                                    oninput={handleFAQInput} />
+                            </div>
+                            <div class="chk-row">
+                                <label class="chk-inline">
+                                    <input
+                                        type="checkbox"
+                                        data-field="Is_Active__c"
+                                        checked={faqRecord.Is_Active__c}
+                                        onchange={handleFAQCheckbox} />
+                                    <span>Active</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="field" style="margin-bottom: 10px;">
+                            <label class="field-label"><span><span class="req">*</span>Question</span></label>
+                            <textarea
+                                class="nx-textarea"
+                                style="min-height: 52px;"
+                                data-field="Question__c"
+                                oninput={handleFAQInput}>{faqRecord.Question__c}</textarea>
+                        </div>
+                        <div class="field">
+                            <label class="field-label"><span><span class="req">*</span>Answer</span></label>
+                            <textarea
+                                class="nx-textarea"
+                                style="min-height: 64px;"
+                                data-field="Answer__c"
+                                oninput={handleFAQInput}>{faqRecord.Answer__c}</textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-sm" onclick={clearFAQForm}>Clear</button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                disabled={needsSavedEventWarning}
+                                onclick={saveFAQ}>
+                                {faqSaveLabel}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap" lwc:ref="faqTable">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Question</th>
+                                    <th>Answer</th>
+                                    <th>Category</th>
+                                    <th>Active</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template lwc:if={faqs.length}>
+                                    <template for:each={faqs} for:item="row">
+                                        <tr key={row.Id}>
+                                            <td><strong>{row.Question__c}</strong></td>
+                                            <td>{row.Answer__c}</td>
+                                            <td><span class="pill pill-neutral">{row.Category__c}</span></td>
+                                            <td><span class={row.activePillClass}>{row.ActiveLabel}</span></td>
+                                            <td>
+                                                <button type="button" class="btn btn-xs" data-id={row.Id} onclick={handleEditFAQ}>Edit</button>
+                                                <button type="button" class="btn btn-xs btn-danger" data-id={row.Id} onclick={handleDeleteFAQ}>Delete</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <tr>
+                                        <td colspan="5"><div class="empty">No FAQs created yet.</div></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+
+            <!-- ==================== TAB 7: SESSION EXCEPTIONS ==================== -->
+            <template lwc:if={isSessTab}>
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">Session Exceptions</h2>
+                        <div class="panel-subtitle">Track rescheduled session dates and exception notes</div>
+                    </div>
+                    <span class="pill pill-neutral tabular">{sess.length} exceptions</span>
+                </div>
+                <div class="panel-body">
+                    <template lwc:if={needsSavedEventWarning}>
+                        <div class="alert alert-warn">
+                            Save your Event in <strong>Event Details</strong> first before adding session exceptions.
+                        </div>
+                    </template>
+
+                    <div class="inline-card" lwc:ref="sessForm">
+                        <div class="inline-card-head">
+                            <strong>{sessFormTitle}</strong>
+                        </div>
+                        <div class="form-grid cols-2">
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>Original Date</span></label>
+                                <input
+                                    type="date"
+                                    class="nx-input"
+                                    data-field="Original_Date__c"
+                                    value={sessRecord.Original_Date__c}
+                                    onchange={handleSessInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>New Date</span></label>
+                                <input
+                                    type="date"
+                                    class="nx-input"
+                                    data-field="New_Date__c"
+                                    value={sessRecord.New_Date__c}
+                                    onchange={handleSessInput} />
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label class="field-label"><span>Reason</span></label>
+                            <textarea
+                                class="nx-textarea"
+                                style="min-height: 58px;"
+                                data-field="Reason__c"
+                                placeholder="Optional rescheduling notes..."
+                                oninput={handleSessInput}>{sessRecord.Reason__c}</textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-sm" onclick={clearSessForm}>Clear</button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                disabled={needsSavedEventWarning}
+                                onclick={saveSess}>
+                                {sessSaveLabel}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap" lwc:ref="sessTable">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Original Date</th>
+                                    <th>New Date</th>
+                                    <th>Exception Type</th>
+                                    <th>Reason</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template lwc:if={sess.length}>
+                                    <template for:each={sess} for:item="row">
+                                        <tr key={row.Id}>
+                                            <td class="tabular">{row.OriginalFormatted}</td>
+                                            <td class="tabular">{row.NewFormatted}</td>
+                                            <td><span class="pill pill-warn">{row.Exception_Type__c}</span></td>
+                                            <td>{row.Reason__c}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-xs" data-id={row.Id} onclick={handleEditSess}>Edit</button>
+                                                <button type="button" class="btn btn-xs btn-danger" data-id={row.Id} onclick={handleDeleteSess}>Delete</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <tr>
+                                        <td colspan="5"><div class="empty">No session exceptions recorded yet.</div></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+        </section>
+
+        <!-- Floating Bottom-Center Save Event CTA Pill (Matches Reference UI) -->
+        <template lwc:if={isEventTab}>
+            <div class="floating-save-bar">
+                <button type="button" class="floating-save-btn" data-action="save-event" onclick={saveEvent}>
+                    <lightning-icon icon-name="utility:save" variant="inverse" size="xx-small"></lightning-icon>
+                    <span>Save Event</span>
+                </button>
+            </div>
+        </template>
+
+        <!-- Bottom-Right Floating AI & Voice FABs (Self-Contained, Zero Base Dependencies) -->
+        <template lwc:if={showAssistantFabs}>
+            <div class="ax-fabs" aria-label="AI and Voice assistants">
+                <button
+                    type="button"
+                    class="ax-fab ax-fab-chat"
+                    data-action="open-assistant"
+                    title="Open AI Event Architect"
+                    aria-label="Open AI Event Architect"
+                    onclick={handleOpenAssistant}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"></path>
+                        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"></path>
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    class="ax-fab ax-fab-voice"
+                    data-action="open-voice"
+                    title="Open Voice Assistant"
+                    aria-label="Open Voice Assistant"
+                    onclick={handleOpenVoice}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+                        <path d="M5 10a7 7 0 0 0 14 0"></path>
+                        <line x1="12" y1="17" x2="12" y2="22"></line>
+                        <line x1="8" y1="22" x2="16" y2="22"></line>
+                    </svg>
+                </button>
+            </div>
+        </template>
+
+        <!-- REGISTRATIONS MODAL -->
+        <template lwc:if={showRegModal}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-label="Event Registrations" class="nx-modal-backdrop">
+                <div class="nx-modal">
+                    <header class="nx-modal-head">
+                        <h3>Registrations · {eventDisplayTitle}</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={closeRegModal}>✕</button>
+                    </header>
+                    <div class="nx-modal-body">
+                        <template lwc:if={registrations.length}>
+                            <div class="table-wrap">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>Status</th>
+                                            <th>Created Date</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template for:each={registrations} for:item="reg">
+                                            <tr key={reg.Id}>
+                                                <td><strong>{reg.Name}</strong></td>
+                                                <td><span class="pill pill-ok">{reg.Status__c}</span></td>
+                                                <td class="tabular">{reg.CreatedFormatted}</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </template>
+                        <template lwc:else>
+                            <div class="empty">No registrations found for this event.</div>
+                        </template>
+                    </div>
+                    <footer class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm btn-primary" onclick={closeRegModal}>Close</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- QUICK NEW LOCATION MODAL -->
+        <template lwc:if={showNewLocationModal}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-label="New Event Location" class="nx-modal-backdrop">
+                <div class="nx-modal nx-modal-sm">
+                    <header class="nx-modal-head">
+                        <h3>New Event Location</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={closeNewLocationModal}>✕</button>
+                    </header>
+                    <div class="nx-modal-body">
+                        <div class="form-grid cols-2">
+                            <div class="field" style="grid-column: 1 / -1;">
+                                <label class="field-label"><span><span class="req">*</span>Location Name</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    data-locfield="name"
+                                    placeholder="e.g. Seattle Waterfront Hall"
+                                    value={newLocationDraft.name}
+                                    oninput={handleNewLocationInput} />
+                            </div>
+                            <div class="field" style="grid-column: 1 / -1;">
+                                <label class="field-label"><span>Street Address</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    data-locfield="address"
+                                    value={newLocationDraft.address}
+                                    oninput={handleNewLocationInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>City</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    data-locfield="city"
+                                    value={newLocationDraft.city}
+                                    oninput={handleNewLocationInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>State / Province</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    data-locfield="stateProvince"
+                                    value={newLocationDraft.stateProvince}
+                                    oninput={handleNewLocationInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Country</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    data-locfield="country"
+                                    value={newLocationDraft.country}
+                                    oninput={handleNewLocationInput} />
+                            </div>
+                            <div class="field">
+                                <label class="field-label"><span>Postal / Zip Code</span></label>
+                                <input
+                                    type="text"
+                                    class="nx-input"
+                                    data-locfield="zipCode"
+                                    value={newLocationDraft.zipCode}
+                                    oninput={handleNewLocationInput} />
+                            </div>
+                        </div>
+                    </div>
+                    <footer class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm" onclick={closeNewLocationModal}>Cancel</button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick={handleSaveNewLocation}>Save Location</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- AI SEATING PROMPT MODAL -->
+        <template lwc:if={showPromptModal}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-label="Generate AI Seating Layout" class="nx-modal-backdrop">
+                <div class="nx-modal">
+                    <header class="nx-modal-head">
+                        <h3>Generate AI Seating Layout</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={closePromptModal}>✕</button>
+                    </header>
+                    <div class="nx-modal-body">
+                        <div class="field" style="margin-bottom: 12px;">
+                            <label class="field-label"><span><span class="req">*</span>Describe your Seating Plan / Venue Layout</span></label>
+                            <textarea
+                                class="nx-textarea"
+                                data-promptinput="true"
+                                placeholder="e.g. Create an 8x12 auditorium with 2 central aisle gaps and 2 VIP front rows..."
+                                oninput={handlePromptChange}>{aiPromptText}</textarea>
+                        </div>
+                        <label class="field-label" style="margin-bottom: 6px;"><span>Quick AI Prompt Suggestions</span></label>
+                        <div class="chip-row">
+                            <template for:each={quickPrompts} for:item="qp">
+                                <button
+                                    key={qp.label}
+                                    type="button"
+                                    class="day-chip"
+                                    data-prompt={qp.prompt}
+                                    onclick={handleSelectQuickPrompt}>
+                                    {qp.label}
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                    <footer class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm" onclick={closePromptModal}>Cancel</button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick={handleGenerateFromPrompt}>
+                            ✦ Generate Layout
+                        </button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- SELF-CONTAINED AI EVENT ARCHITECT CHAT DRAWER (Zero Base Dependencies) -->
+        <template lwc:if={showAssistantDrawer}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-label="AI Event Architect" class="copilot-backdrop">
+                <div class="copilot-drawer">
+                    <header class="copilot-head">
+                        <div>
+                            <h3>✦ AI Event Architect</h3>
+                            <div class="cell-sub">Readiness audit, seating capacity &amp; schedule assistant</div>
+                        </div>
+                        <div class="copilot-head-actions">
+                            <button
+                                type="button"
+                                class="btn btn-xs"
+                                title={speakToggleLabel}
+                                onclick={handleToggleSpeakReplies}>
+                                {speakToggleLabel}
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-xs"
+                                data-action="switch-to-voice"
+                                title="Switch to Voice mode"
+                                onclick={handleSwitchChatToVoice}>
+                                Voice
+                            </button>
+                            <button type="button" class="btn btn-xs btn-ghost" aria-label="Close AI Chat" onclick={handleCloseAssistant}>✕</button>
+                        </div>
+                    </header>
+
+                    <div class="copilot-chips">
+                        <template for:each={axoSuggestions} for:item="chip">
+                            <button key={chip.label} type="button" class="chip" data-prompt={chip.prompt} onclick={handleAssistantChip}>
+                                {chip.label}
+                            </button>
+                        </template>
+                    </div>
+
+                    <div class="copilot-body">
+                        <template for:each={assistantMessages} for:item="msg">
+                            <div key={msg.id} class={msg.cssClass}>
+                                <template lwc:if={msg.isUser}>
+                                    <span>{msg.text}</span>
+                                </template>
+                                <template lwc:else>
+                                    <template for:each={msg.blocks} for:item="blk">
+                                        <template lwc:if={blk.isHero}>
+                                            <div key={blk.key} class="copilot-hero">
+                                                <div>
+                                                    <strong>{blk.title}</strong>
+                                                    <div class="cell-sub">{blk.sub}</div>
+                                                </div>
+                                                <template lwc:if={blk.badge}>
+                                                    <span class="pill pill-info tabular">{blk.badge}</span>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:if={blk.isNote}>
+                                            <div key={blk.key} class="copilot-note">{blk.text}</div>
+                                        </template>
+                                        <template lwc:if={blk.isList}>
+                                            <template for:each={blk.items} for:item="row">
+                                                <div key={row.k} class="copilot-card-row">
+                                                    <div>
+                                                        <strong>{row.text}</strong>
+                                                        <div class="cell-sub">{row.sub}</div>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </template>
+                                    </template>
+
+                                    <template lwc:if={msg.hasActions}>
+                                        <div class="copilot-actions">
+                                            <template for:each={msg.actions} for:item="act">
+                                                <button
+                                                    key={act.id}
+                                                    type="button"
+                                                    class={act.btnClass}
+                                                    data-actionid={act.id}
+                                                    onclick={handleAssistantAction}>
+                                                    {act.label}
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+
+                    <footer class="copilot-foot">
+                        <input
+                            type="text"
+                            class="nx-input"
+                            placeholder="Ask about readiness, seats, zones, or schedule..."
+                            value={assistantPrompt}
+                            oninput={handleAssistantInput}
+                            onkeydown={handleAssistantKeydown} />
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            title="Dictate prompt"
+                            data-action="chat-dictate"
+                            onclick={handleToggleChatDictation}>
+                            {chatDictateLabel}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick={handleAssistantSend}>Send</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- SELF-CONTAINED VOICE ASSISTANT PANEL (Zero Base Dependencies) -->
+        <template lwc:if={showVoicePanel}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-label="Event Voice Assistant" class="voice-card">
+                <header class="voice-head">
+                    <div class="voice-head-title">
+                        <span>Axo Voice</span>
+                        <span class="voice-state-pill">{voiceStateLabel}</span>
+                    </div>
+                    <div class="copilot-head-actions">
+                        <button type="button" class="btn btn-xs" data-action="voice-to-chat" onclick={handleSwitchVoiceToChat}>Chat</button>
+                        <button type="button" class="btn btn-xs" aria-label="Close Voice" onclick={handleCloseVoice}>✕</button>
+                    </div>
+                </header>
+
+                <div class="voice-body">
+                    <div class="voice-orb-wrap">
+                        <button
+                            type="button"
+                            class={voiceOrbClass}
+                            data-action="voice-mic-toggle"
+                            title={voiceMicActionLabel}
+                            onclick={handleToggleVoiceListen}>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+                                <path d="M5 10a7 7 0 0 0 14 0"></path>
+                                <line x1="12" y1="17" x2="12" y2="22"></line>
+                                <line x1="8" y1="22" x2="16" y2="22"></line>
+                            </svg>
+                        </button>
+                        <div>
+                            <div class="voice-transcript">{voiceTranscriptDisplay}</div>
+                            <template lwc:if={voiceStatusNote}>
+                                <div class="cell-sub">{voiceStatusNote}</div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="chip-row">
+                        <template for:each={axoSuggestions} for:item="chip">
+                            <button
+                                key={chip.label}
+                                type="button"
+                                class="chip"
+                                data-prompt={chip.prompt}
+                                onclick={handleVoiceChip}>
+                                {chip.label}
+                            </button>
+                        </template>
+                    </div>
+
+                    <template lwc:if={voiceLastReply}>
+                        <div class="copilot-msg msg-bot">
+                            <div class="copilot-hero">
+                                <strong>{voiceLastReply.title}</strong>
+                                <template lwc:if={voiceLastReply.badge}>
+                                    <span class="pill pill-info tabular">{voiceLastReply.badge}</span>
+                                </template>
+                            </div>
+                            <div class="copilot-note">{voiceLastReply.speech}</div>
+                            <template lwc:if={voiceLastReply.actions.length}>
+                                <div class="copilot-actions">
+                                    <template for:each={voiceLastReply.actions} for:item="act">
+                                        <button
+                                            key={act.id}
+                                            type="button"
+                                            class={act.btnClass}
+                                            data-actionid={act.id}
+                                            onclick={handleAssistantAction}>
+                                            {act.label}
+                                        </button>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <footer class="voice-controls">
+                    <button type="button" class="btn btn-xs" onclick={handleToggleVoiceMute}>
+                        {voiceMuteLabel}
+                    </button>
+                    <button type="button" class="btn btn-xs" onclick={handleToggleVoiceListen}>
+                        {voiceMicActionLabel}
+                    </button>
+                    <button type="button" class="btn btn-xs btn-danger" onclick={handleStopVoiceAll}>
+                        Stop
+                    </button>
+                </footer>
+            </section>
+        </template>
+    </div>
+</template>

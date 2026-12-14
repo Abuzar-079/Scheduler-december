@@ -1,0 +1,48 @@
+<messaging:emailTemplate subject="Event Booking Confirmation" recipientType="Contact" relatedToType="Registration_SCH__c">
+<messaging:htmlEmailBody >
+        <html>
+        <body style="font-family: Arial, sans-serif; font-size:14px; color:#333;">
+            <p>Hello,</p>
+
+            <p>Congratulations, {!relatedTo.Customer_Name__c} {!relatedTo.Customer_Lastname__c}! You have successfully booked for the Event {!relatedTo.Event__r.Name}</p>
+
+            <table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse;">
+                <tr>
+                    <td><strong>First Name</strong></td>
+                    <td>{!relatedTo.Customer_Name__c}</td>
+                </tr>
+                <tr>
+                    <td><strong>Last Name</strong></td>
+                    <td>{!relatedTo.Customer_Lastname__c}</td>
+                </tr>
+                <tr>
+                    <td><strong>Email</strong></td>
+                    <td>{!relatedTo.Customer_Email__c}</td>
+                </tr>
+                <tr>
+                    <td><strong>Contact Number</strong></td>
+                    <td>{!relatedTo.Customer_Contact__c}</td>
+                </tr>
+                <tr>
+                    <td><strong>Registration Date</strong></td>
+                    <td><apex:outputText value="{0,date,MMMM d, yyyy}">
+                        <apex:param value="{!relatedTo.Registration_Time__c}" />
+                    </apex:outputText></td>
+                </tr>
+            </table>
+
+            <!-- Conditional example: only show link if Id is present
+            <apex:outputPanel rendered="{!NOT(ISNULL(relatedTo.Id))}">
+                <p style="margin-top: 10px;">
+                    <a href="https://YOUR_INSTANCE.salesforce.com/{!relatedTo.Id}" target="_blank">
+                        View this registration in Salesforce
+                    </a>
+                </p>
+            </apex:outputPanel> -->
+
+            <p>Regards,<br/>
+            Axolt Ltd</p>
+        </body>
+        </html>
+    </messaging:htmlEmailBody>
+</messaging:emailTemplate>

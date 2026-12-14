@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObjectTranslation xmlns="http://soap.sforce.com/2006/04/metadata">
+    <caseValues>
+        <plural>false</plural>
+        <value>이벤트 피드백</value>
+    </caseValues>
+    <nameFieldLabel>이벤트 피드백 이름</nameFieldLabel>
+</CustomObjectTranslation>

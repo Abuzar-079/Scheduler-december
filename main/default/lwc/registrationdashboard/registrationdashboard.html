@@ -1,0 +1,108 @@
+<template>
+    <div class="rd-wrap">
+
+        <template if:true={isLoading}>
+            <lightning-spinner alternative-text="Loading dashboard" size="medium"></lightning-spinner>
+        </template>
+
+        <template if:true={hasData}>
+            <div class="rd-header">
+                <h2 class="rd-title">Welcome back, {dashboard.customerName}!</h2>
+                <div class="rd-summary-row">
+                    <div class="rd-summary-card">
+                        <div class="rd-summary-value">{dashboard.totalRegistrations}</div>
+                        <div class="rd-summary-label">Events</div>
+                    </div>
+                    <div class="rd-summary-card">
+                        <div class="rd-summary-value">{dashboard.totalDaysAttended}</div>
+                        <div class="rd-summary-label">Days Attended</div>
+                    </div>
+                    <div class="rd-summary-card rd-highlight">
+                        <div class="rd-summary-value">🔥 {dashboard.bestCurrentStreak}</div>
+                        <div class="rd-summary-label">Best Streak</div>
+                    </div>
+                </div>
+            </div>
+
+            <template for:each={dashboard.registrations} for:item="reg">
+                <div class="rd-reg-card" key={reg.registrationId}>
+                    <div class="rd-reg-header">
+                        <div>
+                            <p class="rd-event-name">{reg.eventName}</p>
+                            <p class="rd-reg-number">Reg #{reg.registrationNumber}</p>
+                        </div>
+                        <div class="rd-streak-badge">🔥 {reg.currentStreak}</div>
+                    </div>
+
+                    <div class="rd-progress-row">
+                        <div class="rd-progress-track">
+                            <div class="rd-progress-fill" style={reg.progressStyle}></div>
+                        </div>
+                        <span class="rd-progress-label">{reg.daysAttended}/{reg.scheduledSoFar} days ({reg.attendancePct}%)</span>
+                    </div>
+
+                    <template if:true={reg.badges.length}>
+                        <div class="rd-badges-row">
+                            <template for:each={reg.badges} for:item="badge">
+                                <span key={badge.label} class={badge.cssClass}>
+                                    <lightning-icon icon-name={badge.icon} size="x-small"></lightning-icon>
+                                    <span class="rd-badge-label">{badge.label}</span>
+                                </span>
+                            </template>
+                        </div>
+                    </template>
+
+                    <!-- Post-event survey: always available once registered -->
+                    <div class="rd-survey-block">
+                        <template if:true={reg.showSurvey}>
+                            <p class="rd-survey-title">How was {reg.eventName}?</p>
+                            <div class="rd-stars">
+                                <template for:each={reg.stars} for:item="star">
+                                    <span
+                                        key={star.key}
+                                        class={star.cssClass}
+                                        data-regid={reg.registrationId}
+                                        data-rating={star.value}
+                                        onclick={handleStarClick}
+                                    >★</span>
+                                </template>
+                            </div>
+                            <textarea
+                                class="rd-survey-textarea"
+                                data-regid={reg.registrationId}
+                                placeholder="Any comments? (optional)"
+                            ></textarea>
+                            <template if:true={reg.surveyError}>
+                                <p class="rd-survey-error">{reg.surveyError}</p>
+                            </template>
+                            <button
+                                class="rd-survey-submit"
+                                data-regid={reg.registrationId}
+                                onclick={handleSubmitFeedback}
+                                disabled={reg.isSubmittingFeedback}
+                            >
+                                <template if:false={reg.isSubmittingFeedback}>Submit feedback</template>
+                                <template if:true={reg.isSubmittingFeedback}>Submitting...</template>
+                            </button>
+                        </template>
+                        <template if:false={reg.showSurvey}>
+                            <div class="rd-survey-done">
+                                <span class="rd-survey-done-label">✓ Thanks for your feedback</span>
+                                <span class="rd-survey-done-rating">{reg.existingRating}/5</span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
+        </template>
+
+        <template if:true={hasError}>
+            <p class="rd-error">{errorMessage}</p>
+        </template>
+
+        <template if:true={hasEmptyState}>
+            <p class="rd-empty">No registrations found yet.</p>
+        </template>
+
+    </div>
+</template>

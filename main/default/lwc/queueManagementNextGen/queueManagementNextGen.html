@@ -1,0 +1,810 @@
+<template>
+    <div class="nx-page">
+        <template lwc:if={isLoading}>
+            <div class="ax-loader-bar" aria-label="Loading queue management"></div>
+        </template>
+
+        <!-- 4-Card Joined KPI Strip -->
+        <section class="kpis" aria-label="Queue management summary">
+            <button type="button" class="kpi" data-tab="desk" onclick={handleTabSwitch}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-amber"></span>
+                    <span class="kpi-label">Waiting List</span>
+                </div>
+                <div class="kpi-val tabular">{waitingCount}</div>
+                <div class="kpi-sub">{waitingKpiSub}</div>
+            </button>
+
+            <button type="button" class="kpi" data-tab="desk" onclick={handleTabSwitch}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-blue"></span>
+                    <span class="kpi-label">Booked Registrations</span>
+                </div>
+                <div class="kpi-val tabular">{bookedCount}</div>
+                <div class="kpi-sub">{activeDateFilterLabel}</div>
+            </button>
+
+            <button type="button" class="kpi" onclick={toggleFilters}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-navy"></span>
+                    <span class="kpi-label">Active Location</span>
+                </div>
+                <div class="kpi-val" title={locationDisplayName}>{locationDisplayName}</div>
+                <div class="kpi-sub">{locationKpiSub}</div>
+            </button>
+
+            <button type="button" class="kpi" data-value="Todays Appointments" onclick={handleDateChipClick}>
+                <div class="kpi-head">
+                    <span class="kpi-swatch swatch-green"></span>
+                    <span class="kpi-label">Checked In Today</span>
+                </div>
+                <div class="kpi-val tabular">{checkedInTodayCount}</div>
+                <div class="kpi-sub">{checkedInKpiSub}</div>
+            </button>
+        </section>
+
+        <!-- Queue Desk Toolbar & Action Bar -->
+        <div class="tabs-actions-bar desk-toolbar">
+            <div class="desk-toolbar-left">
+                <div class="panel-icon panel-icon-blue" aria-hidden="true">
+                    <lightning-icon icon-name="utility:people" size="x-small"></lightning-icon>
+                </div>
+                <div class="desk-toolbar-copy">
+                    <div class="desk-toolbar-title-row">
+                        <h2 class="desk-toolbar-title">Queue Desk</h2>
+                        <span class="pill pill-info tabular">{totalDeskRecords} total</span>
+                    </div>
+                    <div class="desk-toolbar-sub">Manage walk-in check-ins, waiting queue &amp; booked registrations</div>
+                </div>
+            </div>
+
+            <div class="tabs-actions-right">
+                <button type="button" class="btn btn-sm" data-action="toggle-filters" onclick={toggleFilters}>
+                    <lightning-icon icon-name="utility:filterList" size="xx-small"></lightning-icon>
+                    <span>{filterToggleLabel}</span>
+                    <template lwc:if={activeFilterCount}>
+                        <span class="tab-count-pill tabular">{activeFilterCount}</span>
+                    </template>
+                </button>
+                <button type="button" class="btn btn-sm" data-action="export-csv" onclick={handleExportCsv} disabled={disableExport}>
+                    <lightning-icon icon-name="utility:download" size="xx-small"></lightning-icon>
+                    <span>Export CSV</span>
+                </button>
+                <button type="button" class="btn btn-sm" data-action="refresh" onclick={handleRefreshAll} disabled={isLoading}>
+                    <lightning-icon icon-name="utility:refresh" size="xx-small"></lightning-icon>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== TAB 1: QUEUE DESK ==================== -->
+        <template lwc:if={isDeskTab}>
+            <!-- Collapsible Scope Filter Drawer -->
+            <template lwc:if={showFilters}>
+                <section class="filters-drawer" aria-label="Queue scope filters">
+                    <!-- Location Filter -->
+                    <div class="field">
+                        <label class="field-label">Location</label>
+                        <div class="lookup-rel">
+                            <template lwc:if={locId}>
+                                <div class="lookup-selected">
+                                    <span class="lookup-selected-text">{filterLocationLabel}</span>
+                                    <button type="button" class="lookup-clear-btn" data-lookup="filterLocation" onclick={handleClearLookup} aria-label="Clear location">✕</button>
+                                </div>
+                            </template>
+                            <template lwc:else>
+                                <div class="icon-input-box">
+                                    <lightning-icon icon-name="utility:checkin" size="xx-small"></lightning-icon>
+                                    <input
+                                        type="search"
+                                        data-lookup="filterLocation"
+                                        placeholder="Search location..."
+                                        value={filterLocationSearch}
+                                        onfocus={handleLookupFocus}
+                                        oninput={handleLookupInput}
+                                        onblur={handleLookupBlur} />
+                                </div>
+                                <template lwc:if={showFilterLocationDropdown}>
+                                    <div class="lookup-dropdown" role="listbox">
+                                        <template lwc:if={isLookupLoading}>
+                                            <div class="lookup-empty">Searching...</div>
+                                        </template>
+                                        <template lwc:elseif={filterLocationResults.length}>
+                                            <template for:each={filterLocationResults} for:item="item">
+                                                <button
+                                                    key={item.Id}
+                                                    type="button"
+                                                    class="lookup-item"
+                                                    data-lookup="filterLocation"
+                                                    data-id={item.Id}
+                                                    data-name={item.Name}
+                                                    onmousedown={handleLookupSelect}>
+                                                    <span>{item.Name}</span>
+                                                </button>
+                                            </template>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="lookup-empty">No locations found</div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Service Filter -->
+                    <div class="field">
+                        <label class="field-label">Service</label>
+                        <div class="lookup-rel">
+                            <template lwc:if={filterServiceId}>
+                                <div class="lookup-selected">
+                                    <span class="lookup-selected-text">{filterServiceLabel}</span>
+                                    <button type="button" class="lookup-clear-btn" data-lookup="filterService" onclick={handleClearLookup} aria-label="Clear service filter">✕</button>
+                                </div>
+                            </template>
+                            <template lwc:else>
+                                <div class="icon-input-box">
+                                    <lightning-icon icon-name="utility:apps" size="xx-small"></lightning-icon>
+                                    <input
+                                        type="search"
+                                        data-lookup="filterService"
+                                        placeholder="Filter by service..."
+                                        value={filterServiceSearch}
+                                        onfocus={handleLookupFocus}
+                                        oninput={handleLookupInput}
+                                        onblur={handleLookupBlur} />
+                                </div>
+                                <template lwc:if={showFilterServiceDropdown}>
+                                    <div class="lookup-dropdown" role="listbox">
+                                        <template lwc:if={isLookupLoading}>
+                                            <div class="lookup-empty">Searching...</div>
+                                        </template>
+                                        <template lwc:elseif={filterServiceResults.length}>
+                                            <template for:each={filterServiceResults} for:item="item">
+                                                <button
+                                                    key={item.Id}
+                                                    type="button"
+                                                    class="lookup-item"
+                                                    data-lookup="filterService"
+                                                    data-id={item.Id}
+                                                    data-name={item.Name}
+                                                    onmousedown={handleLookupSelect}>
+                                                    <span>{item.Name}</span>
+                                                </button>
+                                            </template>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="lookup-empty">No services found</div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- User Filter -->
+                    <div class="field">
+                        <label class="field-label">User / Specialist</label>
+                        <div class="lookup-rel">
+                            <template lwc:if={filterExpertId}>
+                                <div class="lookup-selected">
+                                    <span class="lookup-selected-text">{filterExpertLabel}</span>
+                                    <button type="button" class="lookup-clear-btn" data-lookup="filterUser" onclick={handleClearLookup} aria-label="Clear user filter">✕</button>
+                                </div>
+                            </template>
+                            <template lwc:else>
+                                <div class="icon-input-box">
+                                    <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                                    <input
+                                        type="search"
+                                        data-lookup="filterUser"
+                                        placeholder="Filter by user..."
+                                        value={filterExpertSearch}
+                                        onfocus={handleLookupFocus}
+                                        oninput={handleLookupInput}
+                                        onblur={handleLookupBlur} />
+                                </div>
+                                <template lwc:if={showFilterUserDropdown}>
+                                    <div class="lookup-dropdown" role="listbox">
+                                        <template lwc:if={isLookupLoading}>
+                                            <div class="lookup-empty">Searching...</div>
+                                        </template>
+                                        <template lwc:elseif={filterExpertResults.length}>
+                                            <template for:each={filterExpertResults} for:item="item">
+                                                <button
+                                                    key={item.Id}
+                                                    type="button"
+                                                    class="lookup-item"
+                                                    data-lookup="filterUser"
+                                                    data-id={item.Id}
+                                                    data-name={item.Name}
+                                                    onmousedown={handleLookupSelect}>
+                                                    <span>{item.Name}</span>
+                                                </button>
+                                            </template>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="lookup-empty">No users found</div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </template>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-sm" onclick={resetScopeFilters}>Reset Filters</button>
+                </section>
+            </template>
+
+            <!-- 3-Column Queue Desk -->
+            <div class="qm-grid">
+                <!-- COLUMN 1: SERVICE REGISTRATION -->
+                <section class="panel" aria-label="Service Registration">
+                    <div class="panel-head">
+                        <div class="panel-head-left">
+                            <div class="panel-icon panel-icon-blue">
+                                <lightning-icon icon-name="utility:new_window" size="x-small"></lightning-icon>
+                            </div>
+                            <div>
+                                <h2 class="panel-title">Service Registration</h2>
+                                <div class="panel-subtitle">Add walk-in guest or update selected registration</div>
+                            </div>
+                        </div>
+                        <span class={formBadgeClass}>{formBadgeLabel}</span>
+                    </div>
+
+                    <div class="panel-body">
+                        <!-- Existing Contact Lookup -->
+                        <div class="form-grid">
+                            <div class="field">
+                                <label class="field-label">
+                                    <span>Existing Contact</span>
+                                    <span class="field-hint">Optional — auto-fills details</span>
+                                </label>
+                                <div class="lookup-rel">
+                                    <template lwc:if={selectedContactId}>
+                                        <div class="lookup-selected">
+                                            <span class="lookup-selected-text">{formContactLabel}</span>
+                                            <button type="button" class="lookup-clear-btn" data-lookup="formContact" onclick={handleClearLookup} aria-label="Clear selected contact">✕</button>
+                                        </div>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="icon-input-box">
+                                            <lightning-icon icon-name="utility:contact" size="xx-small"></lightning-icon>
+                                            <input
+                                                type="search"
+                                                data-lookup="formContact"
+                                                placeholder="Search contact by name, email, or phone..."
+                                                value={formContactSearch}
+                                                onfocus={handleLookupFocus}
+                                                oninput={handleLookupInput}
+                                                onblur={handleLookupBlur} />
+                                        </div>
+                                        <template lwc:if={showFormContactDropdown}>
+                                            <div class="lookup-dropdown" role="listbox">
+                                                <template lwc:if={isLookupLoading}>
+                                                    <div class="lookup-empty">Searching...</div>
+                                                </template>
+                                                <template lwc:elseif={formContactResults.length}>
+                                                    <template for:each={formContactResults} for:item="item">
+                                                        <button
+                                                            key={item.Id}
+                                                            type="button"
+                                                            class="lookup-item lookup-item-stack"
+                                                            data-lookup="formContact"
+                                                            data-id={item.Id}
+                                                            data-name={item.Name}
+                                                            onmousedown={handleLookupSelect}>
+                                                            <span class="lookup-item-title">{item.Name}</span>
+                                                            <template lwc:if={item.meta}>
+                                                                <span class="lookup-item-meta">{item.meta}</span>
+                                                            </template>
+                                                        </button>
+                                                    </template>
+                                                </template>
+                                                <template lwc:else>
+                                                    <div class="lookup-empty">No contacts found</div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-grid cols-2">
+                            <!-- Service Lookup -->
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>Service</span></label>
+                                <div class="lookup-rel">
+                                    <template lwc:if={setServiceID}>
+                                        <div class="lookup-selected">
+                                            <span class="lookup-selected-text">{formServiceLabel}</span>
+                                            <button type="button" class="lookup-clear-btn" data-lookup="formService" onclick={handleClearLookup} aria-label="Clear service">✕</button>
+                                        </div>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="icon-input-box">
+                                            <lightning-icon icon-name="utility:apps" size="xx-small"></lightning-icon>
+                                            <input
+                                                type="search"
+                                                data-lookup="formService"
+                                                placeholder="Search service..."
+                                                value={formServiceSearch}
+                                                onfocus={handleLookupFocus}
+                                                oninput={handleLookupInput}
+                                                onblur={handleLookupBlur} />
+                                        </div>
+                                        <template lwc:if={showFormServiceDropdown}>
+                                            <div class="lookup-dropdown" role="listbox">
+                                                <template lwc:if={isLookupLoading}>
+                                                    <div class="lookup-empty">Searching...</div>
+                                                </template>
+                                                <template lwc:elseif={formServiceResults.length}>
+                                                    <template for:each={formServiceResults} for:item="item">
+                                                        <button
+                                                            key={item.Id}
+                                                            type="button"
+                                                            class="lookup-item"
+                                                            data-lookup="formService"
+                                                            data-id={item.Id}
+                                                            data-name={item.Name}
+                                                            onmousedown={handleLookupSelect}>
+                                                            <span>{item.Name}</span>
+                                                        </button>
+                                                    </template>
+                                                </template>
+                                                <template lwc:else>
+                                                    <div class="lookup-empty">No services found</div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- User Lookup -->
+                            <div class="field">
+                                <label class="field-label"><span><span class="req">*</span>User</span></label>
+                                <div class="lookup-rel">
+                                    <template lwc:if={setExpert}>
+                                        <div class="lookup-selected">
+                                            <span class="lookup-selected-text">{formExpertLabel}</span>
+                                            <button type="button" class="lookup-clear-btn" data-lookup="formUser" onclick={handleClearLookup} aria-label="Clear user">✕</button>
+                                        </div>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="icon-input-box">
+                                            <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                                            <input
+                                                type="search"
+                                                data-lookup="formUser"
+                                                placeholder="Search user..."
+                                                value={formExpertSearch}
+                                                onfocus={handleLookupFocus}
+                                                oninput={handleLookupInput}
+                                                onblur={handleLookupBlur} />
+                                        </div>
+                                        <template lwc:if={showFormUserDropdown}>
+                                            <div class="lookup-dropdown" role="listbox">
+                                                <template lwc:if={isLookupLoading}>
+                                                    <div class="lookup-empty">Searching...</div>
+                                                </template>
+                                                <template lwc:elseif={formExpertResults.length}>
+                                                    <template for:each={formExpertResults} for:item="item">
+                                                        <button
+                                                            key={item.Id}
+                                                            type="button"
+                                                            class="lookup-item"
+                                                            data-lookup="formUser"
+                                                            data-id={item.Id}
+                                                            data-name={item.Name}
+                                                            onmousedown={handleLookupSelect}>
+                                                            <span>{item.Name}</span>
+                                                        </button>
+                                                    </template>
+                                                </template>
+                                                <template lwc:else>
+                                                    <div class="lookup-empty">No users found</div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- First Name -->
+                            <div class="field">
+                                <label class="field-label" for="qm-first-name"><span><span class="req">*</span>First Name</span></label>
+                                <input
+                                    id="qm-first-name"
+                                    type="text"
+                                    class="nx-input"
+                                    name="firstName"
+                                    placeholder="First name"
+                                    value={queueRecord.firstName}
+                                    oninput={handleInputChange} />
+                            </div>
+
+                            <!-- Last Name -->
+                            <div class="field">
+                                <label class="field-label" for="qm-last-name"><span><span class="req">*</span>Last Name</span></label>
+                                <input
+                                    id="qm-last-name"
+                                    type="text"
+                                    class="nx-input"
+                                    name="lastName"
+                                    placeholder="Last name"
+                                    value={queueRecord.lastName}
+                                    oninput={handleInputChange} />
+                            </div>
+                        </div>
+
+                        <div class="form-grid">
+                            <!-- Email -->
+                            <div class="field">
+                                <label class="field-label" for="qm-email"><span><span class="req">*</span>Email</span></label>
+                                <input
+                                    id="qm-email"
+                                    type="email"
+                                    class="nx-input"
+                                    name="email"
+                                    placeholder="name@company.com"
+                                    value={queueRecord.email}
+                                    oninput={handleInputChange} />
+                            </div>
+
+                            <!-- Phone -->
+                            <div class="field">
+                                <label class="field-label" for="qm-phone"><span><span class="req">*</span>Phone</span></label>
+                                <input
+                                    id="qm-phone"
+                                    type="tel"
+                                    class="nx-input"
+                                    name="phone"
+                                    placeholder="(555) 123-4567"
+                                    value={queueRecord.phone}
+                                    oninput={handleInputChange} />
+                            </div>
+
+                            <!-- Start Time (Split Date & Time) -->
+                            <div class="field">
+                                <div class="field-label">
+                                    <span>Start Time (Optional for Walk-In)</span>
+                                    <div>
+                                        <button type="button" class="inline-link-btn" onclick={handleSetStartNow}>Set Now</button>
+                                        <template lwc:if={queueRecord.startTime}>
+                                            <button type="button" class="inline-link-btn" onclick={handleClearStartTime}>Clear</button>
+                                        </template>
+                                    </div>
+                                </div>
+                                <div class="dt-pair">
+                                    <div>
+                                        <label class="dt-sub-label" for="qm-start-date">Date</label>
+                                        <input
+                                            id="qm-start-date"
+                                            type="date"
+                                            class="nx-input"
+                                            data-part="date"
+                                            value={startDatePart}
+                                            onchange={handleStartDateTimePart} />
+                                    </div>
+                                    <div>
+                                        <label class="dt-sub-label" for="qm-start-time">Time</label>
+                                        <input
+                                            id="qm-start-time"
+                                            type="time"
+                                            class="nx-input"
+                                            data-part="time"
+                                            value={startTimePart}
+                                            onchange={handleStartDateTimePart} />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-sm" data-action="clear-form" onclick={handleClear}>Clear</button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                data-action="check-in"
+                                disabled={isCheckInDisabled}
+                                onclick={handleCheckIn}>
+                                {checkInLabel}
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- COLUMN 2: WAITING LIST -->
+                <section class="panel" aria-label="Waiting List">
+                    <div class="panel-head">
+                        <div class="panel-head-left">
+                            <div class="panel-icon panel-icon-green">
+                                <lightning-icon icon-name="utility:clock" size="x-small"></lightning-icon>
+                            </div>
+                            <div>
+                                <h2 class="panel-title">Waiting List</h2>
+                                <div class="panel-subtitle">Click a token card to schedule or update</div>
+                            </div>
+                        </div>
+                        <span class="pill pill-info tabular">{waitingCount}</span>
+                    </div>
+
+                    <div class="list-toolbar">
+                        <div class="icon-input-box">
+                            <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                            <input
+                                type="search"
+                                placeholder="Filter waiting list by name, token, phone..."
+                                value={waitingSearchTerm}
+                                oninput={handleWaitingSearchChange} />
+                        </div>
+                    </div>
+
+                    <div class="scroll-list">
+                        <template lwc:if={noLocationSelected}>
+                            <div class="nx-empty">
+                                <h3>Please select a location</h3>
+                                <p>Open Filter Scope above and choose an active Location to load the waiting list.</p>
+                            </div>
+                        </template>
+                        <template lwc:elseif={hasWaitingItems}>
+                            <template for:each={decoratedWaitingItems} for:item="record">
+                                <article
+                                    key={record.id}
+                                    class={record.cssClass}
+                                    data-id={record.id}
+                                    onclick={handleRecordSelect}>
+                                    <div class="card-top">
+                                        <div class="card-identity">
+                                            <div class="monogram-badge" style={record.badgeStyle}>{record.tokenLabel}</div>
+                                            <div>
+                                                <div class="card-name">{record.fullName}</div>
+                                                <a
+                                                    href={record.recordUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="record-link tabular"
+                                                    data-id={record.id}
+                                                    title="Open registration record in new tab"
+                                                    onclick={handleOpenRecord}>
+                                                    <span>{record.refDisplay}</span>
+                                                    <lightning-icon icon-name="utility:new_window" size="xx-small"></lightning-icon>
+                                                </a>
+                                            </div>
+                                        </div>
+                                        <span class="pill pill-warn tabular">{record.waitDuration}</span>
+                                    </div>
+
+                                    <div class="card-meta-grid">
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:call" size="xx-small"></lightning-icon>
+                                            <span>{record.phone}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:email" size="xx-small"></lightning-icon>
+                                            <span title={record.email}>{record.email}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:apps" size="xx-small"></lightning-icon>
+                                            <span title={record.serviceDisplay}>{record.serviceDisplay}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                                            <span title={record.userDisplay}>{record.userDisplay}</span>
+                                        </div>
+                                    </div>
+                                </article>
+                            </template>
+                        </template>
+                        <template lwc:else>
+                            <div class="nx-empty">
+                                <h3>Waiting list is clear</h3>
+                                <p>New walk-in check-ins without a scheduled slot will appear here.</p>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+
+                <!-- COLUMN 3: BOOKED REGISTRATIONS -->
+                <section class="panel" aria-label="Booked Registrations">
+                    <div class="panel-head">
+                        <div class="panel-head-left">
+                            <div class="panel-icon panel-icon-purple">
+                                <lightning-icon icon-name="utility:event" size="x-small"></lightning-icon>
+                            </div>
+                            <div>
+                                <h2 class="panel-title">Booked Registration</h2>
+                                <div class="panel-subtitle">Search, update status or click to edit</div>
+                            </div>
+                        </div>
+                        <span class="pill pill-info tabular">{bookedCount}</span>
+                    </div>
+
+                    <div class="list-toolbar">
+                        <div class="search-row">
+                            <div class="icon-input-box">
+                                <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                                <input
+                                    type="search"
+                                    placeholder="Search by Name/Number/Email"
+                                    value={searchFilterBy}
+                                    oninput={handleSearchChange}
+                                    onkeyup={handleSearchKeyup} />
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" data-action="find-booked" onclick={handleFind}>
+                                Find
+                            </button>
+                        </div>
+
+                        <div class="chip-row" role="group" aria-label="Booked date filter">
+                            <template for:each={dateFilterChips} for:item="chip">
+                                <button
+                                    key={chip.value}
+                                    type="button"
+                                    class={chip.cssClass}
+                                    data-value={chip.value}
+                                    onclick={handleDateChipClick}>
+                                    {chip.label}
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="scroll-list">
+                        <template lwc:if={hasRegistrations}>
+                            <template for:each={decoratedBookedItems} for:item="record">
+                                <article
+                                    key={record.id}
+                                    class={record.cssClass}
+                                    data-id={record.id}
+                                    onclick={handleEditRecordSelect}>
+                                    <div class="card-top">
+                                        <div class="card-identity">
+                                            <div class="monogram-badge" style={record.badgeStyle}>{record.initials}</div>
+                                            <div>
+                                                <div class="card-name">{record.fullName}</div>
+                                                <a
+                                                    href={record.recordUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="record-link tabular"
+                                                    data-id={record.id}
+                                                    title="Open registration record in new tab"
+                                                    onclick={handleOpenRecord}>
+                                                    <span>{record.Name}</span>
+                                                    <lightning-icon icon-name="utility:new_window" size="xx-small"></lightning-icon>
+                                                </a>
+                                            </div>
+                                        </div>
+                                        <span class="pill pill-success">{record.statusLabel}</span>
+                                    </div>
+
+                                    <div class="card-meta-grid">
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:call" size="xx-small"></lightning-icon>
+                                            <span>{record.Customer_Contact__c}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:email" size="xx-small"></lightning-icon>
+                                            <span title={record.Customer_Email__c}>{record.Customer_Email__c}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:apps" size="xx-small"></lightning-icon>
+                                            <span title={record.serviceDisplay}>{record.serviceDisplay}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                                            <span title={record.userDisplay}>{record.userDisplay}</span>
+                                        </div>
+                                        <template lwc:if={record.hasMember}>
+                                            <div class="meta-item">
+                                                <lightning-icon icon-name="utility:id" size="xx-small"></lightning-icon>
+                                                <span>{record.memberName}</span>
+                                            </div>
+                                        </template>
+                                    </div>
+
+                                    <template lwc:if={record.Registration_Time__c}>
+                                        <div class="card-time-row">
+                                            <lightning-icon icon-name="utility:clock" size="xx-small"></lightning-icon>
+                                            <lightning-formatted-date-time
+                                                value={record.Registration_Time__c}
+                                                year="numeric"
+                                                month="short"
+                                                day="2-digit"
+                                                weekday="short"
+                                                hour="2-digit"
+                                                minute="2-digit"
+                                                time-zone-name="short"
+                                                time-zone={userTimeZone}>
+                                            </lightning-formatted-date-time>
+                                        </div>
+                                    </template>
+
+                                    <div class="card-actions-bar">
+                                        <button
+                                            type="button"
+                                            class="btn btn-xs"
+                                            data-id={record.id}
+                                            data-action="open-record"
+                                            onclick={handleOpenRecord}>
+                                            Open
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-xs"
+                                            data-id={record.id}
+                                            data-status="Completed"
+                                            onclick={handleStatusActionClick}>
+                                            Completed
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-xs"
+                                            data-id={record.id}
+                                            data-status="No Show"
+                                            onclick={handleStatusActionClick}>
+                                            No Show
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-xs btn-danger"
+                                            data-id={record.id}
+                                            data-status="Cancelled"
+                                            onclick={handleStatusActionClick}>
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </article>
+                            </template>
+                        </template>
+                        <template lwc:else>
+                            <div class="nx-empty">
+                                <h3>No booked registrations found</h3>
+                                <p>Try another search term or switch the appointment timeframe filter.</p>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+            </div>
+        </template>
+
+        <!-- ==================== TAB 2: EXPERT WORKBENCH ==================== -->
+        <!--<template lwc:if={isWorkbenchTab}>
+            <c-queue-expert-next-gen embedded onreschedule={handleWorkbenchReschedule}></c-queue-expert-next-gen>
+        </template>-->
+
+        <!-- CANCELLATION MODAL -->
+        <template lwc:if={showCancelModal}>
+            <div class="nx-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qm-cancel-modal-title">
+                <div class="nx-modal">
+                    <div class="nx-modal-head">
+                        <h3 id="qm-cancel-modal-title" class="nx-modal-title">Cancel Registration</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={handleCloseModal}>✕</button>
+                    </div>
+                    <div class="nx-modal-body">
+                        <div class="field">
+                            <label class="field-label" for="qm-cancel-reason">Cancellation Reason</label>
+                            <select
+                                id="qm-cancel-reason"
+                                data-id="cancel-reason"
+                                class="nx-select"
+                                onchange={handleCancellationReasonChange}>
+                                <template for:each={cancellationReasonOptions} for:item="opt">
+                                    <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm" onclick={handleCloseModal}>Close</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-action="confirm-cancel" onclick={handleConfirmCancel}>Confirm</button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+</template>

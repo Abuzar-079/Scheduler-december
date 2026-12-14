@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Total_Maximum_Registrations__c</fullName>
+    <label>Total Maximum Registrations</label>
+    <summarizedField>Event_Zone__c.Maximum_Registrations__c</summarizedField>
+    <summaryForeignKey>Event_Zone__c.Event__c</summaryForeignKey>
+    <summaryOperation>sum</summaryOperation>
+    <trackTrending>false</trackTrending>
+    <type>Summary</type>
+</CustomField>

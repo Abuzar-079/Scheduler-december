@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Expert_Event</fullName>
+    <active>true</active>
+    <label>Resource Event</label>
+    <picklistValues>
+        <picklist>Booked_Current_Status__c</picklist>
+        <values>
+            <fullName>Completed</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>InProgress</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>NotInProgress</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Cancellation_Reasons__c</picklist>
+        <values>
+            <fullName>Cancel Application %28I no longer need assistance%2Fservice%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Child Care %28I do not have anyone to care for my kids%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Emergency %28I have a family emergency%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Job Search %28I have a job interview%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Medical %28I am sick%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Not Available %28I have another appointment%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>School %28I am attending school%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Transportation %28I do not have transportation%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Weather %28I cannot attend due to bad weather%29</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Work %28I am working%29</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Category_of_registration__c</picklist>
+        <values>
+            <fullName>--None--</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Value 1</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Value 2</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Customer_Status__c</picklist>
+        <values>
+            <fullName>Attended</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Booked</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Not Attended</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Customer_Type__c</picklist>
+        <values>
+            <fullName>Business</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Consumer</fullName>
+            <default>true</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Dietary_Requirements__c</picklist>
+        <values>
+            <fullName>Halal</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Vegan</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Meeting_Status__c</picklist>
+        <values>
+            <fullName>Fully resolved</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Partially resolved</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Un Resolved</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Meeting_Type__c</picklist>
+        <values>
+            <fullName>Cisco Webex</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>GoToMeeting</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Hangout Meet</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>MicroSoft Teams</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Twilio</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Zoom</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Registration_Type__c</picklist>
+        <values>
+            <fullName>Online</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Over the phone</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Walk in</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Special_Needs__c</picklist>
+        <values>
+            <fullName>Hearing challenges</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Low vision</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Status__c</picklist>
+        <values>
+            <fullName>Blocked</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Booked</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Break</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Cancelled</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Checked In</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Checked Out</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Completed</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Follow Up</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Invited</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Lunch Hour</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>No Show</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Not Available</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>On Waitlist</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Reserve</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Session timeout</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Waiting</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Sub_Type__c</picklist>
+        <values>
+            <fullName>Default</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+</RecordType>

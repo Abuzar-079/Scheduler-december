@@ -1,0 +1,24 @@
+/* eslint-disable */
+.slds-notify {
+    margin: 1rem 0;
+}
+.slds-card-extra {
+    width: 100%;
+    border-radius: 15px;
+    border: 1px solid #ddd;
+}
+.card-shadow {
+    border-radius: 8px;
+}
+.fade-out {
+    animation: hideToast 5s forwards;
+}
+
+@keyframes hideToast {
+    0% { opacity: 1; }
+    85% { opacity: 1; }
+    100% {
+        opacity: 0;
+        visibility: hidden;
+    }
+}

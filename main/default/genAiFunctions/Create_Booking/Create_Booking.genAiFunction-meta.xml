@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenAiFunction xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Books one or more attendees into an event slot. Only call this after the user has explicitly confirmed all details — never call it speculatively.</description>
+    <invocationTarget>CreateBookingAction</invocationTarget>
+    <invocationTargetType>apex</invocationTargetType>
+    <isConfirmationRequired>false</isConfirmationRequired>
+    <isIncludeInProgressIndicator>true</isIncludeInProgressIndicator>
+    <masterLabel>Create Booking</masterLabel>
+    <progressIndicatorMessage>Creating Registration/s...</progressIndicatorMessage>
+</GenAiFunction>

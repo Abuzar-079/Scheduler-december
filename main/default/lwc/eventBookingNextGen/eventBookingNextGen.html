@@ -1,0 +1,1420 @@
+<template>
+    <div class="nx-page">
+        <template lwc:if={isLoading}>
+            <div class="ax-loader-bar" aria-label="Loading event workspace"></div>
+        </template>
+
+        <!-- Joined 4-Card KPI Strip (usersShiftMatchNextGen executive shell) -->
+        <section class="kpis" aria-label="Event summary KPIs">
+            <button type="button" class={kpiEventsClass} data-kpi="events" onclick={handleKpiClick}>
+                <div class="kpi-top">
+                    <span class="kpi-label">Upcoming Events</span>
+                    <span class="kpi-swatch swatch-cobalt"></span>
+                </div>
+                <div class="kpi-val tabular">{totalEventsCount}</div>
+                <div class="kpi-sub">{todaysEventsCount} today · {thisWeeksEventsCount} this week</div>
+            </button>
+
+            <button type="button" class={kpiCapacityClass} data-kpi="capacity" onclick={handleKpiClick}>
+                <div class="kpi-top">
+                    <span class="kpi-label">Open Capacity</span>
+                    <span class="kpi-swatch swatch-teal"></span>
+                </div>
+                <div class="kpi-val tabular">{totalOpenSpots}</div>
+                <div class="kpi-sub">{openEventsCount} open events · {waitlistEnabledCount} waitlisted</div>
+            </button>
+
+            <button type="button" class={kpiDeskClass} data-kpi="desk" onclick={handleKpiClick}>
+                <div class="kpi-top">
+                    <span class="kpi-label">Desk &amp; Check-Ins</span>
+                    <span class="kpi-swatch swatch-violet"></span>
+                </div>
+                <div class="kpi-val tabular">{deskCheckedInDisplay}</div>
+                <div class="kpi-sub">{deskSubLabel}</div>
+            </button>
+
+            <button type="button" class={kpiAttendanceClass} data-kpi="attendance" onclick={handleKpiClick}>
+                <div class="kpi-top">
+                    <span class="kpi-label">Attendance Rate</span>
+                    <span class="kpi-swatch swatch-amber"></span>
+                </div>
+                <div class="kpi-val tabular">{attendanceRateDisplay}</div>
+                <div class="kpi-sub">{attendanceSubLabel}</div>
+            </button>
+        </section>
+
+        <!-- Primary Workspace Tabs + Right Action Bar -->
+        <nav class="tabs-bar" aria-label="Workspace sections">
+            <div class="tabs">
+                <button type="button" class={tabDiscoverClass} data-tab="discover" onclick={handleTabSwitch}>
+                    <span>Discover &amp; Book</span>
+                    <span class="tab-count tabular">{totalEventsCount}</span>
+                </button>
+                <button type="button" class={tabDeskClass} data-tab="desk" onclick={handleTabSwitch}>
+                    <span>Registrations &amp; Desk</span>
+                    <span class="tab-count tabular">{deskTotalDisplay}</span>
+                </button>
+                <button type="button" class={tabAttendanceClass} data-tab="attendance" onclick={handleTabSwitch}>
+                    <span>Attendance &amp; QR</span>
+                    <span class="tab-count tabular">{attendanceRateDisplay}</span>
+                </button>
+                <button type="button" class={tabClientsClass} data-tab="clients" onclick={handleTabSwitch}>
+                    <span>Client Intake</span>
+                </button>
+            </div>
+
+            <div class="tab-right-actions">
+                <button type="button" class="btn btn-sm" onclick={handleExportActiveCsv} disabled={disableHeaderExport}>
+                    Export CSV
+                </button>
+                <button type="button" class="btn btn-sm btn-axo" data-action="open-assistant" onclick={handleOpenAssistant}>
+                    ✦ Event Assistant
+                </button>
+                <button type="button" class="btn btn-sm" onclick={handleRefreshWorkspace} disabled={isLoading}>
+                    Refresh
+                </button>
+            </div>
+        </nav>
+
+        <!-- Inline Error Alert -->
+        <template lwc:if={bannerError}>
+            <div class="nx-banner nx-banner-error" role="alert">
+                <span>{bannerError}</span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick={clearBannerError}>Dismiss</button>
+            </div>
+        </template>
+
+        <!-- MAIN WORKSPACE PANEL -->
+        <section class="panel">
+            <!-- ================= TAB 1: DISCOVER & BOOK ================= -->
+            <template lwc:if={isDiscoverTab}>
+                <template lwc:if={isCatalogView}>
+                    <div class="toolbar">
+                        <div class="toolbar-left">
+                            <div class="search-box">
+                                <input
+                                    type="search"
+                                    class="nx-input"
+                                    placeholder="Search events, venue, or type..."
+                                    value={filterName}
+                                    oninput={handleSearchEvents} />
+                            </div>
+                            <button type="button" class="btn btn-sm" onclick={toggleScopeFilters}>
+                                {filterToggleLabel}
+                            </button>
+                        </div>
+                        <div class="toolbar-right">
+                            <div class="seg" role="group" aria-label="View mode">
+                                <button type="button" class={gridViewClass} data-view="grid" onclick={handleViewChange}>Grid</button>
+                                <button type="button" class={listViewClass} data-view="list" onclick={handleViewChange}>List</button>
+                                <button type="button" class={calViewClass} data-view="calendar" onclick={handleViewChange}>Calendar</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <template lwc:if={showFilterDrawer}>
+                        <div class="filters-drawer">
+                            <div class="field">
+                                <label for="fltLocation">Location</label>
+                                <select id="fltLocation" class="nx-select" onchange={handleLocationFilterChange}>
+                                    <option value="">All Locations</option>
+                                    <template for:each={locationOptions} for:item="loc">
+                                        <option key={loc.value} value={loc.value} selected={loc.selected}>{loc.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="fltType">Event Type</label>
+                                <select id="fltType" class="nx-select" onchange={handleTypeFilterChange}>
+                                    <option value="">All Event Types</option>
+                                    <template for:each={eventTypeOptions} for:item="tp">
+                                        <option key={tp.value} value={tp.value} selected={tp.selected}>{tp.label}</option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="field-actions">
+                                <button type="button" class="btn btn-sm" onclick={handleClearAllFilters}>Clear Filters</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div class="legendbar">
+                        <div class="chip-row" role="group" aria-label="Event timeframe">
+                            <template for:each={periodChips} for:item="p">
+                                <button key={p.id} type="button" class={p.cssClass} data-period={p.id} onclick={handlePeriodClick}>
+                                    <span>{p.label}</span>
+                                    <span class="mini-cnt tabular">{p.count}</span>
+                                </button>
+                            </template>
+                        </div>
+
+                        <div class="chip-row" role="group" aria-label="Quick event filters">
+                            <template for:each={quickAttributeChips} for:item="q">
+                                <button key={q.id} type="button" class={q.cssClass} data-qf={q.id} onclick={handleQuickFilterClick}>
+                                    <span>{q.label}</span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- GRID VIEW -->
+                    <template lwc:if={isGridView}>
+                        <template lwc:if={hasFilteredEvents}>
+                            <div class="events-grid">
+                                <template for:each={decoratedEvents} for:item="evt">
+                                    <article key={evt.id} class="evt-card" style={evt.stripeStyle}>
+                                        <div class="evt-banner">
+                                            <div class="evt-banner-top">
+                                                <div class="evt-id-cluster">
+                                                    <div class="event-initials-badge pop-card" style={evt.badgeStyle} title={evt.initialsTooltip}>
+                                                        {evt.initials}
+                                                    </div>
+                                                    <div class="evt-badges-stack">
+                                                        <span class="pill pill-neutral">{evt.eventType}</span>
+                                                        <template lwc:if={evt.isSeatedType}>
+                                                            <span class="pill pill-info">Seated</span>
+                                                        </template>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    class={evt.saveBtnClass}
+                                                    data-id={evt.id}
+                                                    onclick={handleToggleSaveEvent}
+                                                    title={evt.saveBtnTitle}>
+                                                    {evt.saveBtnLabel}
+                                                </button>
+                                            </div>
+
+                                            <div class="evt-title-row">
+                                                <h3 class="evt-title">{evt.name}</h3>
+                                                <span class={evt.feePillClass}>{evt.feeLabel}</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="evt-card-body">
+                                            <template lwc:if={evt.description}>
+                                                <p class="evt-desc">{evt.description}</p>
+                                            </template>
+                                            <div class="evt-meta">
+                                                <div class="evt-meta-row">
+                                                    <span class="meta-k">Dates</span>
+                                                    <span class="tabular">{evt.dateRangeLabel}</span>
+                                                </div>
+                                                <div class="evt-meta-row">
+                                                    <span class="meta-k">Venue</span>
+                                                    <span>{evt.locationName}</span>
+                                                </div>
+                                                <template lwc:if={evt.ageRange}>
+                                                    <div class="evt-meta-row">
+                                                        <span class="meta-k">Ages</span>
+                                                        <span>{evt.ageRange}</span>
+                                                    </div>
+                                                </template>
+                                            </div>
+
+                                            <div class="evt-weekdays">
+                                                <template for:each={evt.weekDays} for:item="wd">
+                                                    <span key={wd} class="day-tag">{wd}</span>
+                                                </template>
+                                                <template lwc:if={evt.restrictGuests}>
+                                                    <span class="pill pill-warn">Client / Family Only</span>
+                                                </template>
+                                                <template lwc:if={evt.isFull}>
+                                                    <span class={evt.fullStatusPillClass}>{evt.fullStatusLabel}</span>
+                                                </template>
+                                            </div>
+
+                                            <div class="cap-bar-wrap">
+                                                <div class="cap-bar-head">
+                                                    <span>{evt.capacitySummary}</span>
+                                                    <span class="tabular">{evt.capacityPct}%</span>
+                                                </div>
+                                                <div class="cap-track">
+                                                    <div class={evt.capacityFillClass} style={evt.capacityBarStyle}></div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="evt-card-foot">
+                                            <span class="foot-note">{evt.footNote}</span>
+                                            <button
+                                                type="button"
+                                                class={evt.bookBtnClass}
+                                                data-id={evt.id}
+                                                disabled={evt.bookingClosed}
+                                                onclick={handleStartBooking}>
+                                                {evt.bookCtaLabel}
+                                            </button>
+                                        </div>
+                                    </article>
+                                </template>
+                            </div>
+                        </template>
+                        <template lwc:else>
+                            <div class="nx-empty">
+                                <h3>No events match the active filters</h3>
+                                <p>Try another timeframe chip or reset scope filters.</p>
+                                <button type="button" class="btn btn-sm btn-primary" onclick={handleClearAllFilters}>
+                                    Reset All Filters
+                                </button>
+                            </div>
+                        </template>
+                    </template>
+
+                    <!-- LIST VIEW -->
+                    <template lwc:if={isListView}>
+                        <template lwc:if={hasFilteredEvents}>
+                            <div class="table-wrap">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Event</th>
+                                            <th>Timeline</th>
+                                            <th>Venue</th>
+                                            <th>Type &amp; Days</th>
+                                            <th>Open Spots</th>
+                                            <th>Fee</th>
+                                            <th class="text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template for:each={decoratedEvents} for:item="evt">
+                                            <tr key={evt.id}>
+                                                <td>
+                                                    <div class="list-event-cell">
+                                                        <div class="event-initials-badge pop-list" style={evt.badgeStyle}>{evt.initials}</div>
+                                                        <div>
+                                                            <strong class="list-title">{evt.name}</strong>
+                                                            <div class="cell-sub">{evt.shortDesc}</div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td class="tabular">{evt.dateRangeLabel}</td>
+                                                <td>{evt.locationName}</td>
+                                                <td>
+                                                    <span class="pill pill-neutral">{evt.eventType}</span>
+                                                    <div class="cell-sub">{evt.weekDaysText}</div>
+                                                </td>
+                                                <td class="tabular">{evt.capacitySummary}</td>
+                                                <td><span class={evt.feePillClass}>{evt.feeLabel}</span></td>
+                                                <td class="text-right">
+                                                    <button
+                                                        type="button"
+                                                        class={evt.bookBtnClass}
+                                                        data-id={evt.id}
+                                                        disabled={evt.bookingClosed}
+                                                        onclick={handleStartBooking}>
+                                                        {evt.bookCtaLabel}
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </template>
+                        <template lwc:else>
+                            <div class="nx-empty">
+                                <h3>No events match the active filters</h3>
+                                <p>Adjust your search or reset filters.</p>
+                            </div>
+                        </template>
+                    </template>
+
+                    <!-- CALENDAR VIEW -->
+                    <template lwc:if={isCalendarView}>
+                        <div class="cal-wrap">
+                            <div class="cal-head">
+                                <h3 class="cal-month-title">{calendarMonthLabel}</h3>
+                                <div class="cal-nav">
+                                    <button type="button" class="btn btn-sm" onclick={handleCalPrevMonth}>← Prev</button>
+                                    <button type="button" class="btn btn-sm" onclick={handleCalToday}>Today</button>
+                                    <button type="button" class="btn btn-sm" onclick={handleCalNextMonth}>Next →</button>
+                                </div>
+                            </div>
+                            <div class="cal-grid">
+                                <template for:each={calendarDayHeaders} for:item="dow">
+                                    <div key={dow} class="cal-dow">{dow}</div>
+                                </template>
+                                <template for:each={calendarCells} for:item="cell">
+                                    <div key={cell.key} class={cell.cellClass}>
+                                        <div class="cal-daynum tabular">{cell.dayNumber}</div>
+                                        <template for:each={cell.events} for:item="ce">
+                                            <button key={ce.id} type="button" class="cal-evt-pill" data-id={ce.id} onclick={handleStartBooking} title={ce.name}>
+                                                <span class="cal-monogram" style={ce.badgeStyle}>{ce.initials}</span>
+                                                <span class="cal-evt-name">{ce.name}</span>
+                                            </button>
+                                        </template>
+                                        <template lwc:if={cell.overflowCount}>
+                                            <span class="cal-more">+{cell.overflowCount} more</span>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </template>
+
+                <!-- Booking Wizard & Confirmation Pass -->
+                <template lwc:else>
+                    <div class="booking-head">
+                        <div class="booking-identity">
+                            <button type="button" class="btn btn-sm" onclick={handleBackToCatalog}>← Back to Events</button>
+                            <div class="event-initials-badge pop-card" style={activeEventBadgeStyle}>{activeEventInitials}</div>
+                            <div>
+                                <div class="booking-title-row">
+                                    <h2 class="booking-title">{selectedEventRecord.Name}</h2>
+                                    <span class="pill pill-info tabular">{activeEventFeeLabel}</span>
+                                    <template lwc:if={selectedEventRecord.Allow_Waiting_List__c}>
+                                        <span class="pill pill-neutral">Waitlist Supported</span>
+                                    </template>
+                                </div>
+                                <div class="booking-sub">
+                                    <span>{activeEventLocationLabel}</span>
+                                    <template lwc:if={activeEventDateLabel}>
+                                        <span>· {activeEventDateLabel}</span>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="stepper" role="navigation" aria-label="Booking progress">
+                            <div class={step1Class}><span class="step-num">1</span> Schedules &amp; Info</div>
+                            <div class="step-sep"></div>
+                            <div class={step2Class}><span class="step-num">2</span> Seating &amp; Attendees</div>
+                            <div class="step-sep"></div>
+                            <div class={step3Class}><span class="step-num">3</span> Payment &amp; Pass</div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 1: SCHEDULES & INFO -->
+                    <template lwc:if={isBookingStep1}>
+                        <div class="booking-cols">
+                            <div class="subcard">
+                                <div class="subcard-head">
+                                    <div>
+                                        <strong>Available Zone Schedules ({filteredScheduleSlots.length})</strong>
+                                        <div class="sub-muted">Select one or more session dates to book</div>
+                                    </div>
+                                    <template lwc:if={hasMultipleLocationOptions}>
+                                        <select class="nx-select" aria-label="Filter zone location" onchange={handleZoneLocationFilter}>
+                                            <option value="">All Locations</option>
+                                            <template for:each={zoneLocationOptions} for:item="locOpt">
+                                                <option key={locOpt.value} value={locOpt.value} selected={locOpt.selected}>{locOpt.label}</option>
+                                            </template>
+                                        </select>
+                                    </template>
+                                </div>
+
+                                <div class="subcard-body">
+                                    <template lwc:if={scheduleErrMsg}>
+                                        <div class="nx-empty-sm">{scheduleErrMsg}</div>
+                                    </template>
+                                    <template lwc:elseif={hasFilteredScheduleSlots}>
+                                        <div class="slots-list">
+                                            <template for:each={filteredScheduleSlots} for:item="slot">
+                                                <div key={slot.key} class={slot.cardClass} data-key={slot.key} onclick={handleToggleSlot}>
+                                                    <div class="slot-main">
+                                                        <input type="checkbox" checked={slot.selected} aria-label={slot.ariaLabel} />
+                                                        <div>
+                                                            <div class="slot-title">{slot.dateLabel}</div>
+                                                            <div class="slot-sub tabular">
+                                                                {slot.timeLabel}
+                                                                <template lwc:if={slot.zoneName}> · {slot.zoneName}</template>
+                                                                <template lwc:if={slot.locationName}> · {slot.locationName}</template>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <span class={slot.availPillClass}>{slot.availLabel}</span>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="nx-empty-sm">No schedule slots match this location filter.</div>
+                                    </template>
+
+                                    <div class="step-foot">
+                                        <span class="sub-muted">{selectedSlotsCount} slot(s) selected</span>
+                                        <button type="button" class="btn btn-primary" disabled={disableStep1Next} onclick={handleProceedToStep2}>
+                                            Continue to Seating &amp; Attendees →
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="subcard sticky-side">
+                                <div class="subcard-head">
+                                    <strong>Event Overview</strong>
+                                    <div class="detail-tabs">
+                                        <button type="button" class={detailAgendaTabClass} data-dtab="agenda" onclick={handleDetailTab}>Agenda</button>
+                                        <button type="button" class={detailSpeakersTabClass} data-dtab="speakers" onclick={handleDetailTab}>Speakers</button>
+                                        <button type="button" class={detailSponsorsTabClass} data-dtab="sponsors" onclick={handleDetailTab}>Sponsors</button>
+                                        <button type="button" class={detailFaqsTabClass} data-dtab="faqs" onclick={handleDetailTab}>FAQs</button>
+                                    </div>
+                                </div>
+                                <div class="subcard-body">
+                                    <template lwc:if={selectedEventRecord.Description__c}>
+                                        <p class="detail-desc">{selectedEventRecord.Description__c}</p>
+                                    </template>
+
+                                    <template lwc:if={isDetailAgenda}>
+                                        <template lwc:if={hasAgendaList}>
+                                            <div class="detail-stack">
+                                                <template for:each={agendaList} for:item="ag">
+                                                    <div key={ag.Id} class="detail-item">
+                                                        <div class="detail-item-head">
+                                                            <strong>{ag.Name}</strong>
+                                                            <span class="pill pill-neutral tabular">{ag.formattedTime}</span>
+                                                        </div>
+                                                        <template lwc:if={ag.SpeakerName}>
+                                                            <div class="sub-muted">Speaker: {ag.SpeakerName}</div>
+                                                        </template>
+                                                        <template lwc:if={ag.Agenda_Description__c}>
+                                                            <div class="detail-copy">{ag.Agenda_Description__c}</div>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="nx-empty-sm">No agenda sessions published yet.</div>
+                                        </template>
+                                    </template>
+
+                                    <template lwc:if={isDetailSpeakers}>
+                                        <template lwc:if={hasSpeakerList}>
+                                            <div class="detail-stack">
+                                                <template for:each={speakerList} for:item="sp">
+                                                    <div key={sp.Id} class="speaker-row">
+                                                        <template lwc:if={sp.Image_Url__c}>
+                                                            <img src={sp.Image_Url__c} alt={sp.Name} class="speaker-img" />
+                                                        </template>
+                                                        <template lwc:else>
+                                                            <div class="mini-av">{sp.initials}</div>
+                                                        </template>
+                                                        <div>
+                                                            <strong>{sp.Name}</strong>
+                                                            <div class="sub-muted">{sp.Title__c}</div>
+                                                            <template lwc:if={sp.Description__c}>
+                                                                <div class="detail-copy">{sp.Description__c}</div>
+                                                            </template>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="nx-empty-sm">No speakers listed for this event.</div>
+                                        </template>
+                                    </template>
+
+                                    <template lwc:if={isDetailSponsors}>
+                                        <template lwc:if={hasSponsorList}>
+                                            <div class="detail-stack">
+                                                <template for:each={sponsorList} for:item="s">
+                                                    <div key={s.Id} class="detail-item">
+                                                        <strong>{s.sponsorName}</strong>
+                                                        <div class="sub-muted">{s.Sponsor_Level__c}</div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="nx-empty-sm">No sponsors associated with this event.</div>
+                                        </template>
+                                    </template>
+
+                                    <template lwc:if={isDetailFaqs}>
+                                        <template lwc:if={hasFaqList}>
+                                            <div class="detail-stack">
+                                                <template for:each={faqList} for:item="faq">
+                                                    <div key={faq.Id} class="detail-item">
+                                                        <strong>{faq.Questions__c}</strong>
+                                                        <div class="detail-copy">{faq.Answers__c}</div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="nx-empty-sm">No FAQs published yet.</div>
+                                        </template>
+                                    </template>
+
+                                    <template lwc:if={venueAddressText}>
+                                        <div class="venue-box">
+                                            <strong>Venue Address</strong>
+                                            <div>{venueAddressText}</div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- STEP 2: SEATING & ATTENDEES -->
+                    <template lwc:if={isBookingStep2}>
+                        <div class="booking-cols">
+                            <div class="step2-stack">
+                                <template lwc:if={isSeatingEnabled}>
+                                    <div class="subcard">
+                                        <div class="subcard-head">
+                                            <div>
+                                                <strong>Interactive Seat Map</strong>
+                                                <div class="sub-muted">Click open seats ({selectedSeats.length} selected · {seatingOpenCount} open)</div>
+                                            </div>
+                                            <button type="button" class="btn btn-sm" onclick={handleAutoPickSeats}>Auto-Pick Adjacent</button>
+                                        </div>
+                                        <div class="subcard-body">
+                                            <div class="seat-legend">
+                                                <span><i class="dot dot-open"></i> Available</span>
+                                                <span><i class="dot dot-selected"></i> Selected</span>
+                                                <span><i class="dot dot-booked"></i> Occupied</span>
+                                            </div>
+                                            <div class="seat-matrix">
+                                                <template for:each={seatingRows} for:item="row">
+                                                    <div key={row.rowKey} class="seat-row">
+                                                        <template for:each={row.cols} for:item="cell">
+                                                            <template lwc:if={cell.isStage}>
+                                                                <div key={cell.id} class="seat-stage">{cell.label}</div>
+                                                            </template>
+                                                            <template lwc:elseif={cell.isBlank}>
+                                                                <div key={cell.id} class="seat-aisle"></div>
+                                                            </template>
+                                                            <template lwc:else>
+                                                                <button
+                                                                    key={cell.id}
+                                                                    type="button"
+                                                                    class={cell.cellClass}
+                                                                    disabled={cell.disabled}
+                                                                    data-seatid={cell.id}
+                                                                    onclick={handleToggleSeat}>
+                                                                    {cell.label}
+                                                                </button>
+                                                            </template>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <div class="subcard">
+                                    <div class="subcard-head">
+                                        <div>
+                                            <strong>Client &amp; Family Household Lookup</strong>
+                                            <div class="sub-muted">Search Contacts in Salesforce to pull household members</div>
+                                        </div>
+                                        <button type="button" class="btn btn-sm" onclick={openQuickClientModal}>+ New Client</button>
+                                    </div>
+                                    <div class="subcard-body">
+                                        <div class="search-rel">
+                                            <input
+                                                type="search"
+                                                class="nx-input"
+                                                placeholder="Search client by name, email, or phone..."
+                                                value={searchClientString}
+                                                oninput={handleClientSearch} />
+
+                                            <template lwc:if={showSearchDropdown}>
+                                                <div class="search-dropdown">
+                                                    <div class="search-drop-head">
+                                                        <span>Contacts</span>
+                                                        <button type="button" class="btn btn-xs btn-ghost" onclick={closeClientDropdown}>✕</button>
+                                                    </div>
+                                                    <template for:each={clientSearchResults} for:item="w" for:index="idx">
+                                                        <button key={w.Id} type="button" class="search-item" data-index={idx} onclick={handlePickSearchContact}>
+                                                            <div class="mini-av">{w.initials}</div>
+                                                            <div class="search-item-meta">
+                                                                <strong>{w.Name}</strong>
+                                                                <span>{w.Email} <template lwc:if={w.Phone}>· {w.Phone}</template></span>
+                                                            </div>
+                                                        </button>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </div>
+
+                                        <template lwc:if={hasSelectedContactList}>
+                                            <div class="family-list">
+                                                <template for:each={selectedContactList} for:item="con" for:index="cIdx">
+                                                    <label key={con.Id} class="family-row">
+                                                        <input type="checkbox" checked={con.isSelected} data-index={cIdx} onchange={handleToggleFamilyMember} />
+                                                        <div class="family-meta">
+                                                            <div class="family-name-row">
+                                                                <strong>{con.Name}</strong>
+                                                                <template lwc:if={con.Family}>
+                                                                    <span class="pill pill-neutral">{con.Family}</span>
+                                                                </template>
+                                                            </div>
+                                                            <div class="sub-muted">{con.Email} <template lwc:if={con.Phone}>· {con.Phone}</template></div>
+                                                        </div>
+                                                    </label>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        <template lwc:if={showManualGuestSection}>
+                                            <div class="guest-section">
+                                                <div class="guest-head">
+                                                    <strong>Primary Attendee / Guest Registration</strong>
+                                                    <template lwc:if={showQuantityCombo}>
+                                                        <div class="qty-inline">
+                                                            <label for="regQtySelect">Total Quantity</label>
+                                                            <select id="regQtySelect" class="nx-select" onchange={handleRegQtyChange}>
+                                                                <template for:each={quantityOptions} for:item="q">
+                                                                    <option key={q.value} value={q.value} selected={q.selected}>{q.label}</option>
+                                                                </template>
+                                                            </select>
+                                                        </div>
+                                                    </template>
+                                                </div>
+
+                                                <template lwc:if={noContactsSelected}>
+                                                    <div class="two-col">
+                                                        <div class="field-group">
+                                                            <label class="nx-label" for="guestFn">First Name *</label>
+                                                            <input id="guestFn" type="text" class="nx-input" value={guestFirstName} data-gfield="firstName" oninput={handleGuestFieldChange} />
+                                                        </div>
+                                                        <div class="field-group">
+                                                            <label class="nx-label" for="guestLn">Last Name *</label>
+                                                            <input id="guestLn" type="text" class="nx-input" value={guestLastName} data-gfield="lastName" oninput={handleGuestFieldChange} />
+                                                        </div>
+                                                        <div class="field-group">
+                                                            <label class="nx-label" for="guestEmail">Email *</label>
+                                                            <input id="guestEmail" type="email" class="nx-input" value={guestEmail} data-gfield="email" oninput={handleGuestFieldChange} />
+                                                        </div>
+                                                        <div class="field-group">
+                                                            <label class="nx-label" for="guestPhone">Mobile</label>
+                                                            <input id="guestPhone" type="tel" class="nx-input" value={guestPhone} data-gfield="phone" oninput={handleGuestFieldChange} />
+                                                        </div>
+                                                    </div>
+                                                </template>
+
+                                                <template lwc:if={hasAdditionalAttendees}>
+                                                    <div class="extra-stack">
+                                                        <template for:each={additionalAttendees} for:item="extra" for:index="eIdx">
+                                                            <div key={extra.key} class="extra-card">
+                                                                <div class="extra-title">Additional Attendee #{extra.displayNum}</div>
+                                                                <div class="two-col">
+                                                                    <input type="text" class="nx-input" placeholder="First Name" value={extra.Customer_Name__c} data-eidx={eIdx} data-efield="Customer_Name__c" oninput={handleExtraAttendeeInput} />
+                                                                    <input type="text" class="nx-input" placeholder="Last Name" value={extra.Customer_Lastname__c} data-eidx={eIdx} data-efield="Customer_Lastname__c" oninput={handleExtraAttendeeInput} />
+                                                                    <input type="email" class="nx-input" placeholder="Email" value={extra.Customer_Email__c} data-eidx={eIdx} data-efield="Customer_Email__c" oninput={handleExtraAttendeeInput} />
+                                                                    <input type="tel" class="nx-input" placeholder="Mobile" value={extra.Customer_Contact__c} data-eidx={eIdx} data-efield="Customer_Contact__c" oninput={handleExtraAttendeeInput} />
+                                                                </div>
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class="nx-alert-info">
+                                                This event restricts bookings to registered Salesforce Contacts or Household members. Search above or create a new Client.
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="subcard sticky-side">
+                                <div class="subcard-head">
+                                    <strong>Booking Summary</strong>
+                                    <span class="pill pill-info tabular">{effectiveAttendeeCount} attendee(s)</span>
+                                </div>
+                                <div class="subcard-body">
+                                    <div class="summary-kv"><span>Event</span><strong>{selectedEventRecord.Name}</strong></div>
+                                    <div class="summary-kv"><span>Selected Slots</span><strong class="tabular">{selectedSlotsCount}</strong></div>
+                                    <template lwc:if={isSeatingEnabled}>
+                                        <div class="summary-kv"><span>Assigned Seats</span><strong class="tabular">{selectedSeatsLabel}</strong></div>
+                                    </template>
+                                    <div class="summary-kv"><span>Entry Fee / Slot</span><strong class="tabular">{activeEventFeeLabel}</strong></div>
+                                    <div class="summary-kv summary-total">
+                                        <span>Estimated Total</span>
+                                        <strong class="tabular">{estimatedBookingTotalLabel}</strong>
+                                    </div>
+
+                                    <div class="step-foot-col">
+                                        <button type="button" class="btn btn-ok full-w" disabled={isLoading} onclick={handleSubmitBookings}>
+                                            {confirmBookingCtaLabel}
+                                        </button>
+                                        <button type="button" class="btn full-w" onclick={handleBackToStep1}>
+                                            ← Change Schedule
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- STEP 3A: PAYMENT (<c-registrationpayment>) -->
+                    <template lwc:if={isBookingPaymentStep}>
+                        <div class="payment-wrap">
+                            <div class="subcard">
+                                <div class="subcard-head">
+                                    <div>
+                                        <strong>Complete Event Payment</strong>
+                                        <div class="sub-muted">Registration #{primaryResultRegName} · Secure PCI gateway checkout</div>
+                                    </div>
+                                    <span class="pill pill-warn tabular">Payment Required</span>
+                                </div>
+                                <div class="subcard-body">
+                                    <c-registrationpayment
+                                        registration-id={primaryResultRegId}
+                                        onpaymentsuccess={handlePaymentSuccess}
+                                        oncancel={handlePaymentCancel}>
+                                    </c-registrationpayment>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- STEP 3B: CONFIRMATION & QR PASS -->
+                    <template lwc:if={isBookingSuccessStep}>
+                        <div class="confirm-wrap">
+                            <div class="confirm-banner">
+                                <div class="confirm-check">✓</div>
+                                <div>
+                                    <h3>Booking Confirmed!</h3>
+                                    <p>{resultRegs.length} registration record(s) confirmed in Salesforce.</p>
+                                </div>
+                            </div>
+
+                            <div class="pass-card">
+                                <img src={confirmedPassQrUrl} alt="Event Check-In QR Pass" class="confirm-qr" />
+                                <div class="pass-details">
+                                    <div class="pass-eyebrow">Digital Event Pass</div>
+                                    <div class="pass-event-title">
+                                        <span class="event-initials-badge pop-sm" style={activeEventBadgeStyle}>{activeEventInitials}</span>
+                                        <h4>{selectedEventRecord.Name}</h4>
+                                    </div>
+                                    <p class="pass-meta">
+                                        Primary Confirmation: <strong>{primaryResultRegName}</strong>
+                                        <template lwc:if={selectedSeatsLabel}> · Seats: <strong>{selectedSeatsLabel}</strong></template>
+                                    </p>
+                                    <div class="pass-actions">
+                                        <button type="button" class="btn btn-sm btn-primary" onclick={handleDownloadIcs}>Download Calendar (.ics)</button>
+                                        <button type="button" class="btn btn-sm" onclick={handleOpenDeskForEvent}>Open Check-In Desk</button>
+                                        <button type="button" class="btn btn-sm" onclick={handleBackToCatalog}>Return to Events</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="table-wrap">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Registration #</th>
+                                            <th>Event</th>
+                                            <th>Date &amp; Time</th>
+                                            <th>Zone</th>
+                                            <th>Location</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template for:each={formattedResultRegs} for:item="r">
+                                            <tr key={r.Id}>
+                                                <td><strong>{r.Name}</strong></td>
+                                                <td>{r.eventName}</td>
+                                                <td class="tabular">{r.startTimeFormatted}</td>
+                                                <td>{r.zoneName}</td>
+                                                <td>{r.locationName}</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </template>
+                </template>
+            </template>
+
+            <!-- ================= TAB 2: REGISTRATIONS & DESK ================= -->
+            <template lwc:if={isDeskTab}>
+                <div class="subtab-head-bar">
+                    <div class="subtab-identity">
+                        <div class="event-initials-badge pop-card" style={deskEventBadgeStyle}>{deskEventInitials}</div>
+                        <div>
+                            <h2 class="subtab-title">{deskEventTitle}</h2>
+                            <div class="sub-muted">{deskEventSubtitle}</div>
+                        </div>
+                    </div>
+                    <div class="subtab-controls">
+                        <select id="deskEventPicker" class="nx-select" aria-label="Desk Active Event" onchange={handleDeskEventPick}>
+                            <option value="">-- Select Active Event --</option>
+                            <template for:each={deskEventOptions} for:item="opt">
+                                <option key={opt.Id} value={opt.Id} selected={opt.selected}>{opt.label}</option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <template lwc:if={hasDeskSelectedEvent}>
+                    <div class="toolbar">
+                        <div class="chip-row" role="group" aria-label="Desk status filter">
+                            <template for:each={deskStatusFilterChips} for:item="chip">
+                                <button key={chip.id} type="button" class={chip.cssClass} data-status={chip.id} onclick={handleDeskStatusFilter}>
+                                    <span>{chip.label}</span>
+                                    <span class="mini-cnt tabular">{chip.count}</span>
+                                </button>
+                            </template>
+                        </div>
+
+                        <div class="toolbar-right">
+                            <input type="search" class="nx-input" placeholder="Search attendee, email, Reg #..." value={deskSearchText} oninput={handleDeskSearchInput} />
+                            <button type="button" class="btn btn-sm btn-ok" disabled={disableDeskBulkCheckIn} onclick={handleDeskBulkCheckIn}>
+                                Check In ({deskEligibleCheckInCount})
+                            </button>
+                            <button type="button" class="btn btn-sm btn-primary" disabled={disableDeskBulkCheckOut} onclick={handleDeskBulkCheckOut}>
+                                Check Out ({deskEligibleCheckOutCount})
+                            </button>
+                        </div>
+                    </div>
+
+                    <template lwc:if={hasDeskVisibleRows}>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="col-check">
+                                            <input type="checkbox" aria-label="Select all desk rows" checked={deskAllSelected} onchange={handleDeskSelectAll} />
+                                        </th>
+                                        <th>Reg #</th>
+                                        <th>Attendee</th>
+                                        <th>Schedule</th>
+                                        <th>Check-In State</th>
+                                        <th>QR Pass</th>
+                                        <th class="text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template for:each={deskVisibleRows} for:item="row">
+                                        <tr key={row.id} class={row.rowClass}>
+                                            <td class="col-check">
+                                                <input type="checkbox" aria-label={row.selectAriaLabel} data-id={row.id} checked={row.selected} onchange={handleDeskRowSelect} />
+                                            </td>
+                                            <td><strong class="tabular">{row.regNumber}</strong></td>
+                                            <td>
+                                                <div class="list-event-cell">
+                                                    <div class="mini-av">{row.initials}</div>
+                                                    <div>
+                                                        <strong>{row.fullName}</strong>
+                                                        <div class="cell-sub">{row.email} <template lwc:if={row.phone}>· {row.phone}</template></div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="tabular">{row.dateDisplay} {row.timeDisplay}</td>
+                                            <td><span class={row.statusPillClass}>{row.status}</span></td>
+                                            <td>
+                                                <button type="button" class="btn btn-xs" data-id={row.id} onclick={handleDeskPreviewPass}>View QR</button>
+                                            </td>
+                                            <td class="text-right">
+                                                <div class="row-actions">
+                                                    <template lwc:if={row.canCheckIn}>
+                                                        <button type="button" class="btn btn-xs btn-ok" data-id={row.id} onclick={handleDeskSingleCheckIn}>Check In</button>
+                                                    </template>
+                                                    <template lwc:if={row.canCheckOut}>
+                                                        <button type="button" class="btn btn-xs btn-primary" data-id={row.id} onclick={handleDeskSingleCheckOut}>Check Out</button>
+                                                    </template>
+                                                    <template lwc:if={row.canCancel}>
+                                                        <button type="button" class="btn btn-xs btn-danger" data-id={row.id} onclick={handleDeskPromptCancel}>Cancel</button>
+                                                    </template>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </template>
+                    <template lwc:else>
+                        <div class="nx-empty">
+                            <h3>No registrations match</h3>
+                            <p>Try clearing the filter or search query.</p>
+                        </div>
+                    </template>
+                </template>
+                <template lwc:else>
+                    <div class="desk-cards-grid">
+                        <template for:each={deskActiveEventCards} for:item="evt">
+                            <button key={evt.Id} type="button" class="desk-event-card" data-id={evt.Id} onclick={handleDeskCardPick}>
+                                <div class="event-initials-badge pop-list" style={evt.badgeStyle}>{evt.initials}</div>
+                                <div class="desk-card-meta">
+                                    <strong>{evt.Name}</strong>
+                                    <span>{evt.locationName}</span>
+                                </div>
+                                <span class="btn btn-xs btn-primary">Open</span>
+                            </button>
+                        </template>
+                        <template lwc:if={noDeskActiveEvents}>
+                            <div class="nx-empty">
+                                <h3>No active check-in events found</h3>
+                                <p>Select an event when active events are scheduled.</p>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </template>
+
+            <!-- ================= TAB 3: ATTENDANCE & QR ================= -->
+            <template lwc:if={isAttendanceTab}>
+                <div class="subtab-head-bar">
+                    <div class="subtab-identity">
+                        <div class="event-initials-badge pop-card" style={attEventBadgeStyle}>{attEventInitials}</div>
+                        <div>
+                            <h2 class="subtab-title">{attEventName}</h2>
+                            <div class="sub-muted">Date: {attSelectedDate} · {attRows.length} registered</div>
+                        </div>
+                    </div>
+                    <div class="subtab-controls">
+                        <select class="nx-select" aria-label="Attendance Event" onchange={handleAttEventChange}>
+                            <option value="">-- Select Event --</option>
+                            <template for:each={attEventOptions} for:item="opt">
+                                <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                            </template>
+                        </select>
+                        <input type="date" class="nx-input-date" aria-label="Attendance Date" value={attSelectedDate} onchange={handleAttDateChange} />
+                        <div class="seg" role="group" aria-label="Attendance views">
+                            <button type="button" class={attRosterTabClass} data-subtab="roster" onclick={handleAttSubTab}>Roster</button>
+                            <button type="button" class={attWeeklyTabClass} data-subtab="weekly" onclick={handleAttSubTab}>Weekly</button>
+                            <button type="button" class={attQrTabClass} data-subtab="qr" onclick={handleAttSubTab}>Self Check-In QR</button>
+                        </div>
+                    </div>
+                </div>
+
+                <template lwc:if={isAttRosterView}>
+                    <div class="toolbar">
+                        <div class="chip-row">
+                            <span class="pill pill-ok tabular">Present: {attPresentCount}</span>
+                            <span class="pill pill-warn tabular">Late: {attLateCount}</span>
+                            <span class="pill pill-bad tabular">Absent: {attAbsentCount}</span>
+                            <span class="pill pill-neutral tabular">Unmarked: {attUnmarkedCount}</span>
+                        </div>
+                        <div class="toolbar-right">
+                            <input type="search" class="nx-input" placeholder="Filter attendee..." value={attSearchTerm} oninput={handleAttSearch} />
+                            <button type="button" class="btn btn-sm" onclick={handleAttMarkAllPresent} disabled={disableAttActions}>All Present</button>
+                            <button type="button" class="btn btn-sm" onclick={handleAttMarkAllAbsent} disabled={disableAttActions}>All Absent</button>
+                            <template lwc:if={attIsDirty}>
+                                <button type="button" class="btn btn-sm btn-ghost" onclick={handleAttDiscard}>Discard</button>
+                                <button type="button" class="btn btn-sm btn-primary" onclick={handleAttSave} disabled={isLoading}>Save ({attUnsavedCount})</button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <template lwc:if={hasAttFilteredRows}>
+                        <div class="att-list">
+                            <template for:each={attFilteredRows} for:item="row">
+                                <div key={row.regId} class="att-row">
+                                    <div class="list-event-cell">
+                                        <div class="mini-av">{row.initials}</div>
+                                        <div>
+                                            <strong>{row.fullName}</strong> <span class="att-regno tabular">{row.regNumber}</span>
+                                            <div class="cell-sub">{row.email}</div>
+                                        </div>
+                                    </div>
+                                    <div class="row-actions" role="group" aria-label={row.statusAriaLabel}>
+                                        <button type="button" class={row.presentBtnClass} data-regid={row.regId} data-status="Present" onclick={handleAttStatusClick}>Present</button>
+                                        <button type="button" class={row.lateBtnClass} data-regid={row.regId} data-status="Late" onclick={handleAttStatusClick}>Late</button>
+                                        <button type="button" class={row.absentBtnClass} data-regid={row.regId} data-status="Absent" onclick={handleAttStatusClick}>Absent</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <template lwc:else>
+                        <div class="nx-empty">
+                            <h3>No attendance registrations on this date</h3>
+                            <p>Select an active event date matching its schedule weekdays.</p>
+                        </div>
+                    </template>
+                </template>
+
+                <template lwc:if={isAttWeeklyView}>
+                    <div class="weekly-wrap">
+                        <div class="weekly-head">
+                            <div>
+                                <h3 class="weekly-title">Weekly Trend · {attWeekLabel}</h3>
+                                <p class="sub-muted">{attWeeklyDetail}</p>
+                            </div>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-sm" onclick={handleAttPrevWeek}>← Prev Week</button>
+                                <button type="button" class="btn btn-sm" onclick={handleAttNextWeek}>Next Week →</button>
+                                <button type="button" class="btn btn-sm btn-primary" onclick={handleAttExportRangeCsv} disabled={disableAttExport}>Download Report CSV</button>
+                            </div>
+                        </div>
+                        <div class="dash-week">
+                            <template for:each={attDashboardDays} for:item="day">
+                                <div key={day.key} class={day.cardClass}>
+                                    <div class="dash-day-head">
+                                        <strong>{day.dayName}</strong>
+                                        <span class="tabular">{day.shortDate}</span>
+                                    </div>
+                                    <div class="stacked-bar">
+                                        <div class="bar-seg seg-p" style={day.presentStyle}></div>
+                                        <div class="bar-seg seg-l" style={day.lateStyle}></div>
+                                        <div class="bar-seg seg-a" style={day.absentStyle}></div>
+                                    </div>
+                                    <div class="dash-counts tabular">
+                                        <span class="c-p">P: {day.present}</span>
+                                        <span class="c-l">L: {day.late}</span>
+                                        <span class="c-a">A: {day.absent}</span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <template lwc:if={isAttQrView}>
+                    <div class="qr-kiosk-wrap">
+                        <div class="qr-card">
+                            <div class="event-initials-badge pop-card" style={attEventBadgeStyle}>{attEventInitials}</div>
+                            <h3>Self Check-In Kiosk Link</h3>
+                            <p class="sub-muted">Generate a 24-hour signed token for <strong>{attEventName}</strong>.</p>
+                            <button type="button" class="btn btn-primary" onclick={handleAttGenerateToken} disabled={isLoading}>Generate Signed Token</button>
+                            <template lwc:if={attCheckinToken}>
+                                <img src={attCheckinQrImg} alt="Self Check-In QR" class="pass-qr-img" />
+                                <code class="token-code">{attCheckinUrl}</code>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </template>
+
+            <!-- ================= TAB 4: CLIENT & HOUSEHOLD INTAKE ================= -->
+            <template lwc:if={isClientsTab}>
+                <div class="subtab-head-bar">
+                    <div>
+                        <h2 class="subtab-title">Client &amp; Family Household Intake</h2>
+                        <div class="sub-muted">Search or register primary clients, household dependents, and consent</div>
+                    </div>
+                    <div class="row-actions">
+                        <button type="button" class="btn btn-sm" onclick={handleIntakeReset}>Clear Form</button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick={handleIntakeSaveAndReset} disabled={intakeSaveDisabled}>Save &amp; New</button>
+                        <button type="button" class="btn btn-sm btn-ok" onclick={handleIntakeSaveOnly} disabled={intakeSaveDisabled}>Save Client</button>
+                    </div>
+                </div>
+
+                <div class="booking-cols">
+                    <div class="subcard">
+                        <div class="subcard-head">
+                            <div class="list-event-cell">
+                                <div class="mini-av">{intakeParentInitials}</div>
+                                <div>
+                                    <strong>Primary Client</strong>
+                                    <div class="sub-muted">Primary household contact or organization</div>
+                                </div>
+                            </div>
+                            <label class="chk-inline">
+                                <input type="checkbox" checked={intakeParent.isOrganization} onchange={handleIntakeOrgToggle} />
+                                <span>Organization</span>
+                            </label>
+                        </div>
+                        <div class="subcard-body">
+                            <div class="search-rel">
+                                <label class="nx-label" for="intakeParentSearch">Search Existing Client</label>
+                                <input
+                                    id="intakeParentSearch"
+                                    type="search"
+                                    class="nx-input"
+                                    placeholder="Type name or email..."
+                                    value={intakeSearchStr}
+                                    oninput={handleIntakeParentSearch} />
+                                <template lwc:if={intakeShowSearch}>
+                                    <div class="search-dropdown">
+                                        <div class="search-drop-head">
+                                            <span>Contacts</span>
+                                            <button type="button" class="btn btn-xs btn-ghost" onclick={closeIntakeSearch}>✕</button>
+                                        </div>
+                                        <template for:each={intakeSearchResults} for:item="res" for:index="idx">
+                                            <button key={res.rowKey} type="button" class="search-item" data-index={idx} onclick={handleIntakeSelectParent}>
+                                                <div class="mini-av">{res.initials}</div>
+                                                <div class="search-item-meta">
+                                                    <strong>{res.Name}</strong>
+                                                    <span>{res.Email}</span>
+                                                </div>
+                                            </button>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <template lwc:if={intakeParent.isOrganization}>
+                                <div class="field-group">
+                                    <label class="nx-label">Organization Name</label>
+                                    <input type="text" class="nx-input" value={intakeParent.Account.Name} data-ifield="Account.Name" oninput={handleIntakeParentField} />
+                                </div>
+                            </template>
+
+                            <div class="two-col">
+                                <div class="field-group">
+                                    <label class="nx-label" for="intakeFirst">First Name *</label>
+                                    <input id="intakeFirst" type="text" class="nx-input" value={intakeParent.Contact.FirstName} data-ifield="Contact.FirstName" oninput={handleIntakeParentField} />
+                                </div>
+                                <div class="field-group">
+                                    <label class="nx-label" for="intakeLast">Last Name *</label>
+                                    <input id="intakeLast" type="text" class="nx-input" value={intakeParent.Contact.LastName} data-ifield="Contact.LastName" oninput={handleIntakeParentField} />
+                                </div>
+                                <div class="field-group">
+                                    <label class="nx-label" for="intakeEmail">Email *</label>
+                                    <input id="intakeEmail" type="email" class="nx-input" value={intakeParent.Contact.Email} data-ifield="Contact.Email" oninput={handleIntakeParentField} />
+                                </div>
+                                <div class="field-group">
+                                    <label class="nx-label" for="intakePhone">Mobile</label>
+                                    <input id="intakePhone" type="tel" class="nx-input" value={intakeParent.Contact.MobilePhone} data-ifield="Contact.MobilePhone" oninput={handleIntakeParentField} />
+                                </div>
+                            </div>
+
+                            <div class="three-col">
+                                <div class="field-group">
+                                    <label class="nx-label">Birth Day</label>
+                                    <select class="nx-select" data-ifield="Day" onchange={handleIntakeParentField}>
+                                        <option value="">Day</option>
+                                        <template for:each={intakeDobDays} for:item="o">
+                                            <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div class="field-group">
+                                    <label class="nx-label">Birth Month</label>
+                                    <select class="nx-select" data-ifield="Month" onchange={handleIntakeParentField}>
+                                        <option value="">Month</option>
+                                        <template for:each={intakeDobMonths} for:item="o">
+                                            <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div class="field-group">
+                                    <label class="nx-label">Birth Year</label>
+                                    <select class="nx-select" data-ifield="Year" onchange={handleIntakeParentField}>
+                                        <option value="">Year</option>
+                                        <template for:each={intakeDobYears} for:item="o">
+                                            <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                        </template>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="subcard">
+                        <div class="subcard-head">
+                            <div>
+                                <strong>Family &amp; Household Members ({intakeChildrenForDisplay.length})</strong>
+                                <div class="sub-muted">Dependents attached to primary client</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" onclick={handleIntakeAddChild}>+ Add Member</button>
+                        </div>
+                        <div class="subcard-body">
+                            <template lwc:if={intakeHasChildren}>
+                                <template for:each={intakeChildrenForDisplay} for:item="child" for:index="idx">
+                                    <div key={child.key} class="extra-card">
+                                        <div class="detail-item-head">
+                                            <strong>{child.displayLabel}</strong>
+                                            <button type="button" class="btn btn-xs btn-danger" data-index={idx} onclick={handleIntakeRemoveChild}>Remove</button>
+                                        </div>
+                                        <div class="two-col mt-8">
+                                            <input type="text" class="nx-input" placeholder="First Name *" value={child.data.Contact.FirstName} data-index={idx} data-cfield="FirstName" oninput={handleIntakeChildField} />
+                                            <input type="text" class="nx-input" placeholder="Last Name *" value={child.data.Contact.LastName} data-index={idx} data-cfield="LastName" oninput={handleIntakeChildField} />
+                                            <input type="email" class="nx-input" placeholder="Email" value={child.data.Contact.Email} data-index={idx} data-cfield="Email" oninput={handleIntakeChildField} />
+                                            <select class="nx-select" data-index={idx} data-cfield="Relationship__c" onchange={handleIntakeChildField}>
+                                                <option value="">-- Relationship --</option>
+                                                <template for:each={child.relationshipList} for:item="rel">
+                                                    <option key={rel.value} value={rel.value} selected={rel.selected}>{rel.label}</option>
+                                                </template>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </template>
+                            </template>
+                            <template lwc:else>
+                                <div class="nx-empty-sm">No family members added yet.</div>
+                            </template>
+
+                            <template lwc:if={intakeRequireConsent}>
+                                <div class="nx-alert-info">
+                                    <strong>Consent Required:</strong> {intakeConsentMessage}
+                                    <label class="chk-inline mt-8">
+                                        <input type="checkbox" checked={intakeConsentAccepted} onchange={handleIntakeConsentToggle} />
+                                        <span>Participant agreed to consent terms</span>
+                                    </label>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </section>
+
+        <!-- Desk QR Pass Preview Modal -->
+        <template lwc:if={deskPassPreviewRow}>
+            <section role="dialog" tabindex="-1" aria-modal="true" class="nx-modal-backdrop">
+                <div class="nx-modal nx-modal-sm">
+                    <header class="nx-modal-head">
+                        <h3>Digital Check-In Pass</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={closeDeskPassPreview}>✕</button>
+                    </header>
+                    <div class="nx-modal-body center-col">
+                        <img src={deskPassQrUrl} alt="Attendee QR Pass" class="pass-qr-img" />
+                        <strong>{deskPassPreviewRow.fullName}</strong>
+                        <span class="sub-muted">{deskPassPreviewRow.regNumber} · {deskEventTitle}</span>
+                    </div>
+                    <footer class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm btn-primary" onclick={closeDeskPassPreview}>Done</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- Desk Cancellation Confirmation Modal -->
+        <template lwc:if={deskCancelRow}>
+            <section role="dialog" tabindex="-1" aria-modal="true" class="nx-modal-backdrop">
+                <div class="nx-modal nx-modal-sm">
+                    <header class="nx-modal-head">
+                        <h3>Cancel Registration?</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={closeDeskCancelModal}>✕</button>
+                    </header>
+                    <div class="nx-modal-body">
+                        <p class="detail-desc">Cancel registration <strong>{deskCancelRow.regNumber}</strong> for <strong>{deskCancelRow.fullName}</strong>?</p>
+                    </div>
+                    <footer class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm" onclick={closeDeskCancelModal}>Keep</button>
+                        <button type="button" class="btn btn-sm btn-danger" onclick={confirmDeskCancel}>Confirm Cancel</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- Quick New Client Modal (launched from Booking Step 2) -->
+        <template lwc:if={showQuickClientModal}>
+            <section role="dialog" tabindex="-1" aria-modal="true" class="nx-modal-backdrop">
+                <div class="nx-modal nx-modal-sm">
+                    <header class="nx-modal-head">
+                        <h3>Quick Register Client</h3>
+                        <button type="button" class="btn btn-xs btn-ghost" onclick={closeQuickClientModal}>✕</button>
+                    </header>
+                    <div class="nx-modal-body">
+                        <div class="two-col">
+                            <div class="field-group">
+                                <label class="nx-label">First Name *</label>
+                                <input type="text" class="nx-input" value={intakeParent.Contact.FirstName} data-ifield="Contact.FirstName" oninput={handleIntakeParentField} />
+                            </div>
+                            <div class="field-group">
+                                <label class="nx-label">Last Name *</label>
+                                <input type="text" class="nx-input" value={intakeParent.Contact.LastName} data-ifield="Contact.LastName" oninput={handleIntakeParentField} />
+                            </div>
+                            <div class="field-group">
+                                <label class="nx-label">Email *</label>
+                                <input type="email" class="nx-input" value={intakeParent.Contact.Email} data-ifield="Contact.Email" oninput={handleIntakeParentField} />
+                            </div>
+                            <div class="field-group">
+                                <label class="nx-label">Mobile</label>
+                                <input type="tel" class="nx-input" value={intakeParent.Contact.MobilePhone} data-ifield="Contact.MobilePhone" oninput={handleIntakeParentField} />
+                            </div>
+                        </div>
+                    </div>
+                    <footer class="nx-modal-foot">
+                        <button type="button" class="btn btn-sm" onclick={closeQuickClientModal}>Cancel</button>
+                        <button type="button" class="btn btn-sm btn-ok" onclick={handleQuickSaveClient} disabled={isLoading}>Save &amp; Select</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+
+        <!-- Self-Contained Event Assistant Drawer (Standalone Scheduler - No Base Dependencies) -->
+        <template lwc:if={showAssistantDrawer}>
+            <section role="dialog" tabindex="-1" aria-modal="true" aria-label="Event Assistant" class="copilot-backdrop">
+                <div class="copilot-drawer">
+                    <header class="copilot-head">
+                        <div>
+                            <h3>Event Booking Assistant</h3>
+                            <div class="sub-muted">Live catalog, seating capacity, check-ins &amp; attendance</div>
+                        </div>
+                        <button type="button" class="btn btn-xs btn-ghost" aria-label="Close Assistant" onclick={handleCloseAssistant}>✕</button>
+                    </header>
+
+                    <div class="copilot-chips">
+                        <template for:each={axoSuggestions} for:item="chip">
+                            <button key={chip.label} type="button" class="chip" data-prompt={chip.prompt} onclick={handleAssistantChip}>
+                                {chip.label}
+                            </button>
+                        </template>
+                    </div>
+
+                    <div class="copilot-body">
+                        <template for:each={assistantMessages} for:item="msg">
+                            <div key={msg.id} class={msg.cssClass}>
+                                <template lwc:if={msg.isUser}>
+                                    <span>{msg.text}</span>
+                                </template>
+                                <template lwc:else>
+                                    <template for:each={msg.blocks} for:item="blk">
+                                        <template lwc:if={blk.isHero}>
+                                            <div key={blk.key} class="copilot-hero">
+                                                <div>
+                                                    <strong>{blk.title}</strong>
+                                                    <div class="sub-muted">{blk.sub}</div>
+                                                </div>
+                                                <template lwc:if={blk.badge}>
+                                                    <span class="pill pill-info tabular">{blk.badge}</span>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template lwc:if={blk.isNote}>
+                                            <div key={blk.key} class="copilot-note">{blk.text}</div>
+                                        </template>
+                                        <template lwc:if={blk.isCards}>
+                                            <template for:each={blk.items} for:item="card">
+                                                <div key={card.k} class="copilot-card-row">
+                                                    <div class="event-initials-badge pop-list" style={card.badgeStyle}>{card.badge}</div>
+                                                    <div>
+                                                        <strong>{card.title}</strong>
+                                                        <div class="sub-muted">{card.sub}</div>
+                                                        <div class="cell-sub tabular">{card.meta}</div>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </template>
+                                        <template lwc:if={blk.isList}>
+                                            <template for:each={blk.items} for:item="row">
+                                                <div key={row.k} class="copilot-card-row">
+                                                    <div>
+                                                        <strong>{row.text}</strong>
+                                                        <div class="sub-muted">{row.sub}</div>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </template>
+                                    </template>
+
+                                    <template lwc:if={msg.hasActions}>
+                                        <div class="copilot-actions">
+                                            <template for:each={msg.actions} for:item="act">
+                                                <button key={act.id} type="button" class={act.btnClass} data-actionid={act.id} onclick={handleAssistantAction}>
+                                                    {act.label}
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+
+                    <footer class="copilot-foot">
+                        <input
+                            type="text"
+                            class="nx-input"
+                            placeholder="Ask about upcoming events, capacity, check-ins, or attendance..."
+                            value={assistantPrompt}
+                            oninput={handleAssistantInput}
+                            onkeydown={handleAssistantKeydown} />
+                        <button type="button" class="btn btn-sm btn-primary" onclick={handleAssistantSend}>Send</button>
+                    </footer>
+                </div>
+            </section>
+        </template>
+    </div>
+</template>

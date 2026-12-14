@@ -1,0 +1,54 @@
+<messaging:emailTemplate subject="Client Waiting for Assistance – Immediate Attention Required" 
+    recipientType="Contact" 
+    relatedToType="Registration_SCH__c">
+
+    <messaging:htmlEmailBody >
+        <html>
+        <body style="font-family: Arial, sans-serif; font-size:14px; color:#333; line-height:1.5;">
+            
+            <p>Hello  {!relatedTo.User__r.Name},</p>
+
+            <p>
+                A client is currently waiting for your assistance.  
+                Please review the details below and attend to them at the earliest.
+            </p>
+
+            <table style="border-collapse: collapse; width: 100%; margin: 15px 0;">
+                <tr>
+                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Client Name</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">
+                        {!relatedTo.Customer_Name__c} {!relatedTo.Customer_Lastname__c}
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Email</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">
+                        {!relatedTo.Customer_Email__c}
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Phone</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">
+                        {!relatedTo.Customer_Contact__c}
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Registration Time</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">
+                        {!relatedTo.Registration_Time__c}
+                    </td>
+                </tr>
+            </table>
+
+            <p>
+                Kindly ensure timely assistance for the client.  
+                Thank you for your prompt action.
+            </p>
+
+            <p style="margin-top:20px;">Best regards,<br/>
+            Axolt</p>
+
+        </body>
+        </html>
+    </messaging:htmlEmailBody>
+</messaging:emailTemplate>

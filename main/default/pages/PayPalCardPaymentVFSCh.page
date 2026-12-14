@@ -1,0 +1,293 @@
+<apex:page showHeader="false" sidebar="false" standardStylesheets="false" applyBodyTag="false" applyHtmlTag="false" docType="html-5.0">
+<html>
+<head>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: transparent;
+        }
+        .paypal-card-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .paypal-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #3e3e3c;
+            margin-bottom: 4px;
+        }
+        .paypal-field {
+            border: 1px solid #dddbda;
+            border-radius: 4px;
+            padding: 0;
+            height: 40px;
+            background-color: #ffffff;
+            box-sizing: border-box;
+            overflow: hidden;
+            transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+        }
+        .paypal-field:focus-within, .paypal-field.focused {
+            border-color: #0176d3;
+            box-shadow: 0 0 3px #0176d3;
+            outline: 0;
+        }
+        .paypal-field.invalid {
+            border-color: #ea001e;
+        }
+        .paypal-row {
+            display: flex;
+            gap: 12px;
+        }
+        .paypal-col {
+            flex: 1;
+        }
+        .error-message {
+            color: #ea001e;
+            font-weight: bold;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="paypal-card-container">
+        <div>
+            <div class="paypal-label">Cardholder Name</div>
+            <div id="card-name-field" class="paypal-field"></div>
+        </div>
+
+        <div>
+            <div class="paypal-label">Card Number</div>
+            <div id="card-number-field" class="paypal-field"></div>
+        </div>
+
+        <div class="paypal-row">
+            <div class="paypal-col">
+                <div class="paypal-label">Expiry</div>
+                <div id="card-expiry-field" class="paypal-field"></div>
+            </div>
+            <div class="paypal-col">
+                <div class="paypal-label">CVV</div>
+                <div id="card-cvv-field" class="paypal-field"></div>
+            </div>
+        </div>
+
+        <div id="error-display" class="error-message"></div>
+    </div>
+
+    <script>
+        let cardFields = null;
+        let amount = 0;
+        let currentClientId = null;
+        let currentCurrency = null;
+        let currentCountry = null;
+
+        notifyLWC({ type: 'VF_READY' });
+
+        window.addEventListener('message', function(event) {
+            const data = event.data;
+            if (!data) return;
+
+            if (data.type === 'INIT_PAYPAL') {
+                if (data.amount !== undefined) amount = data.amount;
+                const activeCurrency = data.currency ? String(data.currency).trim().toUpperCase() : '';
+                const activeCountry = data.countryCode ? String(data.countryCode).trim().toUpperCase() : '';
+                loadPayPalSDK(data.clientId, activeCurrency, activeCountry);
+            } else if (data.type === 'SUBMIT_PAYMENT') {
+                if (data.amount !== undefined) amount = data.amount;
+                submitPayment();
+            }
+        });
+
+        function showError(msg) {
+            const el = document.getElementById('error-display');
+            if (el) {
+                el.innerText = msg || '';
+            }
+        }
+
+        function loadPayPalSDK(clientId, currency, countryCode) {
+            showError('');
+            const activeClientId = clientId ? String(clientId).trim() : '';
+            const activeCurrency = currency ? String(currency).trim().toUpperCase() : '';
+            const activeCountry = countryCode ? String(countryCode).trim().toUpperCase() : '';
+
+            if (!activeClientId) {
+                showError('PayPal Client ID missing.');
+                notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal Client ID missing.' });
+                return;
+            }
+
+            if (window.paypal && currentClientId === activeClientId && currentCurrency === activeCurrency && currentCountry === activeCountry) {
+                initCardFields();
+                return;
+            }
+
+            const existingScript = document.getElementById('paypal-sdk-script');
+            if (existingScript) {
+                existingScript.remove();
+                delete window.paypal;
+            }
+
+            let sdkUrl = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(activeClientId) + '&components=card-fields&intent=capture';
+            if (activeCurrency) {
+                sdkUrl += '&currency=' + encodeURIComponent(activeCurrency);
+            }
+
+            const script = document.createElement('script');
+            script.id = 'paypal-sdk-script';
+            script.src = sdkUrl;
+
+            script.onload = function() {
+                currentClientId = activeClientId;
+                currentCurrency = activeCurrency;
+                currentCountry = activeCountry;
+                initCardFields();
+            };
+
+            script.onerror = function(e) {
+                showError('Failed to load PayPal SDK script.');
+                notifyLWC({ type: 'PAYPAL_ERROR', message: 'Failed to load PayPal SDK script.' });
+            };
+
+            document.head.appendChild(script);
+        }
+
+        function initCardFields() {
+            if (!window.paypal || !window.paypal.CardFields) {
+                showError('PayPal CardFields API is unavailable.');
+                notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal CardFields API is unavailable.' });
+                return;
+            }
+
+            try {
+                cardFields = window.paypal.CardFields({
+                    createOrder: function() {
+                        return new Promise((resolve, reject) => {
+                            window.parent.postMessage({ type: 'CREATE_ORDER', amount: amount }, '*');
+
+                            function handleOrderCreated(e) {
+                                if (e.data && e.data.type === 'ORDER_CREATED') {
+                                    window.removeEventListener('message', handleOrderCreated);
+                                    resolve(e.data.orderId);
+                                } else if (e.data && e.data.type === 'CREATE_ORDER_FAILED') {
+                                    window.removeEventListener('message', handleOrderCreated);
+                                    showError(e.data.message);
+                                    reject(new Error(e.data.message || 'Failed to create PayPal order'));
+                                }
+                            }
+
+                            window.addEventListener('message', handleOrderCreated);
+                        });
+                    },
+                    onApprove: function(data) {
+                        let brand = '';
+                        let last4 = '';
+                        let expMonth = '';
+                        let expYear = '';
+
+                        if (data && data.paymentSource && data.paymentSource.card) {
+                            const c = data.paymentSource.card;
+                            brand = c.brand || c.card_type || '';
+                            last4 = c.last_digits || c.last4 || '';
+                            if (c.expiry) {
+                                const parts = String(c.expiry).split(/[-/]/);
+                                if (parts.length === 2) {
+                                    if (parts[0].length === 4) {
+                                        expYear = parts[0];
+                                        expMonth = parts[1];
+                                    } else {
+                                        expMonth = parts[0];
+                                        expYear = parts[1];
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!brand && cardFields && cardFields.getState) {
+                            const state = cardFields.getState();
+                            if (state && state.cardType) {
+                                brand = state.cardType;
+                            }
+                        }
+
+                        notifyLWC({
+                            type: 'ON_APPROVE',
+                            orderID: data.orderID,
+                            orderId: data.orderID,
+                            cardType: brand,
+                            last4: last4,
+                            expMonth: expMonth,
+                            expYear: expYear,
+                            rawDetails: data
+                        });
+                    },
+                    onError: function(err) {
+                        const msg = (err && err.message) ? err.message : 'Payment submission failed.';
+                        showError(msg);
+                        notifyLWC({ type: 'PAYPAL_ERROR', message: msg });
+                    },
+                    onCancel: function(data) {
+                        notifyLWC({ type: 'PAYPAL_CANCEL', data: data });
+                    }
+                });
+
+                if (cardFields.isEligible && !cardFields.isEligible()) {
+                    showError('PayPal Card Fields are not eligible for this client configuration.');
+                    notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal Card Fields are not eligible for this client ID.' });
+                    return;
+                }
+
+                const style = {
+                    input: {
+                        color: '#181818',
+                        fontSize: '14px',
+                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                        padding: '0 12px'
+                    },
+                    ':focus': {
+                        color: '#0176d3'
+                    },
+                    '.invalid': {
+                        color: '#ea001e'
+                    }
+                };
+
+                cardFields.NameField({ style: style, placeholder: 'Cardholder Name' }).render('#card-name-field');
+                cardFields.NumberField({ style: style, placeholder: '1234 5678 9012 3456' }).render('#card-number-field');
+                cardFields.ExpiryField({ style: style, placeholder: 'MM / YY' }).render('#card-expiry-field');
+                cardFields.CVVField({ style: style, placeholder: 'CVV' }).render('#card-cvv-field');
+
+                notifyLWC({ type: 'FIELDS_READY' });
+            } catch (err) {
+                showError(err.message || 'Failed to initialize Card Fields');
+                notifyLWC({ type: 'PAYPAL_ERROR', message: err.message || 'Failed to initialize Card Fields' });
+            }
+        }
+
+        function submitPayment() {
+            showError('');
+            if (!cardFields) {
+                showError('Card Fields not initialized.');
+                notifyLWC({ type: 'PAYPAL_ERROR', message: 'Card Fields not initialized.' });
+                return;
+            }
+            cardFields.submit()
+                .catch(err => {
+                    const msg = (err && err.message) ? err.message : (typeof err === 'string' ? err : 'Card submit error');
+                    showError(msg);
+                    notifyLWC({ type: 'PAYPAL_ERROR', message: msg });
+                });
+        }
+
+        function notifyLWC(msg) {
+            window.parent.postMessage(msg, '*');
+        }
+    </script>
+</body>
+</html>
+</apex:page>

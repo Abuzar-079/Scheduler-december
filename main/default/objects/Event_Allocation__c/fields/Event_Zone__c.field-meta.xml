@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Event_Zone__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <label>Event Zone</label>
+    <lookupFilter>
+        <active>true</active>
+        <filterItems>
+            <field>Event_Zone__c.Event__c</field>
+            <operation>equals</operation>
+            <valueField>$Source.Event__c</valueField>
+        </filterItems>
+        <isOptional>false</isOptional>
+    </lookupFilter>
+    <referenceTo>Event_Zone__c</referenceTo>
+    <relationshipLabel>Event Allocations</relationshipLabel>
+    <relationshipName>Event_Allocations</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

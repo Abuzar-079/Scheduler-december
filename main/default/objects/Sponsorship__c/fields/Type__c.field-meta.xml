@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Type__c</fullName>
+    <label>Type</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Financial Sponsors</fullName>
+                <default>false</default>
+                <label>Financial Sponsors</label>
+            </value>
+            <value>
+                <fullName>In-Kind Sponsors</fullName>
+                <default>false</default>
+                <label>In-Kind Sponsors</label>
+            </value>
+            <value>
+                <fullName>Media Sponsors</fullName>
+                <default>false</default>
+                <label>Media Sponsors</label>
+            </value>
+            <value>
+                <fullName>Location Sponsors</fullName>
+                <default>false</default>
+                <label>Location Sponsors</label>
+            </value>
+            <value>
+                <fullName>Labor Sponsors</fullName>
+                <default>false</default>
+                <label>Labor Sponsors</label>
+            </value>
+            <value>
+                <fullName>Signature Sponsor</fullName>
+                <default>false</default>
+                <label>Signature Sponsor</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

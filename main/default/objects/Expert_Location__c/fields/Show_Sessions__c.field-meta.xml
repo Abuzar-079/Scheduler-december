@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Show_Sessions__c</fullName>
+    <defaultValue>true</defaultValue>
+    <description>This is mainly use for showing experts time slots in session wise</description>
+    <label>Show Sessions</label>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Checkbox</type>
+</CustomField>

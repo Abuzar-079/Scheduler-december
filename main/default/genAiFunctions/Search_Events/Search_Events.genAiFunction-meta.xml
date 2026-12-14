@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenAiFunction xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Finds upcoming events a customer can register for, optionally filtered by name or location.</description>
+    <invocationTarget>SearchEventsAction</invocationTarget>
+    <invocationTargetType>apex</invocationTargetType>
+    <isConfirmationRequired>false</isConfirmationRequired>
+    <isIncludeInProgressIndicator>true</isIncludeInProgressIndicator>
+    <masterLabel>Search Events</masterLabel>
+    <progressIndicatorMessage>Searching for Events...</progressIndicatorMessage>
+</GenAiFunction>

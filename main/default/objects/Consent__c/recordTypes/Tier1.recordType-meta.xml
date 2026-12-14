@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Tier1</fullName>
+    <active>true</active>
+    <label>Tier1</label>
+    <picklistValues>
+        <picklist>Sub_Type__c</picklist>
+        <values>
+            <fullName>CCFS Notice of Collection and Disclosure</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Consent to the collection and disclosure of personal information</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>EarlyON Notice of Collection and Disclosure</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>OW Notice of Collection and Disclosure</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Type__c</picklist>
+        <values>
+            <fullName>HS%3AChild Care Subsidy</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>HS%3AEarlyON</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>HS%3AOntario Works</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Tier 1</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+</RecordType>

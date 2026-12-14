@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Check_In_End_Time__c</fullName>
+    <description>This field is used to end the event check in</description>
+    <inlineHelpText>This field is used to end the event check in</inlineHelpText>
+    <label>Check-In End Date</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>DateTime</type>
+</CustomField>

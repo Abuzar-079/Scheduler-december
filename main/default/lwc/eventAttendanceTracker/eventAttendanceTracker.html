@@ -1,0 +1,494 @@
+<template>
+  <div class="at-wrap">
+    <!--<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>-->
+
+    <div class="at-topbar">
+      <div class="at-brand">
+        <div class="at-topbar-icon">
+          <span class="at-attendance-mark" aria-hidden="true"></span>
+        </div>
+        <div>
+          <span class="at-topbar-title">Attendance Tracker</span>
+          <span class="at-topbar-subtitle">Manage your event check-ins</span>
+        </div>
+      </div>
+<!--<template if:true={selectedEventId}>
+    <button class="btn-dashboard" onclick={toggleDashboard}>
+        📊 {dashboardLabel}
+    </button>
+</template>-->
+<template if:true={selectedEventId}>
+    <div class="topbar-actions">
+        <button class="btn-dashboard" onclick={toggleDashboard}>
+            <lightning-icon icon-name="utility:chart" size="xx-small"></lightning-icon>
+            <span class="action-label">{dashboardLabel}</span>
+            📊 {dashboardLabel}
+        </button>
+        <button class="btn-export" onclick={toggleExport}>
+            <lightning-icon icon-name="utility:download" size="xx-small"></lightning-icon>
+            <span class="action-label">Export</span>
+            ⬇ Export
+        </button>
+         <button class="btn-qr" onclick={openQRModal}>
+        <lightning-icon icon-name="utility:link" size="xx-small"></lightning-icon>
+        <span class="action-label">QR check-in</span>
+        ⬛ Check-in
+    </button>
+    </div>
+</template>
+</div>
+<template if:true={showExport}>
+    <div class="export-panel">
+        <div class="export-panel-header">
+            <span class="export-title">Export attendance</span>
+            <button class="btn-export-close" onclick={toggleExport}>
+                <lightning-icon icon-name="utility:close" size="xx-small"></lightning-icon>
+            </button>
+        </div>
+
+        <div class="export-fields">
+            <div class="at-field">
+                <span class="at-label">From</span>
+                <input
+                    type="date"
+                    class="date-input"
+                    value={exportStartDate}
+                    onchange={handleExportStartDate}
+                />
+            </div>
+            <div class="at-field">
+                <span class="at-label">To</span>
+                <input
+                    type="date"
+                    class="date-input"
+                    value={exportEndDate}
+                    onchange={handleExportEndDate}
+                />
+            </div>
+            <!--<div class="at-field">
+                <span class="at-label">Group by</span>
+                <lightning-combobox
+                    label="Group by"
+                    variant="label-hidden"
+                    name="groupBy"
+                    value={exportGroupBy}
+                    options={groupByOptions}
+                    onchange={handleGroupByChange}
+                ></lightning-combobox>
+            </div>-->
+        </div>
+
+        <template if:true={isExportLoading}>
+            <div class="loading-wrap">
+                <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+            </div>
+        </template>
+
+        <template if:true={hasExportPreview}>
+    <div class="export-preview">
+        <div class="preview-meta">
+            <span>{exportRowCount} records</span>
+            <span>·</span>
+            <span>{exportDateCount} session(s)</span>
+            <span>·</span>
+            <span>{exportPresentRate}% attendance rate</span>
+        </div>
+        <div class="preview-table-wrap">
+            <table class="preview-table">
+                <thead>
+                    <tr>
+                        <th>Reg #</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <template for:each={exportPreviewDates} for:item="col">
+                            <th key={col.key}>{col.label}</th>
+                        </template>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template for:each={exportPreviewRows} for:item="row">
+                        <tr key={row.key}>
+                            <td>{row.regNumber}</td>
+                            <td>{row.name}</td>
+                            <td>{row.email}</td>
+                            <template for:each={row.dateCells} for:item="cell">
+                                <td key={cell.key}>
+                                    <span class={cell.statusClass}>{cell.value}</span>
+                                </td>
+                            </template>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</template>
+
+        <template if:false={hasExportPreview}>
+            <template if:false={isExportLoading}>
+                <template if:true={selectedEventId}>
+                    <div class="export-empty">Select a date range to preview records.</div>
+                </template>
+            </template>
+        </template>
+
+        <div class="export-actions">
+            <button
+                class="btn-export-csv"
+                onclick={downloadCSV}
+                disabled={exportDisabled}
+            >
+                ⬇ Download CSV
+            </button>
+        </div>
+    </div>
+</template>
+<template if:true={showQRModal}>
+    <div class="qr-backdrop" onclick={closeQRModal}>
+        <div class="qr-modal" onclick={stopProp}>
+
+            <div class="qr-modal-header">
+                <span class="qr-modal-title">QR Check-in</span>
+                <button class="btn-export-close" onclick={closeQRModal}>
+                    <lightning-icon icon-name="utility:close" size="xx-small"></lightning-icon>
+                </button>
+            </div>
+
+            <template if:true={isGenQR}>
+                <div class="loading-wrap">
+                    <lightning-spinner alternative-text="Generating" size="medium"></lightning-spinner>
+                </div>
+            </template>
+
+            <template if:false={isGenQR}>
+                <p class="qr-instruction">
+                    Registrants scan this code to mark themselves present for today's session.
+                    Valid for 24 hours.
+                </p>
+                <div class="qr-canvas-wrap"></div>
+                <div class="qr-url-wrap">
+                    <input class="qr-url-input" type="text" readonly value={qrUrl} />
+                    <button class="btn-copy-url" onclick={copyQRUrl}>Copy link</button>
+                </div>
+            </template>
+
+        </div>
+    </div>
+</template>
+
+<template if:true={showRescheduleModal}>
+    <div class="qr-backdrop" onclick={closeRescheduleModal}>
+        <div class="qr-modal" onclick={stopProp}>
+
+            <div class="qr-modal-header">
+                <span class="qr-modal-title">Reschedule Class</span>
+                <button class="btn-export-close" onclick={closeRescheduleModal}>
+                    <lightning-icon icon-name="utility:close" size="xx-small"></lightning-icon>
+                </button>
+            </div>
+
+            <div class="reschedule-meta">
+                <div class="reschedule-meta-row">
+                    <span class="reschedule-meta-label">Event &nbsp;</span>
+                    <span class="reschedule-meta-value">&nbsp;{selectedEventName}</span>
+                </div>
+                <div class="reschedule-meta-row">
+                    <span class="reschedule-meta-label">Current date</span>
+                    <span class="reschedule-meta-value">{selectedDateDisplay}</span>
+                </div>
+            </div>
+
+            <div class="at-field">
+                <span class="at-label">New date</span>
+                <input
+                    type="date"
+                    class="date-input"
+                    value={rescheduleNewDate}
+                    onchange={handleRescheduleDateChange}
+                />
+            </div>
+            <template if:true={rescheduleDateConflict}>
+    <div class="reschedule-conflict-warning">
+        <lightning-icon icon-name="utility:warning" size="xx-small"></lightning-icon>
+        <span>This date already has a session scheduled. Pick a different date.</span>
+    </div>
+</template>
+
+            <div class="export-actions">
+                <button
+                    class="btn-export-csv"
+                    onclick={confirmReschedule}
+                    disabled={rescheduleDisabled}
+                >
+                    <template if:false={isRescheduling}>Confirm reschedule</template>
+                    <template if:true={isRescheduling}>Saving...</template>
+                </button>
+            </div>
+
+        </div>
+    </div>
+</template>
+    <div class="at-controls">
+      <div class="at-field">
+        <!--<span class="at-label">Event</span>-->
+        <lightning-combobox
+        label="Event"
+          name="event"
+          placeholder="Select an event..."
+          value={selectedEventId}
+          options={eventOptions}
+          onchange={handleEventChange}
+        ></lightning-combobox>
+        
+      </div>
+      <!--<div class="at-field date-wrapper">
+        <span class="at-label">Date</span>
+        <lightning-input
+          type="date"
+          name="attendanceDate"
+          value={selectedDate}
+          onchange={handleDateChange}
+        ></lightning-input>
+      </div>-->
+      <div class="at-field">
+  <span class="at-label">Date</span>
+  <input
+    type="date"
+    class="date-input"
+    value={selectedDate}
+    onchange={handleDateChange}
+  />
+</div>
+      <template if:true={selectedEventId}>
+        <div class="at-pills">
+          <div class="pill pill-present">
+            <lightning-icon icon-name="utility:check" size="xx-small"></lightning-icon>
+            {presentCount} Present
+          </div>
+          <div class="pill pill-absent">
+            <lightning-icon icon-name="utility:close" size="xx-small"></lightning-icon>
+            {absentCount} Absent
+          </div>
+           <div class="pill pill-late">
+            <lightning-icon icon-name="utility:clock" size="xx-small"></lightning-icon>
+            {lateCount} Late
+          </div>
+          <div class="pill pill-unmarked">
+            <lightning-icon icon-name="utility:dash" size="xx-small"></lightning-icon>
+            {unmarkedCount} Unmarked
+          </div>
+        </div>
+      </template>
+    </div>
+    
+   <template if:true={showDashboard}>
+    <div class="at-dashboard">
+
+        <div class="dash-header">
+            <div class="dash-heading">
+                <span class="dash-eyebrow">Weekly overview</span>
+                <span class="dash-title">Attendance at a glance</span>
+            </div>
+            <div class="dash-week-nav">
+                <button class="btn-week-nav" onclick={prevWeek}>
+                    <lightning-icon icon-name="utility:chevronleft" size="xx-small"></lightning-icon>
+                </button>
+                <span class="dash-week-label">{weekLabel}</span>
+                <button class="btn-week-nav" onclick={nextWeek}>
+                    <lightning-icon icon-name="utility:chevronright" size="xx-small"></lightning-icon>
+                </button>
+            </div>
+        </div>
+
+        <template if:true={isDashboardLoading}>
+            <div class="loading-wrap">
+                <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+            </div>
+        </template>
+
+        <template if:false={isDashboardLoading}>
+
+            <!-- Summary metric cards -->
+            <div class="dash-metrics">
+                <div class="dash-metric-card dm-present">
+                    <span class="dm-value">{weekTotals.present}</span>
+                    <span class="dm-label">Present</span>
+                </div>
+                <div class="dash-metric-card dm-late">
+                    <span class="dm-value">{weekTotals.late}</span>
+                    <span class="dm-label">Late</span>
+                </div>
+                <div class="dash-metric-card dm-absent">
+                    <span class="dm-value">{weekTotals.absent}</span>
+                    <span class="dm-label">Absent</span>
+                </div>
+                <div class="dash-metric-card dm-unmarked">
+                    <span class="dm-value">{weekTotals.unmarked}</span>
+                    <span class="dm-label">Unmarked</span>
+                </div>
+                <div class="dash-metric-card dm-rate">
+                    <span class="dm-value">{weekTotals.attendanceRate}%</span>
+                    <span class="dm-label">Attendance rate</span>
+                    <span class="dm-detail">{attendanceRateDetail}</span>
+                </div>
+            </div>
+
+            <!-- Day cards -->
+            <div class="dash-days">
+                <template for:each={dashboardDays} for:item="day">
+                    <div key={day.dateKey} class={day.colClass}>
+                        <div class="dd-header">
+                            <span class="dd-day">{day.dayName}</span>
+                            <span class="dd-date">{day.dateLabel}</span>
+                        </div>
+                        <template if:true={day.hasData}>
+                            <div class="dd-bar-track">
+                                <div class="dd-bar-seg dds-present" style={day.presentStyle}></div>
+                                <div class="dd-bar-seg dds-late"    style={day.lateStyle}></div>
+                                <div class="dd-bar-seg dds-absent"  style={day.absentStyle}></div>
+                                <div class="dd-bar-seg dds-unmarked" style={day.unmarkedStyle}></div>
+                            </div>
+                            <div class="dd-stats">
+                                <span class="dd-stat dds-present" title="Present"><span class="dd-stat-key">P</span>{day.present}</span>
+                                <span class="dd-stat dds-late" title="Late"><span class="dd-stat-key">L</span>{day.late}</span>
+                                <span class="dd-stat dds-absent" title="Absent"><span class="dd-stat-key">A</span>{day.absent}</span>
+                                <span class="dd-stat dds-unmarked" title="Unmarked"><span class="dd-stat-key">U</span>{day.unmarked}</span>
+                            </div>
+                            <span class="dd-rate">{day.attendanceRate}% attended</span>
+                            <div class="dd-total">{day.total} total</div>
+                        </template>
+                        <template if:false={day.hasData}>
+                            <div class="dd-empty">No class</div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Legend -->
+            <div class="dash-legend">
+                <span class="dl-item"><span class="dl-dot dl-present"></span>Present</span>
+                <span class="dl-item"><span class="dl-dot dl-late"></span>Late</span>
+                <span class="dl-item"><span class="dl-dot dl-absent"></span>Absent</span>
+                <span class="dl-item"><span class="dl-dot dl-unmarked"></span>Unmarked</span>
+            </div>
+
+        </template>
+    </div>
+</template>
+
+    <template if:true={hasRegistrations}>
+      <div class="at-bulk">
+        <span class="at-bulk-label">Bulk mark:</span>
+        <button class="btn-bulk btn-bulk-present" onclick={markAllPresent}>
+          ✓ All Present
+        </button>
+        <button class="btn-bulk btn-bulk-absent" onclick={markAllAbsent}>
+          ✗ All Absent
+        </button>
+         <button class="btn-bulk btn-bulk-canceled" onclick={markCancelled}>
+          Class Canceled
+        </button>
+        <button class="btn-bulk btn-bulk-reschedule" onclick={openRescheduleModal}>
+      🔁 Reschedule
+    </button>
+        <button class="btn-bulk btn-bulk-copy" onclick={copyToNextSession} disabled={isCopyingForward}>
+    <template if:false={isCopyingForward}>⏭ Copy to next session</template>
+    <template if:true={isCopyingForward}>Finding next session...</template>
+</button>
+        <div class="search-wrap">
+          <lightning-input
+            type="search"
+            placeholder="Search registrant..."
+            value={searchTerm}
+            onchange={handleSearch}
+          ></lightning-input>
+        </div>
+      </div>
+    </template>
+
+    <template if:true={isLoading}>
+      <div class="loading-wrap">
+        <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+      </div>
+    </template>
+
+    <template if:false={isLoading}>
+      <template if:true={hasRegistrations}>
+        <div class="at-grid">
+          <template for:each={filteredRows} for:item="row">
+            <div key={row.regId} class={row.cardClass}>
+              <div class="reg-top">
+                <div class={row.avatarClass}>{row.initials}</div>
+                <div class="reg-info">
+                  <div class="reg-name">{row.fullName}</div>
+                  <div class="reg-email">{row.email}</div>
+                </div>
+                 <div class="reg-number">{row.RegNumber}</div>
+                <div class={row.badgeClass}>{row.badgeLabel}</div>
+              </div>
+              <div class="reg-actions">
+                <button
+                  class={row.presentBtnClass}
+                  data-regid={row.regId}
+                  data-status="Present"
+                  onclick={handleStatusChange}
+                >✓ Present</button>
+                <button
+                  class={row.absentBtnClass}
+                  data-regid={row.regId}
+                  data-status="Absent"
+                  onclick={handleStatusChange}
+                >✗ Absent</button>
+                <button
+                  class={row.lateBtnClass}
+                  data-regid={row.regId}
+                  data-status="Late"
+                  onclick={handleStatusChange}
+                >⏱ Late</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <template if:false={hasRegistrations}>
+        <template if:true={sessionException}>
+    <div class="empty-state"><!--{sessionBannerClass}-->
+        <lightning-icon icon-name="utility:info" size="xx-small"></lightning-icon>
+        <span>{sessionBannerText}</span>
+    </div>
+</template>
+    <template if:false={sessionException}>
+        <template if:true={selectedEventId}>
+          <div class="empty-state">
+            <lightning-icon icon-name="utility:people" size="large"></lightning-icon>
+            <p>No confirmed registrations found for this event.</p>
+          </div>
+        </template>
+    </template>
+        <template if:false={selectedEventId}>
+          <div class="empty-state">
+            <lightning-icon icon-name="utility:event" size="large"></lightning-icon>
+            <p>Select an event to begin tracking attendance.</p>
+          </div>
+        </template>
+      </template>
+    </template>
+
+    <template if:true={isDirty}>
+      <div class="at-footer">
+        <span class="unsaved-note">{unsavedCount} unsaved change(s)</span>
+        <button class="btn-cancel" onclick={handleCancel}>Cancel</button>
+        <button class="btn-save" onclick={handleSave} disabled={isSaving}>
+          <template if:false={isSaving}>💾 Save Attendance</template>
+          <template if:true={isSaving}>Saving...</template>
+        </button>
+      </div>
+    </template>
+
+    <template if:true={toast.show}>
+      <div class={toast.cssClass}>{toast.message}</div>
+    </template>
+
+  </div>
+</template>
