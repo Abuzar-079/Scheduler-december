@@ -22,6 +22,8 @@
     <tabs>Workbench_LWC</tabs>
     <tabs>Queue__c</tabs>
     <tabs>standard-Product2</tabs>
+    <tabs>Payment_SCH__c</tabs>
+    <tabs>Credential_Setup_Sch</tabs>
     <uiType>Lightning</uiType>
     <utilityBar>Scheduler_UtilityBar</utilityBar>
 </CustomApplication>

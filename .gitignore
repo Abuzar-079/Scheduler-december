@@ -2,3 +2,7 @@
 merge-2dev.js
 deploy-file-list.txt
 deploy-log.txt
+
+# Code Analyzer reports
+CodeAnalyzerReport.html
+scan-result.html
