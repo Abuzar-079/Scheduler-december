@@ -1,0 +1,4 @@
+# Local deploy script and the files it generates
+merge-2dev.js
+deploy-file-list.txt
+deploy-log.txt
