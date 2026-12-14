@@ -1,5 +1,7 @@
 @IsTest
 public class Queue_SchTestClass {
+    private static final String CANCELLATION_REASON = 'Weather (I cannot attend due to bad weather)';
+
     private static User getRunAsUser() {
         return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
     }
@@ -224,44 +226,16 @@ public class Queue_SchTestClass {
     }
 
     @IsTest
-    static void testUpdateReg() {
-        System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [
-                SELECT Id, Status__c
-                FROM Registration_SCH__c
-                WHERE Customer_Email__c = 'john.doe@test.com'
-                WITH USER_MODE
-                LIMIT 1
-            ];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.updateReg(
-                reg.Id,
-                'Completed'
-            );
-            Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Status__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assert(
-                updatedReg.Status__c == 'Completed' || updatedReg.Status__c == reg.Status__c,
-                'Status should either update successfully or remain unchanged when user-mode DML is blocked'
-            );
-        }
-    }
-
-    @IsTest
     static void testUpdateCancelReg() {
         System.runAs(getRunAsUser()) {
             Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
-            List<Queue_Sch_SelectOption> reasons = Queue_Sch_Support.getCancellationReasons();
-            String validReason = reasons.size() > 1 ? reasons[1].value : null;
             Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.updateCancelReg(reg.Id, validReason);
+            Queue_Sch_Wrapper result = Queue_Sch_Support.updateCancelReg(reg.Id, CANCELLATION_REASON);
             Test.stopTest();
             Registration_SCH__c updatedReg = [SELECT Status__c, Cancellation_Reasons__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
             System.assertNotEquals(null, result, 'Result should not be null');
-            if (validReason != null) {
-                System.assertEquals('Cancelled', updatedReg.Status__c, 'Status should be Cancelled');
-            }
+            System.assertEquals('Cancelled', updatedReg.Status__c, 'Status should be Cancelled');
+            System.assertEquals(CANCELLATION_REASON, updatedReg.Cancellation_Reasons__c, 'The reason should be stored');
         }
     }
 

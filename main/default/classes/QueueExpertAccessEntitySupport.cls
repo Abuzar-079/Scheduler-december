@@ -92,11 +92,15 @@ public with sharing class QueueExpertAccessEntitySupport {
     }
 
     /**
-     * @description Verifies create access for attachments under the supplied registration.
+     * @description Verifies create access for attachments under the supplied registration. A file belongs to the
+     *              registration it is added to, so the user must be allowed to edit that registration.
      * @param parentId Parent registration identifier.
      */
     public static void assertAttachmentCreateAccess(Id parentId) {
         assertRegistrationParentAccess(parentId);
+        if (!Schema.sObjectType.Registration_SCH__c.isUpdateable()) {
+            throw new AuraHandledException('Insufficient access to add files to registrations.');
+        }
         if (!Schema.sObjectType.Attachment.isCreateable()) {
             throw new AuraHandledException('Insufficient access to upload attachments.');
         }
@@ -106,22 +110,6 @@ public with sharing class QueueExpertAccessEntitySupport {
                 new Set<String>{ 'ParentId', 'Body', 'Name', 'ContentType' },
                 QueueExpertAccessSupport.ACCESS_CREATE
             ).withErrorMessage('Insufficient field access to upload attachments.')
-        );
-    }
-
-    /**
-     * @description Verifies delete access for attachments under the supplied registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertAttachmentDeleteAccess(Id parentId) {
-        assertRegistrationParentAccess(parentId);
-        checkDeleteAccess(Attachment.SObjectType, 'Insufficient access to delete attachments.');
-        QueueExpertAccessValidationSupport.checkFieldAccess(
-            QueueExpertAccessSupport.buildFieldAccessRequest(
-                Attachment.SObjectType,
-                new Set<String>{ 'ParentId' },
-                QueueExpertAccessSupport.ACCESS_READ
-            ).withErrorMessage('Insufficient access to delete attachments.')
         );
     }
 
@@ -142,38 +130,6 @@ public with sharing class QueueExpertAccessEntitySupport {
     }
 
     /**
-     * @description Verifies create access for notes under the supplied registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertNoteCreateAccess(Id parentId) {
-        assertRegistrationParentAccess(parentId);
-        QueueExpertAccessValidationSupport.checkObjectAccess(Note.SObjectType, QueueExpertAccessSupport.ACCESS_CREATE, 'Insufficient access to create notes.');
-        QueueExpertAccessValidationSupport.checkFieldAccess(
-            QueueExpertAccessSupport.buildFieldAccessRequest(
-                Note.SObjectType,
-                new Set<String>{ 'ParentId', 'Title', 'Body' },
-                QueueExpertAccessSupport.ACCESS_CREATE
-            ).withErrorMessage('Insufficient field access to create notes.')
-        );
-    }
-
-    /**
-     * @description Verifies update access for notes under the supplied registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertNoteUpdateAccess(Id parentId) {
-        assertRegistrationParentAccess(parentId);
-        QueueExpertAccessValidationSupport.checkObjectAccess(Note.SObjectType, QueueExpertAccessSupport.ACCESS_EDIT, 'Insufficient access to update notes.');
-        QueueExpertAccessValidationSupport.checkFieldAccess(
-            QueueExpertAccessSupport.buildFieldAccessRequest(
-                Note.SObjectType,
-                new Set<String>{ 'Title', 'Body' },
-                QueueExpertAccessSupport.ACCESS_EDIT
-            ).withErrorMessage('Insufficient field access to update notes.')
-        );
-    }
-
-    /**
      * @description Verifies read access for notes under the supplied registration.
      * @param parentId Parent registration identifier.
      */
@@ -187,28 +143,6 @@ public with sharing class QueueExpertAccessEntitySupport {
                 QueueExpertAccessSupport.ACCESS_READ
             ).withErrorMessage('Insufficient access to view notes.')
         );
-    }
-
-    /**
-     * @description Verifies delete access for notes under the supplied registration.
-     * @param parentId Parent registration identifier.
-     */
-    public static void assertNoteDeleteAccess(Id parentId) {
-        assertRegistrationParentAccess(parentId);
-        checkDeleteAccess(Note.SObjectType, 'Insufficient access to delete notes.');
-        QueueExpertAccessValidationSupport.checkFieldAccess(
-            QueueExpertAccessSupport.buildFieldAccessRequest(
-                Note.SObjectType,
-                new Set<String>{ 'ParentId' },
-                QueueExpertAccessSupport.ACCESS_READ
-            ).withErrorMessage('Insufficient access to delete notes.')
-        );
-    }
-
-    private static void checkDeleteAccess(Schema.SObjectType sObjectType, String errorMessage) {
-        if (!sObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).isDeletable()) {
-            throw new AuraHandledException(errorMessage);
-        }
     }
 
     private static String getParentObjectApiName(Id parentId) {

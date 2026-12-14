@@ -8,7 +8,6 @@ import createEventBookings from '@salesforce/apex/EventBooking_Sch.createEventBo
 import getSearchRecords from '@salesforce/apex/EventBooking_Sch.getSearchRecords';
 import getParentAndChildContacts from '@salesforce/apex/EventBooking_Sch.getParentAndChildContacts';
 import getEventSeatingDetails from '@salesforce/apex/EventBooking_Sch.getEventSeatingDetails';
-import getUpdateReg from '@salesforce/apex/EventBooking_Sch.getUpdateReg';
 // SelfCheckInAndCheckOut Apex
 import fetchActiveEvents from '@salesforce/apex/SelfCheckInAndCheckOut.fetchActiveEvents';
 import fetchEventandRegs from '@salesforce/apex/SelfCheckInAndCheckOut.fetchEventandRegs';
@@ -35,6 +34,7 @@ import {
     getEventBadgeStyle,
     getEventStripeStyle,
     extractErrorMessage,
+    saveRecord,
     formatTimeDisplay,
     formatDateDisplay,
     formatDateTimeDisplay,
@@ -1241,7 +1241,7 @@ export default class EventBookingNextGen extends LightningElement {
         }
         this.isLoading = true;
         try {
-            await getUpdateReg({ regId: this.deskCancelRow.id });
+            await saveRecord('Registration_SCH__c', { Id: this.deskCancelRow.id, Status__c: 'Cancelled' });
             this.deskCancelRow = null;
             await this.loadDeskData();
             this.toast('Cancelled', 'Registration status updated to Cancelled.', 'info');

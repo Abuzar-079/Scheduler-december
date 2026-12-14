@@ -185,19 +185,6 @@ public with sharing class Queue_Sch_Support {
     }
 
     @AuraEnabled
-    public static Queue_Sch_Wrapper updateReg(String rId, String status) {
-        Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
-        try{
-            Registration_SCH__c reg = new Registration_SCH__c(Id = rId, Status__c = status);
-            Database.update(reg, false, AccessLevel.USER_MODE);
-        } catch(Exception e){
-            wrapper.errMsg = e.getMessage();
-            //System.debug(LoggingLevel.DEBUG, 'Issue:'+e.getMessage());
-        }
-        return wrapper;
-    }
-
-    @AuraEnabled
     public static Queue_Sch_Wrapper updateCancelReg(String reg, String cancelReason) {
         Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
         try{

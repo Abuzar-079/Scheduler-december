@@ -64,12 +64,12 @@ public with sharing class QueueExpertAttachmentActionSupport {
     private static Id validateUploadParent(String parent) {
         Id parentId = QueueExpertAccessSupport.validateRecordId(parent, 'Invalid parent record id.');
         QueueExpertAccessSupport.assertSObjectType(parentId, Registration_SCH__c.SObjectType, 'Parent record must be a registration.');
-        QueueExpertAccessSupport.assertRegistrationParentAccess(parentId);
         return parentId;
     }
 
     private static void insertAttachment(Id parentId, QueueExpertUploadFileRequest request, Blob attachmentBody) {
         if (Schema.sObjectType.Registration_SCH__c.isAccessible()
+            && Schema.sObjectType.Registration_SCH__c.isUpdateable()
             && Schema.sObjectType.Attachment.isCreateable()
             && Schema.sObjectType.Attachment.fields.ParentId.isCreateable()
             && Schema.sObjectType.Attachment.fields.Body.isCreateable()
@@ -86,44 +86,6 @@ public with sharing class QueueExpertAttachmentActionSupport {
                 'Unable to upload the attachment.'
             );
         }
-    }
-
-    /**
-     * @description Returns an attachment that is accessible for deletion.
-     * @param relatedRecordId Attachment identifier to validate.
-     * @return Accessible attachment record.
-     */
-    public static Attachment getAccessibleAttachmentForDelete(Id relatedRecordId) {
-        if (!Schema.sObjectType.Attachment.isAccessible()) {
-            throw new AuraHandledException('Insufficient access to delete attachments.');
-        }
-        if (!Schema.sObjectType.Attachment.fields.Id.isAccessible()) {
-            throw new AuraHandledException('Insufficient access to delete attachments.');
-        }
-        if (!Schema.sObjectType.Attachment.fields.ParentId.isAccessible()) {
-            throw new AuraHandledException('Insufficient access to delete attachments.');
-        }
-        QueueExpertAccessSupport.checkObjectAccess(Attachment.SObjectType, QueueExpertAccessSupport.ACCESS_READ, 'Insufficient access to delete attachments.');
-        QueueExpertAccessSupport.checkFieldAccess(
-            QueueExpertAccessSupport.buildFieldAccessRequest(
-                Attachment.SObjectType,
-                new Set<String>{ 'Id', 'ParentId' },
-                QueueExpertAccessSupport.ACCESS_READ
-            ).withErrorMessage('Insufficient access to delete attachments.')
-        );
-        List<Attachment> attachments = [
-            SELECT Id, ParentId
-            FROM Attachment
-            WHERE Id = :relatedRecordId
-            WITH USER_MODE
-            LIMIT 1
-        ];
-        if (attachments.isEmpty()) {
-            throw new AuraHandledException('Attachment record is not accessible.');
-        }
-        QueueExpertAccessSupport.assertSObjectType(attachments[0].ParentId, Registration_SCH__c.SObjectType, 'Parent record must be a registration.');
-        QueueExpertAccessSupport.assertAttachmentDeleteAccess(attachments[0].ParentId);
-        return attachments[0];
     }
 
     private static void validateUploadInput(String fileName, String encodedPayload, String contentType) {

@@ -3,11 +3,18 @@
  * @description Server side of the registration payment screen.
  */
 @SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.NcssCount,PMD.PropertyNamingConventions')
-public without sharing class RegistrationPaymentController {
+public with sharing class RegistrationPaymentController {
 
     private static final Set<String> ALLOWED_GATEWAYS = new Set<String>{
         'authorize', 'chase', 'paypal', 'stripe'
             };
+    private static final List<Schema.SObjectField> PAYMENT_FIELDS = new List<Schema.SObjectField>{
+        Payment_SCH__c.Registration__c, Payment_SCH__c.First_Name__c, Payment_SCH__c.Last_Name__c,
+        Payment_SCH__c.Email_Address__c, Payment_SCH__c.Address_Line1__c, Payment_SCH__c.City__c,
+        Payment_SCH__c.State__c, Payment_SCH__c.Zipcode__c, Payment_SCH__c.Country__c, Payment_SCH__c.Amount__c,
+        Payment_SCH__c.Type__c, Payment_SCH__c.Payment_Gateway__c, Payment_SCH__c.Transaction_ID__c,
+        Payment_SCH__c.Transaction_Status__c, Payment_SCH__c.Status__c, Payment_SCH__c.Payment_Date__c
+    };
 
                 // =====================================================================
                 // Initial form data: gateways + card type/expiry picklists
@@ -96,7 +103,7 @@ public without sharing class RegistrationPaymentController {
             SELECT Id, Name
             FROM CredentialsSCH__c
             WHERE Active__c = true AND Type__c = 'Payment'
-            WITH SECURITY_ENFORCED
+            WITH USER_MODE
             ORDER BY Priority__c ASC NULLS LAST, CreatedDate ASC
             LIMIT 100
         ]) {
@@ -130,15 +137,6 @@ public without sharing class RegistrationPaymentController {
      * @return Registration details.
      */
     public static RegistrationPaymentWrapper getRegistrationForPayment(Id registrationId) {
-        /*return [
-            SELECT Id, Name, Customer_Name__c, Customer_Lastname__c, Customer_Email__c,
-            Customer_Contact__c, Event__c, Event__r.Name, Event__r.Entry_Fee__c,
-            Contact__c, Contact__r.AccountId,
-            (SELECT Id FROM Registrations_SCH__r)
-            FROM Registration_SCH__c
-            WHERE Id = :registrationId
-            LIMIT 1
-        ];*/
         Boolean isMultiCurrency = Schema.getGlobalDescribe().containsKey('CurrencyType');
         String qry = 'SELECT Id, Name, Customer_Name__c, Customer_Lastname__c, ';
         if (isMultiCurrency) { qry += 'CurrencyIsoCode, '; }
@@ -150,7 +148,11 @@ public without sharing class RegistrationPaymentController {
             'FROM Registration_SCH__c ' +
             'WHERE Id = :registrationId ' +
             'LIMIT 1';
-        Registration_SCH__c registration = Database.query(qry);
+        Registration_SCH__c registration = Database.queryWithBinds(
+            qry,
+            new Map<String, Object>{ 'registrationId' => registrationId },
+            AccessLevel.USER_MODE
+        );
         RegistrationPaymentWrapper result = new RegistrationPaymentWrapper();
         result.registration = registration;
         if (isMultiCurrency) {
@@ -285,7 +287,10 @@ public without sharing class RegistrationPaymentController {
         PaymentRequest req = String.isNotBlank(reqJSON) ? (PaymentRequest) JSON.deserialize(reqJSON, PaymentRequest.class) : null;
         String errorMsg = '';
         try {
-            //Registration_SCH__c reg = getRegistrationForPayment(req.registrationId);
+            // Checked before the gateway is called, so that nobody is charged for a payment that cannot be recorded.
+            if (!canRecordPayments()) {
+                return 'You do not have permission to record payments. The card was not charged.';
+            }
             RegistrationPaymentWrapper registrationResult = getRegistrationForPayment(req.registrationId);
             Registration_SCH__c reg = registrationResult.registration;
             CredentialsSCH__c credentialSetup;
@@ -294,7 +299,7 @@ public without sharing class RegistrationPaymentController {
                 Encrypted_Key__c, URL__c
                 FROM CredentialsSCH__c
                 WHERE Active__c = true AND Id = :req.selectedGateway
-                WITH SECURITY_ENFORCED
+                WITH USER_MODE
                 LIMIT 1
             ]) {
                 credentialSetup = c;
@@ -345,15 +350,21 @@ public without sharing class RegistrationPaymentController {
             }
 
             payment.Payment_Date__c = System.today();
-            if (Schema.sObjectType.Payment_SCH__c.isCreateable()) {
-                insert payment;
-            }
+            insert as user payment;
 
             return payment.Id != null && payment.Status__c != 'In Review' ? 'Payment Created Successfully' : 'Payment Created Successfully and is currently under review.';
 
         } catch (Exception ex) {
             return ex.getMessage() + ' at line ' + ex.getLineNumber();
         }
+    }
+
+    private static Boolean canRecordPayments() {
+        Boolean allowed = Schema.sObjectType.Payment_SCH__c.isCreateable();
+        for (Schema.SObjectField field : PAYMENT_FIELDS) {
+            allowed = allowed && field.getDescribe().isCreateable();
+        }
+        return allowed;
     }
 
     // ---------------------------------------------------------------
@@ -725,7 +736,7 @@ public without sharing class RegistrationPaymentController {
                 Encrypted_Key__c, Parent_Key__c, Parent_Password__c
                 FROM CredentialsSCH__c
                 WHERE Id = :queryIdOrName
-                WITH SECURITY_ENFORCED
+                WITH USER_MODE
                 LIMIT 1
             ];
         }
@@ -737,7 +748,7 @@ public without sharing class RegistrationPaymentController {
                 FROM CredentialsSCH__c
                 WHERE Active__c = true
                 AND (Name = :queryIdOrName OR Name LIKE :('%' + queryIdOrName + '%'))
-                WITH SECURITY_ENFORCED
+                WITH USER_MODE
                 ORDER BY LastModifiedDate DESC
                 LIMIT 1
             ];
@@ -801,7 +812,7 @@ public without sharing class RegistrationPaymentController {
                                           FROM CredentialsSCH__c
                                           WHERE Active__c = true
                                           AND (Id = :payGate OR Name = :payGate OR Name LIKE '%PayPal%' OR Name LIKE '%Paypal%')
-                                          WITH SECURITY_ENFORCED
+                                          WITH USER_MODE
                                           ORDER BY LastModifiedDate DESC LIMIT 1];
             if (!creds.isEmpty()) {
                 CredentialsSCH__c c = creds[0];
@@ -813,7 +824,7 @@ public without sharing class RegistrationPaymentController {
                                               FROM CredentialsSCH__c
                                               WHERE Active__c = true
                                               AND (Name LIKE '%PayPal%' OR Name LIKE '%Paypal%')
-                                              WITH SECURITY_ENFORCED
+                                              WITH USER_MODE
                                               ORDER BY LastModifiedDate DESC LIMIT 1];
         if (!fallbackCreds.isEmpty()) {
             CredentialsSCH__c c = fallbackCreds[0];
@@ -842,7 +853,11 @@ public without sharing class RegistrationPaymentController {
         if (String.isBlank(myCurrency)) {
             Boolean isMultiCurrency = Schema.getGlobalDescribe().containsKey('CurrencyType');
             if (isMultiCurrency && String.isNotBlank(orgId)) {
-                List<SObject> accs = Database.query('SELECT CurrencyIsoCode FROM Account WHERE Id = :orgId WITH SECURITY_ENFORCED LIMIT 1');
+                List<SObject> accs = Database.queryWithBinds(
+                    'SELECT CurrencyIsoCode FROM Account WHERE Id = :orgId LIMIT 1',
+                    new Map<String, Object>{ 'orgId' => orgId },
+                    AccessLevel.USER_MODE
+                );
                 if (!accs.isEmpty() && accs[0].get('CurrencyIsoCode') != null) {
                     myCurrency = String.valueOf(accs[0].get('CurrencyIsoCode'));
                 }

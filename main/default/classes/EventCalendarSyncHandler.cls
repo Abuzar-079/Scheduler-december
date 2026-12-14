@@ -12,12 +12,12 @@
  * date: WhatId (= Event__c.Id) + ActivityDate is already a unique pair per
  * scheduled day, so existing Events are matched on that instead of a stored key.
  *
- * Access: the class is called from triggers only and inherits their sharing mode. The calendar entries belong to
- * Event__c.User__c, so whoever edits the schedule usually cannot see them through sharing; they are read in system
- * mode for that reason. Every save first checks that the current user may maintain calendar entries.
+ * Access: the class runs with sharing. The calendar entries belong to Event__c.User__c, so whoever edits the schedule
+ * usually cannot change them through sharing. Only the private CalendarStore class reads and writes them, for the
+ * events that are being saved, and every save first checks that the current user may maintain calendar entries.
  */
 @SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
-public inherited sharing class EventCalendarSyncHandler {
+public with sharing class EventCalendarSyncHandler {
 
     private static final String NO_CALENDAR_ACCESS = 'You need the Edit Events permission to change an event that creates calendar entries.';
 
@@ -39,6 +39,84 @@ public inherited sharing class EventCalendarSyncHandler {
      * @description Raised when the current user may not maintain calendar entries.
      */
     public class CalendarAccessException extends Exception {}
+
+    /**
+     * @description Schedule and calendar records of the events being saved. Session exceptions and calendar entries can
+     *              belong to other users, and the calendar is only right when all of them are taken into account.
+     */
+    private without sharing class CalendarStore {
+        private final Set<Id> eventIds;
+
+        private CalendarStore(Set<Id> eventIds) {
+            this.eventIds = eventIds;
+        }
+
+        private Set<Id> getSyncEnabledIds() {
+            return new Map<Id, Event__c>([
+                SELECT Id FROM Event__c WHERE Id IN :eventIds AND Create_Calendar_Events__c = true WITH SYSTEM_MODE
+            ]).keySet();
+        }
+
+        private List<Event__c> getEvents() {
+            return [
+                SELECT Id, Name, Start_Date__c, End_Date__c, Week_Days__c, User__c, Create_Calendar_Events__c
+                FROM Event__c
+                WHERE Id IN :eventIds
+                WITH SYSTEM_MODE
+            ];
+        }
+
+        private List<Session_Exception__c> getSessionExceptions() {
+            return [
+                SELECT Id, Event__c, Original_Date__c, New_Date__c, Exception_Type__c
+                FROM Session_Exception__c
+                WHERE Event__c IN :eventIds
+                WITH SYSTEM_MODE
+            ];
+        }
+
+        private List<Event> getCalendarEntries() {
+            return [
+                SELECT Id, WhatId, OwnerId, Subject, ActivityDate, StartDateTime, EndDateTime
+                FROM Event
+                WHERE WhatId IN :eventIds AND ActivityDate != null
+                WITH SYSTEM_MODE
+            ];
+        }
+
+        private void deleteEntries(List<Event> entries) {
+            if (!Schema.sObjectType.Event.isDeletable()) {
+                throw new CalendarAccessException(NO_CALENDAR_ACCESS);
+            }
+            delete entries;
+        }
+
+        private void insertEntries(List<Event> entries) {
+            if (Schema.sObjectType.Event.isCreateable()
+                && Schema.sObjectType.Event.fields.WhatId.isCreateable()
+                && Schema.sObjectType.Event.fields.OwnerId.isCreateable()
+                && Schema.sObjectType.Event.fields.Subject.isCreateable()
+                && Schema.sObjectType.Event.fields.IsAllDayEvent.isCreateable()
+                && Schema.sObjectType.Event.fields.StartDateTime.isCreateable()
+                && Schema.sObjectType.Event.fields.EndDateTime.isCreateable()) {
+                insert entries;
+            } else {
+                throw new CalendarAccessException(NO_CALENDAR_ACCESS);
+            }
+        }
+
+        private void updateEntries(List<Event> entries) {
+            if (Schema.sObjectType.Event.isUpdateable()
+                && Schema.sObjectType.Event.fields.OwnerId.isUpdateable()
+                && Schema.sObjectType.Event.fields.Subject.isUpdateable()
+                && Schema.sObjectType.Event.fields.StartDateTime.isUpdateable()
+                && Schema.sObjectType.Event.fields.EndDateTime.isUpdateable()) {
+                update entries;
+            } else {
+                throw new CalendarAccessException(NO_CALENDAR_ACCESS);
+            }
+        }
+    }
 
     private static String dayAbbreviation(Date d) {
         Integer offset = Math.mod(MONDAY_REFERENCE.daysBetween(d), 7);
@@ -87,7 +165,7 @@ public inherited sharing class EventCalendarSyncHandler {
      * @param newRecords Inserted events.
      */
     public static void handleEventAfterInsert(List<Event__c> newRecords) {
-        syncForEvents(getSyncEnabledIds(new Map<Id, Event__c>(newRecords).keySet()));
+        syncForEvents(new CalendarStore(new Map<Id, Event__c>(newRecords).keySet()).getSyncEnabledIds());
     }
 
     /**
@@ -124,16 +202,9 @@ public inherited sharing class EventCalendarSyncHandler {
      * @param affectedEventIds Ids of the affected events.
      */
     public static void handleExceptionChange(Set<Id> affectedEventIds) {
-        if (affectedEventIds.isEmpty()) {
-            return;
+        if (!affectedEventIds.isEmpty()) {
+            syncForEvents(new CalendarStore(affectedEventIds).getSyncEnabledIds());
         }
-        syncForEvents(getSyncEnabledIds(affectedEventIds));
-    }
-
-    private static Set<Id> getSyncEnabledIds(Set<Id> eventIds) {
-        return new Map<Id, Event__c>([
-            SELECT Id FROM Event__c WHERE Id IN :eventIds AND Create_Calendar_Events__c = true WITH SYSTEM_MODE
-        ]).keySet();
     }
 
     // ---- Core sync ----
@@ -143,22 +214,10 @@ public inherited sharing class EventCalendarSyncHandler {
             return;
         }
 
-        Map<Id, Event__c> events = new Map<Id, Event__c>([
-            SELECT Id, Name, Start_Date__c, End_Date__c, Week_Days__c,
-                   User__c, Create_Calendar_Events__c
-            FROM Event__c
-            WHERE Id IN :eventIds WITH SYSTEM_MODE
-        ]);
-        if (events.isEmpty()) {
-            return;
-        }
+        CalendarStore store = new CalendarStore(eventIds);
 
         Map<Id, List<Session_Exception__c>> excByEvent = new Map<Id, List<Session_Exception__c>>();
-        for (Session_Exception__c se : [
-            SELECT Id, Event__c, Original_Date__c, New_Date__c, Exception_Type__c
-            FROM Session_Exception__c
-            WHERE Event__c IN :eventIds WITH SYSTEM_MODE
-        ]) {
+        for (Session_Exception__c se : store.getSessionExceptions()) {
             if (!excByEvent.containsKey(se.Event__c)) {
                 excByEvent.put(se.Event__c, new List<Session_Exception__c>());
             }
@@ -169,7 +228,7 @@ public inherited sharing class EventCalendarSyncHandler {
         // (nothing is stored on the record) so it's easy to diff against what exists.
         Map<String, Event> desired = new Map<String, Event>();
 
-        for (Event__c evt : events.values()) {
+        for (Event__c evt : store.getEvents()) {
             if (evt.Create_Calendar_Events__c != true || evt.User__c == null) {
                 continue;
             }
@@ -198,11 +257,7 @@ public inherited sharing class EventCalendarSyncHandler {
         // ActivityDate is a read-only field Salesforce derives from StartDateTime -
         // still safe to key/match on since it's the date portion of what we set.
         Map<String, Event> existingByKey = new Map<String, Event>();
-        for (Event e : [
-            SELECT Id, WhatId, OwnerId, Subject, ActivityDate, StartDateTime, EndDateTime
-            FROM Event
-            WHERE WhatId IN :eventIds AND ActivityDate != null WITH SYSTEM_MODE
-        ]) {
+        for (Event e : store.getCalendarEntries()) {
             existingByKey.put(e.WhatId + '_' + e.ActivityDate, e);
         }
 
@@ -233,35 +288,13 @@ public inherited sharing class EventCalendarSyncHandler {
         }
 
         if (!toDelete.isEmpty()) {
-            if (Schema.sObjectType.Event.isDeletable()) {
-                delete toDelete;
-            } else {
-                throw new CalendarAccessException(NO_CALENDAR_ACCESS);
-            }
+            store.deleteEntries(toDelete);
         }
         if (!toInsert.isEmpty()) {
-            if (Schema.sObjectType.Event.isCreateable()
-                && Schema.sObjectType.Event.fields.WhatId.isCreateable()
-                && Schema.sObjectType.Event.fields.OwnerId.isCreateable()
-                && Schema.sObjectType.Event.fields.Subject.isCreateable()
-                && Schema.sObjectType.Event.fields.IsAllDayEvent.isCreateable()
-                && Schema.sObjectType.Event.fields.StartDateTime.isCreateable()
-                && Schema.sObjectType.Event.fields.EndDateTime.isCreateable()) {
-                insert toInsert;
-            } else {
-                throw new CalendarAccessException(NO_CALENDAR_ACCESS);
-            }
+            store.insertEntries(toInsert);
         }
         if (!toUpdate.isEmpty()) {
-            if (Schema.sObjectType.Event.isUpdateable()
-                && Schema.sObjectType.Event.fields.OwnerId.isUpdateable()
-                && Schema.sObjectType.Event.fields.Subject.isUpdateable()
-                && Schema.sObjectType.Event.fields.StartDateTime.isUpdateable()
-                && Schema.sObjectType.Event.fields.EndDateTime.isUpdateable()) {
-                update toUpdate;
-            } else {
-                throw new CalendarAccessException(NO_CALENDAR_ACCESS);
-            }
+            store.updateEntries(toUpdate);
         }
     }
 

@@ -9,7 +9,6 @@ import getQueueRecords from '@salesforce/apex/Queue_Sch_Support.getQueueRecords'
 import getTodayQueueSummary from '@salesforce/apex/Queue_Sch_Support.getTodayQueueSummary';
 import addQueueRecord from '@salesforce/apex/Queue_Sch_RecordHelper.insertRecords';
 import getBookedRegsList from '@salesforce/apex/Queue_Sch_QueryHelper.getBookedRegsList';
-import updateReg from '@salesforce/apex/Queue_Sch_Support.updateReg';
 import setLocations from '@salesforce/apex/Queue_Sch_Support.setLocations';
 import getCancellationReasons from '@salesforce/apex/Queue_Sch_Support.getCancellationReasons';
 import updateCancelReg from '@salesforce/apex/Queue_Sch_Support.updateCancelReg';
@@ -21,6 +20,7 @@ import searchContacts from '@salesforce/apex/InputLookUp_Sch.searchContacts';
 import {
     DATE_FILTER_OPTIONS,
     extractErrorMessage,
+    saveRecord,
     splitIsoToDateAndTime,
     combineDateAndTime,
     validateQueueRegistration,
@@ -1110,11 +1110,7 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
 
         this.isLoading = true;
         try {
-            const result = await updateReg({ rId: String(recordId), status });
-            if (result?.errMsg) {
-                this.showErrorToast(result.errMsg);
-                return;
-            }
+            await saveRecord('Registration_SCH__c', { Id: recordId, Status__c: status });
             this.showNotification('Updated', `Registration marked as ${status} successfully.`, 'success');
             await this.handleFind();
             await this.refreshQueueSummary();

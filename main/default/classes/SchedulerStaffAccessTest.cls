@@ -242,7 +242,8 @@ private class SchedulerStaffAccessTest {
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
             regId = EventBooking_Sch.createReg('Ivy', 'Stone', 'ivy@example.com', '5550100', evt.Event_Location__c, evt.Id).Id;
-            EventBooking_Sch.getUpdateReg(regId);
+            // The screen cancels with Lightning Data Service, which saves with the access of the user
+            update as user new Registration_SCH__c(Id = regId, Status__c = 'Cancelled');
             Test.stopTest();
             Assert.areEqual(regId, EventBooking_Sch.getRegDetails(regId).Id, 'Staff should be able to open the registration');
         }
@@ -256,7 +257,7 @@ private class SchedulerStaffAccessTest {
         System.runAs(getUser(OWNER_ALIAS)) {
             Test.startTest();
             try {
-                EventBooking_Sch.getUpdateReg(regId);
+                update as user new Registration_SCH__c(Id = regId, Status__c = 'Cancelled');
             } catch (Exception e) {
                 refused = true;
             }
@@ -300,11 +301,17 @@ private class SchedulerStaffAccessTest {
             Assert.isNotNull(SelfCheckInAndCheckOut.fetchActiveEvents('Test'), 'The active events should load');
             SelfCheckInAndCheckOut opened = SelfCheckInAndCheckOut.fetchEventandRegs(evt.Id);
             List<SelfCheckInAndCheckOut.RegWrap> searched = SelfCheckInAndCheckOut.fetchSearchRegs('Test', evt.Id);
-            SelfCheckInAndCheckOut.saveCheckInRegs(JSON.serialize(opened.Regs));
-            SelfCheckInAndCheckOut.saveCheckOutRegs(JSON.serialize(opened.Regs));
+            String selected = JSON.serialize(new List<SelfCheckInAndCheckOut.RegWrap>{
+                new SelfCheckInAndCheckOut.RegWrap(
+                    [SELECT Id, Event__c FROM Registration_SCH__c WITH USER_MODE LIMIT 1]
+                )
+            });
+            SelfCheckInAndCheckOut.saveCheckInRegs(selected);
+            SelfCheckInAndCheckOut.saveCheckOutRegs(selected);
             Test.stopTest();
             Assert.areEqual(person.Id, byEmail.parentCon.Id, 'The contact should be recognised');
             Assert.areEqual(1, opened.evtZones.size(), 'The zone should be loaded');
+            Assert.areEqual(1, opened.Regs.size(), 'The registration should be listed');
             Assert.areEqual(1, searched.size(), 'The registration should be found');
         }
         Assert.areEqual('Checked Out', [SELECT Status__c FROM Registration_SCH__c WITH USER_MODE LIMIT 1].Status__c, 'The attendee should be checked out');
@@ -316,7 +323,10 @@ private class SchedulerStaffAccessTest {
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
             Registration_SCH__c reg = SelfCheckInAndCheckOut.getRegistration(regId);
-            SelfCheckInAndCheckOut.updateRegistration(new Registration_SCH__c(Id = regId, Customer_Name__c = 'Renamed'));
+            update as user new Registration_SCH__c(
+                Id = regId, Customer_Name__c = 'Renamed', Customer_Lastname__c = reg.Customer_Lastname__c,
+                Customer_Email__c = reg.Customer_Email__c, Customer_Contact__c = reg.Customer_Contact__c, Purpose__c = 'Visit'
+            );
             List<Registration_SCH__c> siblings = SelfCheckInAndCheckOut.getSiblingRegistrations(regId, regId);
             SelfCheckInAndCheckOut.cancelRegistrations(new List<Id>{ regId }, 'Weather (I cannot attend due to bad weather)');
             Test.stopTest();
@@ -369,6 +379,138 @@ private class SchedulerStaffAccessTest {
         }
     }
 
+    // ---- Payments ----
+
+    private class ApprovedStripeMock implements HttpCalloutMock {
+        /**
+         * @description Approves the payment.
+         * @param req HTTP request.
+         * @return Approved payment.
+         */
+        public HttpResponse respond(HttpRequest req) {
+            HttpResponse res = new HttpResponse();
+            res.setStatusCode(200);
+            res.setBody('{"id":"pi_1","status":"succeeded"}');
+            return res;
+        }
+    }
+
+    @IsTest
+    static void shouldTakePayment() {
+        CredentialsSCH__c gateway = newGateway();
+        insert gateway;
+        Id regId = getRegistrationId();
+        String result;
+        System.runAs(getUser(STAFF_ALIAS)) {
+            Test.setMock(HttpCalloutMock.class, new ApprovedStripeMock());
+            Test.startTest();
+            RegistrationPaymentController.CardDetails options = RegistrationPaymentController.fetchInitialCardDetails();
+            RegistrationPaymentController.GatewayConfigWrapper config = RegistrationPaymentController.getGatewayConfiguration(gateway.Id, null);
+            RegistrationPaymentController.RegistrationPaymentWrapper opened = RegistrationPaymentController.getRegistrationForPayment(regId);
+            result = RegistrationPaymentController.createCardPayment(JSON.serialize(newPayment(regId, gateway.Id)));
+            Test.stopTest();
+            Assert.areEqual(1, options.paymentGateways.size(), 'The gateway should be offered');
+            Assert.areEqual('Stripe Live', config.gatewayName, 'The gateway settings should load');
+            Assert.areEqual('Test Event', opened.registration.Event__r.Name, 'The event should be loaded');
+        }
+        Assert.areEqual('Payment Created Successfully', result, 'Staff should be able to take a payment');
+        Payment_SCH__c saved = [SELECT Amount__c, Status__c, Transaction_ID__c FROM Payment_SCH__c WHERE Registration__c = :regId WITH USER_MODE];
+        Assert.areEqual(25, saved.Amount__c, 'The amount should be stored');
+        Assert.areEqual('Paid', saved.Status__c, 'The payment should be marked as paid');
+        Assert.areEqual('pi_1', saved.Transaction_ID__c, 'The transaction should be stored');
+    }
+
+    @IsTest
+    static void shouldRefusePaymentBeforeCharging() {
+        CredentialsSCH__c gateway = newGateway();
+        insert gateway;
+        Id regId = getRegistrationId();
+        String result;
+        Integer callouts;
+        System.runAs(getUser(OWNER_ALIAS)) {
+            Test.setMock(HttpCalloutMock.class, new ApprovedStripeMock());
+            Test.startTest();
+            result = RegistrationPaymentController.createCardPayment(JSON.serialize(newPayment(regId, gateway.Id)));
+            callouts = Limits.getCallouts();
+            Test.stopTest();
+        }
+        Assert.isTrue(result.contains('not charged'), 'A user who cannot record payments should be refused: ' + result);
+        Assert.areEqual(0, callouts, 'The gateway must not be contacted');
+        Assert.areEqual(0, [SELECT COUNT() FROM Payment_SCH__c WITH USER_MODE], 'No payment should be stored');
+    }
+
+    private static CredentialsSCH__c newGateway() {
+        return new CredentialsSCH__c(
+            Name = 'Stripe Live', Active__c = true, Type__c = 'Payment', Priority__c = 1,
+            Encrypted_Key__c = 'test-key', URL__c = 'https://api.stripe.com'
+        );
+    }
+
+    private static RegistrationPaymentController.PaymentRequest newPayment(Id regId, Id gatewayId) {
+        RegistrationPaymentController.PaymentRequest request = new RegistrationPaymentController.PaymentRequest();
+        request.registrationId = regId;
+        request.selectedGateway = gatewayId;
+        request.cardHolderName = 'Ivy Stone';
+        request.paymentToken = 'pm_1';
+        request.amount = 25;
+        request.curr = 'USD';
+        request.email = 'ivy@example.com';
+        return request;
+    }
+
+    // ---- Event builder ----
+
+    @IsTest
+    static void shouldMaintainEventRecords() {
+        Event__c evt = getEvent();
+        System.runAs(getUser(STAFF_ALIAS)) {
+            Test.startTest();
+            // The event builder saves these records with Lightning Data Service, with the access of the user
+            Expert_Location__c location = new Expert_Location__c(
+                Name = 'Waterfront Hall', Active__c = true, Address__c = '1 Pier Road', City__c = 'Seattle',
+                Province_State__c = 'WA', Country__c = 'USA', Zip_Code__c = '98101'
+            );
+            insert as user location;
+            Event_Zone__c zone = new Event_Zone__c(
+                Name = 'Zone A', Event__c = evt.Id, Status__c = 'Active', Maximum_Registrations__c = 10, Minimum_Registrations__c = 1,
+                Start_Date__c = evt.Start_Date__c, End_Date__c = evt.Start_Date__c.addHours(2),
+                Registration_Start_Date__c = System.now(), Registration_End_Date__c = evt.Start_Date__c,
+                Event_Zone_Location__c = location.Id, Description__c = 'Main room', Has_Seating__c = false
+            );
+            insert as user zone;
+            update as user new Event_Zone__c(Id = zone.Id, Has_Seating__c = true);
+            Speaker__c speaker = new Speaker__c(
+                Name = 'Ivy Stone', Event__c = evt.Id, Event_Zone__c = zone.Id, Email__c = 'ivy@example.com', Phone__c = '5550100',
+                Contact__c = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1].Id, Active__c = true, Description__c = 'Guest speaker'
+            );
+            insert as user speaker;
+            Agenda__c agenda = new Agenda__c(
+                Name = 'Opening', Event__c = evt.Id, Speaker__c = speaker.Id, Event_Zone__c = zone.Id, Event_Date__c = System.today(),
+                Start_Time__c = Time.newInstance(9, 0, 0, 0), End_Time__c = Time.newInstance(10, 0, 0, 0), Description__c = 'Welcome'
+            );
+            insert as user agenda;
+            Event_FAQ__c question = new Event_FAQ__c(
+                Name = 'Food', Event__c = evt.Id, Category__c = 'General', Sort_Order__c = 2, Is_Active__c = true,
+                Question__c = 'Is there food?', Answer__c = 'Yes'
+            );
+            insert as user question;
+            Session_Exception__c moved = new Session_Exception__c(
+                Name = 'Moved', Event__c = evt.Id, Original_Date__c = System.today(), New_Date__c = System.today().addDays(1),
+                Exception_Type__c = 'Rescheduled'
+            );
+            insert as user moved;
+            Event_Zone__c listed = EventBuilder.getZone(zone.Id);
+            delete as user new List<SObject>{ moved, question, agenda, speaker };
+            delete as user zone;
+            Test.stopTest();
+            Assert.areEqual('Waterfront Hall', listed.Event_Zone_Location__r.Name, 'The location of the zone should be loaded');
+            Assert.areEqual(10, listed.Available_Registrations__c, 'All places of a new zone are free');
+            Assert.isTrue(listed.Has_Seating__c, 'The seating mark should be saved');
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Event_Zone__c WHERE Name = 'Zone A' WITH USER_MODE], 'The zone should be deleted');
+        Assert.areEqual(0, [SELECT COUNT() FROM Speaker__c WHERE Name = 'Ivy Stone' WITH USER_MODE], 'The speaker should be deleted');
+    }
+
     // ---- Client registration ----
 
     @IsTest
@@ -393,18 +535,19 @@ private class SchedulerStaffAccessTest {
         Id regId = getRegistrationId();
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            List<Note> notes = Queue_Expert_Sch.saveNotes(JSON.serialize(new Note(Title = 'First', Body = 'Text')), regId);
-            notes = Queue_Expert_Sch.saveNotes(JSON.serialize(new Note(Id = notes[0].Id, Title = 'Second', Body = 'Text')), regId);
+            // The screen saves notes and deletes notes and files with Lightning Data Service, with the access of the user
+            insert as user new Note(Title = 'First', Body = 'Text', IsPrivate = false, ParentId = regId);
+            List<Note> notes = Queue_Expert_Sch.getNotesByParent(regId);
             QueueExpertUploadFileRequest request = new QueueExpertUploadFileRequest();
             request.parent = regId;
             request.fileName = 'plan.txt';
             request.base64Data = EncodingUtil.base64Encode(Blob.valueOf('plan'));
             request.contentType = 'text/plain';
             List<Attachment> files = Queue_Expert_Sch.uploadFile(request);
-            Assert.areEqual('Second', notes[0].Title, 'The note should be changed');
+            Assert.areEqual('First', notes[0].Title, 'The note should be listed');
             Assert.areEqual(1, files.size(), 'The file should be saved');
-            Queue_Expert_Sch.deleteAT(notes[0].Id, 'Note');
-            Queue_Expert_Sch.deleteAT(files[0].Id, 'Attachment');
+            delete as user notes;
+            delete as user files;
             Test.stopTest();
         }
         Assert.areEqual(0, [SELECT COUNT() FROM Note WHERE ParentId = :regId WITH USER_MODE], 'The note should be deleted');

@@ -31,13 +31,6 @@ public with sharing class EventBuilder {
         return result;
     }
     /**
-     * @description Deletes an image of a speaker.
-     * @param contentDocumentId Id of the image document.
-     */
-    @AuraEnabled public static void deleteSpeakerImage(Id contentDocumentId) {
-        delete as user [SELECT Id FROM ContentDocument WHERE Id = :contentDocumentId WITH USER_MODE LIMIT 1];
-    }
-    /**
      * @description Returns the link to the newest image of a speaker.
      * @param speakerId Id of the speaker.
      * @return Image URL, or null when there is none.
@@ -49,44 +42,6 @@ public with sharing class EventBuilder {
         }
         ContentVersion cv = [ SELECT Id FROM ContentVersion WHERE ContentDocumentId = :links[0].ContentDocumentId AND IsLatest = true WITH USER_MODE LIMIT 1 ];
         return '/sfc/servlet.shepherd/version/download/' + cv.Id;
-    }
-    /**
-     * @description Saves speakers.
-     * @param speakers Records to save.
-     * @return Saved records.
-     */
-    @AuraEnabled public static List<Speaker__c> saveSpeakers(List<Speaker__c> speakers) {
-        if (speakers == null) {
-            return new List<Speaker__c>();
-        }
-        upsert as user speakers;
-        return speakers;
-    }
-    /**
-     * @description Deletes a speaker.
-     * @param speakerId Id of the speaker.
-     */
-    @AuraEnabled public static void deleteSpeaker(Id speakerId) {
-        delete as user [SELECT Id FROM Speaker__c WHERE Id = :speakerId WITH USER_MODE LIMIT 1];
-    }
-    /**
-     * @description Saves agenda items.
-     * @param agendas Records to save.
-     * @return Saved records.
-     */
-    @AuraEnabled public static List<Agenda__c> saveAgendas(List<Agenda__c> agendas) {
-        if (agendas == null) {
-            return new List<Agenda__c>();
-        }
-        upsert as user agendas;
-        return agendas;
-    }
-    /**
-     * @description Deletes an agenda item.
-     * @param agendaId Id of the agenda item.
-     */
-    @AuraEnabled public static void deleteAgenda(Id agendaId) {
-        delete as user [SELECT Id FROM Agenda__c WHERE Id = :agendaId WITH USER_MODE LIMIT 1];
     }
     /**
      * @description Event with its related records and picklist options.
@@ -161,44 +116,21 @@ public with sharing class EventBuilder {
         upsert as user eventRecord;
         return eventRecord.Id;
     }
-    /*@AuraEnabled public static List<Event_Zone__c> saveZones(List<Event_Zone__c> zones) {
-        if(zones == null) {
-            return new List<Event_Zone__c>();
-        }
-        upsert zones;
-        return zones;
-    }*/
     /**
-     * @description Saves the zones of an event.
-     * @param zones Records to save.
-     * @return Saved records.
-     */
-    @AuraEnabled
-public static List<Event_Zone__c> saveZones(List<Event_Zone__c> zones) {
-    if (zones == null || zones.isEmpty()) {
-        return new List<Event_Zone__c>();
-    }
-
-    upsert as user zones;
-
-    // Re-query to get formula fields (and any other server-calculated values) populated
-    Set<Id> zoneIds = new Map<Id, Event_Zone__c>(zones).keySet();
-
-    return [
-        SELECT Id, Name, Event__c, Status__c, Maximum_Registrations__c,
-               Available_Registrations__c, Start_Date__c, End_Date__c,
-               Event_Zone_Location__r.Name, Registration_Start_Date__c,
-               Registration_End_Date__c, Minimum_Registrations__c, Description__c, Has_Seating__c
-        FROM Event_Zone__c
-        WHERE Id IN :zoneIds WITH USER_MODE
-    ];
-}
-    /**
-     * @description Deletes an event zone.
+     * @description Returns one zone with its calculated fields, for the zone list of the event builder.
      * @param zoneId Id of the event zone.
+     * @return The zone.
      */
-    @AuraEnabled public static void deleteZone(Id zoneId) {
-        delete as user [SELECT Id FROM Event_Zone__c WHERE Id = :zoneId WITH USER_MODE LIMIT 1];
+    @AuraEnabled public static Event_Zone__c getZone(Id zoneId) {
+        return [
+            SELECT Id, Name, Event__c, Status__c, Maximum_Registrations__c, Available_Registrations__c, Start_Date__c, End_Date__c,
+                   Event_Zone_Location__r.Name, Registration_Start_Date__c, Registration_End_Date__c, Minimum_Registrations__c,
+                   Description__c, Has_Seating__c
+            FROM Event_Zone__c
+            WHERE Id = :zoneId
+            WITH USER_MODE
+            LIMIT 1
+        ];
     }
     /**
      * @description Searches records for a lookup. Only objects and fields on the allow list are accepted.
@@ -254,44 +186,6 @@ public static List<Event_Zone__c> saveZones(List<Event_Zone__c> zones) {
                 throw new AuraHandledException('The requested object is not available.');
             }
         }
-    }
-    /**
-     * @description Address details typed into the new location window.
-     */
-    public class QuickLocationRequest {
-        /** @description Name of the location. */
-        @AuraEnabled public String name { get; set; }
-        /** @description Street address. */
-        @AuraEnabled public String address { get; set; }
-        /** @description City. */
-        @AuraEnabled public String city { get; set; }
-        /** @description State or province. */
-        @AuraEnabled public String stateProvince { get; set; }
-        /** @description Country. */
-        @AuraEnabled public String country { get; set; }
-        /** @description Postal code. */
-        @AuraEnabled public String zipCode { get; set; }
-    }
-    /**
-     * @description Creates a location from the new location window. It is active, because only active locations can be booked.
-     * @param request Address details; the name is required.
-     * @return The new location with its id and name.
-     */
-    @AuraEnabled public static Expert_Location__c createQuickLocation(QuickLocationRequest request) {
-        if (request == null || String.isBlank(request.name)) {
-            throw new AuraHandledException('Location Name is required.');
-        }
-        Expert_Location__c location = new Expert_Location__c(
-            Name = request.name.trim(),
-            Active__c = true,
-            Address__c = request.address,
-            City__c = request.city,
-            Province_State__c = request.stateProvince,
-            Country__c = request.country,
-            Zip_Code__c = request.zipCode
-        );
-        insert as user location;
-        return location;
     }
     private static void validateEvent(Event__c eventRecord) {
         if(String.isBlank(eventRecord.Name)) {
@@ -1410,84 +1304,6 @@ public static List<Event_Zone__c> saveZones(List<Event_Zone__c> zones) {
     @AuraEnabled(cacheable=true) public static List<Registration_SCH__c> getEventRegistrations(Id eventId) {
         return [SELECT Id, Name, Status__c, CreatedDate FROM Registration_SCH__c WHERE Event__c = :eventId WITH USER_MODE ORDER BY CreatedDate DESC];
     }
-    /**
-     * @description Saves the questions and answers of an event.
-     * @param faqs Records to save.
-     * @return Saved records.
-     */
-    @AuraEnabled public static List<Event_FAQ__c> saveFAQs(List<Event_FAQ__c> faqs) {
-        if (faqs == null) {
-            return new List<Event_FAQ__c>();
-        }
-        upsert as user faqs;
-        return faqs;
-    }
-    /**
-     * @description Deletes a question of an event.
-     * @param faqId Id of the question.
-     */
-    @AuraEnabled public static void deleteFAQ(Id faqId) {
-        delete as user [SELECT Id FROM Event_FAQ__c WHERE Id = :faqId WITH USER_MODE LIMIT 1];
-    }
-
-    /**
-     * @description Saves cancelled or moved sessions of an event.
-     * @param exceptions Records to save.
-     * @return Saved records.
-     */
-    @AuraEnabled public static List<Session_Exception__c> saveSessionExceptions(List<Session_Exception__c> exceptions) {
-    if (exceptions == null || exceptions.isEmpty()) {
-        return new List<Session_Exception__c>();
-    }
-
-    // Look up event names for any records missing a Name so we can build it
-    Set<Id> eventIds = new Set<Id>();
-    for (Session_Exception__c exc : exceptions) {
-        exc.Exception_Type__c = 'Rescheduled';
-        if (exc.Event__c != null) {
-            eventIds.add(exc.Event__c);
-        }
-    }
-    Map<Id, Event__c> eventsById = new Map<Id, Event__c>([SELECT Id, Name FROM Event__c WHERE Id IN :eventIds WITH USER_MODE]);
-
-    for (Session_Exception__c exc : exceptions) {
-        if (exc.Event__c != null && exc.New_Date__c != null && eventsById.containsKey(exc.Event__c)) {
-            String evtName = eventsById.get(exc.Event__c).Name;
-            String formattedDate = String.valueOf(exc.New_Date__c.day()).leftPad(2, '0') + '-'
-                                  + String.valueOf(exc.New_Date__c.month()).leftPad(2, '0') + '-'
-                                  + String.valueOf(exc.New_Date__c.year());
-            String dateSuffix = ' - ' + formattedDate;
-            Integer maxNameLength = 80 - dateSuffix.length();
-            String truncatedEvtName = evtName;
-            if (truncatedEvtName.length() > maxNameLength) {
-                truncatedEvtName = truncatedEvtName.substring(0, maxNameLength - 3) + '...';
-            }
-            exc.Name = truncatedEvtName + dateSuffix;
-        }
-    }
-
-    upsert as user exceptions;
-
-    Set<Id> ids = new Set<Id>();
-    for (Session_Exception__c e : exceptions) {
-        ids.add(e.Id);
-    }
-
-    return [
-        SELECT Id, Name, Event__c, Event__r.Name, Original_Date__c, New_Date__c, Exception_Type__c, Reason__c
-        FROM Session_Exception__c
-        WHERE Id IN :ids WITH USER_MODE
-    ];
-}
-
-/**
- * @description Deletes a session exception.
- * @param sessionExceptionId Id of the session exception.
- */
-@AuraEnabled public static void deleteSessionException(Id sessionExceptionId) {
-    delete as user [SELECT Id FROM Session_Exception__c WHERE Id = :sessionExceptionId WITH USER_MODE LIMIT 1];
-}
-
     /**
      * @description Creates a seating layout from a picture of the room.
      * @param base64Image Base64 content of the picture.

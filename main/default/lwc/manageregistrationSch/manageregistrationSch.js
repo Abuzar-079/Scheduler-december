@@ -1,7 +1,7 @@
 import { LightningElement, track, api } from 'lwc';
+import { saveRecord } from 'c/schedulerUtilsSch';
 import getRegistration from '@salesforce/apex/SelfCheckInAndCheckOut.getRegistration';
 import getCancellationReasons from '@salesforce/apex/SelfCheckInAndCheckOut.getCancellationReasons';
-import updateRegistration from '@salesforce/apex/SelfCheckInAndCheckOut.updateRegistration';
 import getSiblingRegistrations from '@salesforce/apex/SelfCheckInAndCheckOut.getSiblingRegistrations';
 import cancelRegistrations from '@salesforce/apex/SelfCheckInAndCheckOut.cancelRegistrations';
 
@@ -137,7 +137,10 @@ export default class ManageregistrationSch extends LightningElement {
     async handleUpdate() {
         try {
             this.showMainSpin = true;
-            await updateRegistration({ reg: this.createReg });
+            const { Id, Customer_Name__c, Customer_Lastname__c, Customer_Email__c, Customer_Contact__c, Purpose__c } = this.createReg;
+            await saveRecord('Registration_SCH__c', {
+                Id, Customer_Name__c, Customer_Lastname__c, Customer_Email__c, Customer_Contact__c, Purpose__c
+            });
             this.toastMessage = 'Registration updated successfully.';
         } catch (error) {
             console.error('Error updating registration:', error);

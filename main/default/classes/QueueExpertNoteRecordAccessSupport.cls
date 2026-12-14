@@ -1,86 +1,22 @@
 /**
- * @description Record access and delete helpers for queue expert notes and attachments.
+ * @description Reads the notes of a registration for queue expert.
  */
 public with sharing class QueueExpertNoteRecordAccessSupport {
-    private static final Set<String> SUPPORTED_RELATED_RECORD_OBJECTS = new Set<String>{
-        'Attachment',
-        'Note'
-    };
+    private static final Integer MAX_NOTES = 1000;
 
     /**
-     * @description Deletes a supported related record in user mode after access checks.
-     * @param relatedRecordId Related record identifier to delete.
-     * @param objName API name of the related record object.
+     * @description Returns the notes of a record that the running user may see, oldest first.
+     * @param parentId Record the notes belong to.
+     * @return Notes of the record.
      */
-    public static void deleteRelatedRecord(Id relatedRecordId, String objName) {
-        validateSupportedRelatedRecordType(objName);
-        if (objName == 'Attachment') {
-            deleteAttachmentRecord(relatedRecordId);
-            return;
-        }
-        deleteNoteRecord(relatedRecordId);
-    }
-
-    /**
-     * @description Returns a note that is accessible to the running user.
-     * @param noteId Note identifier to validate.
-     * @return Accessible note record.
-     */
-    public static Note getAccessibleNoteById(Id noteId) {
-        if (!Schema.sObjectType.Note.isAccessible()) {
-            throw new AuraHandledException('Insufficient access to view notes.');
-        }
-        if (!Schema.sObjectType.Note.fields.Id.isAccessible()) {
-            throw new AuraHandledException('Insufficient access to view notes.');
-        }
-        if (!Schema.sObjectType.Note.fields.ParentId.isAccessible()) {
-            throw new AuraHandledException('Insufficient access to view notes.');
-        }
-        QueueExpertAccessSupport.checkObjectAccess(Note.SObjectType, QueueExpertAccessSupport.ACCESS_READ, 'Insufficient access to view notes.');
-        QueueExpertAccessSupport.checkFieldAccess(
-            QueueExpertAccessSupport.buildFieldAccessRequest(
-                Note.SObjectType,
-                new Set<String>{ 'Id', 'ParentId' },
-                QueueExpertAccessSupport.ACCESS_READ
-            ).withErrorMessage('Insufficient access to view notes.')
-        );
-        List<Note> notes = [
-            SELECT Id, ParentId
+    public static List<Note> getNotes(Id parentId) {
+        return [
+            SELECT Id, Title, ParentId
             FROM Note
-            WHERE Id = :noteId
+            WHERE ParentId = :parentId
             WITH USER_MODE
-            LIMIT 1
+            ORDER BY CreatedDate ASC
+            LIMIT :MAX_NOTES
         ];
-        if (notes.isEmpty()) {
-            throw new AuraHandledException('Note record is not accessible.');
-        }
-        return notes[0];
-    }
-
-    private static void deleteAttachmentRecord(Id relatedRecordId) {
-        QueueExpertAccessSupport.assertSObjectType(relatedRecordId, Attachment.SObjectType, 'Related record must be an attachment.');
-        Attachment attachmentRecord = QueueExpertAttachmentActionSupport.getAccessibleAttachmentForDelete(relatedRecordId);
-        QueueExpertAccessSupport.assertAttachmentDeleteAccess(attachmentRecord.ParentId);
-        QueueExpertAccessSupport.saveDeleteResult(
-            Database.delete(attachmentRecord, false, AccessLevel.USER_MODE),
-            'Unable to delete the related record.'
-        );
-    }
-
-    private static void deleteNoteRecord(Id relatedRecordId) {
-        QueueExpertAccessSupport.assertSObjectType(relatedRecordId, Note.SObjectType, 'Related record must be a note.');
-        Note noteRecord = getAccessibleNoteById(relatedRecordId);
-        QueueExpertAccessSupport.assertSObjectType(noteRecord.ParentId, Registration_SCH__c.SObjectType, 'Parent record must be a registration.');
-        QueueExpertAccessSupport.assertNoteDeleteAccess(noteRecord.ParentId);
-        QueueExpertAccessSupport.saveDeleteResult(
-            Database.delete(noteRecord, false, AccessLevel.USER_MODE),
-            'Unable to delete the related record.'
-        );
-    }
-
-    private static void validateSupportedRelatedRecordType(String objName) {
-        if (!SUPPORTED_RELATED_RECORD_OBJECTS.contains(objName)) {
-            throw new AuraHandledException('Unsupported related record type.');
-        }
     }
 }

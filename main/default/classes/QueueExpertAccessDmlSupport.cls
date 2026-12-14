@@ -21,17 +21,6 @@ public with sharing class QueueExpertAccessDmlSupport {
     }
 
     /**
-     * @description Throws an AuraHandledException when a delete result contains an error.
-     * @param deleteResult Database delete result to inspect.
-     * @param errorMessage Base error message to include in the exception.
-     */
-    public static void saveDeleteResult(Database.DeleteResult deleteResult, String errorMessage) {
-        if (deleteResult == null || !deleteResult.isSuccess()) {
-            throw buildDmlException(errorMessage, deleteResult == null ? null : deleteResult.getErrors());
-        }
-    }
-
-    /**
      * @description Throws an AuraHandledException when a save result is null or unsuccessful.
      * @param saveResult Save result to inspect.
      * @param errorMessage Base error message to include in the exception.

@@ -4,7 +4,7 @@
 
 import { getBadgeStyle, getInitials } from 'c/schedulerUtilsSch';
 
-export { extractErrorMessage, openRecordInNewTab } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, openRecordInNewTab, saveRecord } from 'c/schedulerUtilsSch';
 
 export function computeElapsedWait(startIso, thresholdMinutes = 0, nowMs = Date.now()) {
     if (!startIso) {

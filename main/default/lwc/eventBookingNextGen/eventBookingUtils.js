@@ -6,7 +6,7 @@
 import { getEventBadgeStyle, getEventBadgeTheme, getNameInitials, normalizeWeekDays } from 'c/schedulerUtilsSch';
 import { createQrDataUrl } from 'c/qrCodeSch';
 
-export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, startTimer } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, saveRecord, startTimer } from 'c/schedulerUtilsSch';
 
 export function getEventInitials(name) {
     return getNameInitials(name, 'EV');

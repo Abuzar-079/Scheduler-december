@@ -49,30 +49,4 @@ public with sharing class QueueExpertRelatedRecordActionSupport {
         return QueueExpertAttachmentActionSupport.uploadFile(request);
         //changes end here by abuzar
     }
-
-    /**
-     * @description Saves a note for the provided registration.
-     * @param nn Serialized note payload from the client.
-     * @param regID Registration identifier that owns the note.
-     * @return Refreshed list of notes for the registration.
-     */
-    public static List<Note> saveNotes(String nn, String regID) {
-        // commented by abuzar on 2026-03-30 for the scanning issue and added below line "Moved note save logic into a dedicated support class to reduce QueueExpertRelatedRecordActionSupport class cyclomatic complexity."
-        // existing method body moved to QueueExpertNoteActionSupport.saveNotes(...)
-        return QueueExpertNoteActionSupport.saveNotes(nn, regID);
-        //changes end here by abuzar
-    }
-
-    /**
-     * @description Deletes a supported related record and returns an action wrapper.
-     * @param raId Related record identifier to delete.
-     * @param objName API name of the related record object.
-     * @return Wrapper describing the delete outcome.
-     */
-    public static QueueExpertWrapper deleteAT(String raId, String objName) {
-        // commented by abuzar on 2026-03-30 for the scanning issue and added below line "Moved related-record delete logic into a dedicated support class to reduce QueueExpertRelatedRecordActionSupport class cyclomatic complexity."
-        // existing method body moved to QueueExpertNoteActionSupport.deleteAT(...)
-        return QueueExpertNoteActionSupport.deleteAT(raId, objName);
-        //changes end here by abuzar
-    }
 }

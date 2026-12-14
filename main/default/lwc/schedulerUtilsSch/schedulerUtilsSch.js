@@ -1,6 +1,13 @@
 /**
  * Helpers shared by the scheduler Lightning web components.
  */
+import { createRecord, updateRecord } from 'lightning/uiRecordApi';
+import REGISTRATION_OBJECT from '@salesforce/schema/Registration_SCH__c';
+
+// Lightning Data Service expects full API names. In an installed package those start with the package namespace,
+// which the schema import contains and the names used in this code do not.
+const NAMESPACE = REGISTRATION_OBJECT.objectApiName.replace(/Registration_SCH__c$/, '');
+const toFullApiName = (apiName) => (apiName.endsWith('__c') ? `${NAMESPACE}${apiName}` : apiName);
 
 const BADGE_COLORS = [
     { bg: '#1D4ED8', bgEnd: '#1E40AF', rgb: '29, 78, 216' },
@@ -31,6 +38,25 @@ export function startTimer(callback, delayMs) {
     return setTimeout(callback, delayMs);
 }
 
+/**
+ * Creates a record, or updates it when it has an Id, with Lightning Data Service. The platform checks object, field
+ * and record access and runs the same triggers and validation rules as any other save.
+ * @param {string} objectApiName API name of the object, without a namespace.
+ * @param {object} record Field values by API name, without a namespace.
+ * @returns {Promise<object>} The given record with its Id.
+ */
+export async function saveRecord(objectApiName, record) {
+    const fields = Object.fromEntries(
+        Object.entries(record)
+            .filter(([, value]) => value !== undefined)
+            .map(([name, value]) => [toFullApiName(name), value])
+    );
+    const saved = record.Id
+        ? await updateRecord({ fields })
+        : await createRecord({ apiName: toFullApiName(objectApiName), fields });
+    return { ...record, Id: saved.id };
+}
+
 /** Reads a user-facing message from an Apex, LDS or JavaScript error. */
 export function extractErrorMessage(error) {
     if (!error) {
@@ -38,6 +64,12 @@ export function extractErrorMessage(error) {
     }
     if (typeof error === 'string') {
         return error;
+    }
+    // Lightning Data Service lists what went wrong in output; its message is only a general text.
+    const { errors = [], fieldErrors = {} } = error.body?.output || {};
+    const details = [...errors, ...Object.values(fieldErrors).flat()].map((e) => e.message).filter(Boolean);
+    if (details.length > 0) {
+        return details.join('; ');
     }
     if (Array.isArray(error.body)) {
         return error.body.map((e) => e.message).filter(Boolean).join('; ');

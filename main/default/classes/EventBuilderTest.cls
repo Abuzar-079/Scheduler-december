@@ -114,27 +114,6 @@ private class EventBuilderTest {
     }
 
     @IsTest
-    static void testDeleteSpeakerImage() {
-        System.runAs(testUser()) {
-            ContentVersion cv = new ContentVersion(
-                Title = 'To Delete',
-                PathOnClient = 'delete.jpg',
-                VersionData = Blob.valueOf('data'),
-                IsMajorVersion = true
-            );
-            insert cv;
-            ContentVersion insertedCv = [SELECT ContentDocumentId FROM ContentVersion WHERE Id = :cv.Id];
-
-            Test.startTest();
-            EventBuilder.deleteSpeakerImage(insertedCv.ContentDocumentId);
-            Test.stopTest();
-
-            List<ContentDocument> remaining = [SELECT Id FROM ContentDocument WHERE Id = :insertedCv.ContentDocumentId];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    @IsTest
     static void testGetSpeakerImageUrlNone() {
         System.runAs(testUser()) {
             Contact con = [SELECT Id FROM Contact LIMIT 1];
@@ -142,52 +121,6 @@ private class EventBuilderTest {
             String url = EventBuilder.getSpeakerImageUrl(con.Id);
             Test.stopTest();
             System.assertEquals(null, url);
-        }
-    }
-
-    // -----------------------------------------------------------
-    // FAQ CRUD (safest surface area - no RecordType dependency)
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testSaveFAQsInsertAndUpdate() {
-        System.runAs(testUser()) {
-            Id eventId = getEventId();
-
-            Event_FAQ__c newFaq = new Event_FAQ__c(
-                Event__c = eventId, Question__c = 'New Q', Answer__c = 'New A', Sort_Order__c = 2, Is_Active__c = true
-            );
-
-            Test.startTest();
-            List<Event_FAQ__c> saved = EventBuilder.saveFAQs(new List<Event_FAQ__c>{ newFaq });
-            Test.stopTest();
-
-            System.assertEquals(1, saved.size());
-            System.assertNotEquals(null, saved[0].Id);
-        }
-    }
-
-    @IsTest
-    static void testSaveFAQsNullInput() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<Event_FAQ__c> result = EventBuilder.saveFAQs(null);
-            Test.stopTest();
-            System.assertEquals(0, result.size());
-        }
-    }
-
-    @IsTest
-    static void testDeleteFAQ() {
-        System.runAs(testUser()) {
-            Event_FAQ__c faq = [SELECT Id FROM Event_FAQ__c LIMIT 1];
-
-            Test.startTest();
-            EventBuilder.deleteFAQ(faq.Id);
-            Test.stopTest();
-
-            List<Event_FAQ__c> remaining = [SELECT Id FROM Event_FAQ__c WHERE Id = :faq.Id];
-            System.assertEquals(0, remaining.size());
         }
     }
 
@@ -342,90 +275,17 @@ private class EventBuilderTest {
     // -----------------------------------------------------------
 
     @IsTest
-    static void testSaveZonesInsertAndDelete() {
+    static void shouldReturnZoneWithFreePlaces() {
         System.runAs(testUser()) {
-            Id eventId = getEventId();
-            Event_Zone__c zone = new Event_Zone__c(Name = 'Zone A', Event__c = eventId);
+            Event_Zone__c zone = new Event_Zone__c(Name = 'Zone A', Event__c = getEventId(), Maximum_Registrations__c = 25);
+            insert zone;
 
             Test.startTest();
-            List<Event_Zone__c> saved = EventBuilder.saveZones(new List<Event_Zone__c>{ zone });
-            EventBuilder.deleteZone(saved[0].Id);
+            Event_Zone__c found = EventBuilder.getZone(zone.Id);
             Test.stopTest();
 
-            List<Event_Zone__c> remaining = [SELECT Id FROM Event_Zone__c WHERE Id = :saved[0].Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    @IsTest
-    static void testSaveZonesNullInput() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<Event_Zone__c> result = EventBuilder.saveZones(null);
-            Test.stopTest();
-            System.assertEquals(0, result.size());
-        }
-    }
-
-    // -----------------------------------------------------------
-    // Speakers / Agendas (basic upsert/delete, no RecordType lookups)
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testSaveSpeakersAndDelete() {
-        System.runAs(testUser()) {
-            Id eventId = getEventId();
-            Contact con = [SELECT Id FROM Contact LIMIT 1];
-
-            Speaker__c speaker = new Speaker__c(
-                Name = 'Test Speaker', Event__c = eventId, Contact__c = con.Id, Active__c = true
-            );
-
-            Test.startTest();
-            List<Speaker__c> saved = EventBuilder.saveSpeakers(new List<Speaker__c>{ speaker });
-            EventBuilder.deleteSpeaker(saved[0].Id);
-            Test.stopTest();
-
-            List<Speaker__c> remaining = [SELECT Id FROM Speaker__c WHERE Id = :saved[0].Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    @IsTest
-    static void testSaveSpeakersNullInput() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<Speaker__c> result = EventBuilder.saveSpeakers(null);
-            Test.stopTest();
-            System.assertEquals(0, result.size());
-        }
-    }
-
-    @IsTest
-    static void testSaveAgendasAndDelete() {
-        System.runAs(testUser()) {
-            Id eventId = getEventId();
-            Agenda__c agenda = new Agenda__c(
-                Name = 'Test Agenda', Event__c = eventId, Event_Date__c = Date.today()
-            );
-
-            Test.startTest();
-            List<Agenda__c> saved = EventBuilder.saveAgendas(new List<Agenda__c>{ agenda });
-            EventBuilder.deleteAgenda(saved[0].Id);
-            Test.stopTest();
-
-            List<Agenda__c> remaining = [SELECT Id FROM Agenda__c WHERE Id = :saved[0].Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    @IsTest
-    static void testSaveAgendasNullInput() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<Agenda__c> result = EventBuilder.saveAgendas(null);
-            Test.stopTest();
-            System.assertEquals(0, result.size());
+            Assert.areEqual('Zone A', found.Name, 'The saved zone should be returned');
+            Assert.areEqual(25, found.Available_Registrations__c, 'All places of a new zone are free');
         }
     }
 
@@ -1491,53 +1351,6 @@ private class EventBuilderTest {
             Test.stopTest();
 
             Assert.isTrue(rejected, 'Only the objects used by the event builder can be searched');
-        }
-    }
-
-    @IsTest
-    static void shouldCreateQuickLocation() {
-        System.runAs(testUser()) {
-            EventBuilder.QuickLocationRequest request = new EventBuilder.QuickLocationRequest();
-            request.name = ' Waterfront Hall ';
-            request.address = '1 Pier Road';
-            request.city = 'Seattle';
-            request.stateProvince = 'WA';
-            request.country = 'USA';
-            request.zipCode = '98101';
-
-            Test.startTest();
-            Expert_Location__c created = EventBuilder.createQuickLocation(request);
-            Test.stopTest();
-
-            Expert_Location__c saved = [
-                SELECT Name, Active__c, Address__c, City__c, Province_State__c, Country__c, Zip_Code__c
-                FROM Expert_Location__c
-                WHERE Id = :created.Id
-            ];
-            Assert.areEqual('Waterfront Hall', saved.Name, 'Spaces around the name should be removed');
-            Assert.isTrue(saved.Active__c, 'Only active locations can be booked');
-            Assert.areEqual(
-                '1 Pier Road, Seattle, WA, USA, 98101',
-                String.join(new List<String>{ saved.Address__c, saved.City__c, saved.Province_State__c, saved.Country__c, saved.Zip_Code__c }, ', '),
-                'The whole address should be saved'
-            );
-        }
-    }
-
-    @IsTest
-    static void shouldRequireQuickLocationName() {
-        System.runAs(testUser()) {
-            Boolean rejected = false;
-            Test.startTest();
-            try {
-                EventBuilder.createQuickLocation(new EventBuilder.QuickLocationRequest());
-            } catch (AuraHandledException e) {
-                rejected = true;
-            }
-            Test.stopTest();
-
-            Assert.isTrue(rejected, 'A location without a name should be rejected');
-            Assert.areEqual(0, [SELECT COUNT() FROM Expert_Location__c], 'Nothing should be saved');
         }
     }
 
