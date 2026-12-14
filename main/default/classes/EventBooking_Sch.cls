@@ -3,7 +3,7 @@
  * @description Server side of the event booking screens.
  */
 @SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.ExcessivePublicCount,PMD.NcssCount,PMD.PropertyNamingConventions')
-public without sharing class EventBooking_Sch {
+public with sharing class EventBooking_Sch {
 
     /**
      * @description Id of the event allocation record type.
@@ -340,8 +340,8 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             }
             List<Event__c> evList = new List<Event__c>();
             DateTime nowTime = system.now();
-            Map<Id,Event__c> evMap=new  Map<Id,Event__c>([SELECT Id, Name FROM Event__c WHERE User__c !=null AND Week_Days__c!=null AND Event_Location__c !=null AND Event_Status__c='Active' AND End_Date__c >=: nowTime AND Registration_End_Date__c >=: nowTime AND Registration_Start_Date__c <=: nowTime WITH SECURITY_ENFORCED order by LastModifiedDate DESC LIMIT 1000]);
-            Map<Id,UserRecordAccess> accessRecordsMap=new Map<Id,UserRecordAccess>([SELECT RecordId FROM UserRecordAccess WHERE UserId=:UserInfo.getUserId() AND HasEditAccess = true AND RecordId IN:evMap.keySet() WITH SECURITY_ENFORCED LIMIT 1000]);
+            Map<Id,Event__c> evMap=new  Map<Id,Event__c>([SELECT Id, Name FROM Event__c WHERE User__c !=null AND Week_Days__c!=null AND Event_Location__c !=null AND Event_Status__c='Active' AND End_Date__c >=: nowTime AND Registration_End_Date__c >=: nowTime AND Registration_Start_Date__c <=: nowTime WITH USER_MODE order by LastModifiedDate DESC LIMIT 1000]);
+            Map<Id,UserRecordAccess> accessRecordsMap=new Map<Id,UserRecordAccess>([SELECT RecordId FROM UserRecordAccess WHERE UserId=:UserInfo.getUserId() AND HasEditAccess = true AND RecordId IN:evMap.keySet() WITH USER_MODE LIMIT 1000]);
 
             Set<Id> evtIds = new Set<Id>();
             evtIds.addAll(accessRecordsMap.keySet());
@@ -356,7 +356,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                 qry += ' AND Event_Type__c =: eventType';
             }
             qry += ' order by LastModifiedDate DESC LIMIT 1000';
-            evList = database.query(qry);
+            evList = Database.query(qry, AccessLevel.USER_MODE);
             for(Event__c event : evList){
                 EventWrap evWrp = new EventWrap();
                 evWrp.EVT = event;
@@ -410,7 +410,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                 if(zoneId != null && zoneId != '') {
                     qry += 'AND Event_Zone__c=:zoneId LIMIT 1000';
                 }
-                ef.agendaList = Database.query(qry);
+                ef.agendaList = Database.query(qry, AccessLevel.USER_MODE);
             }
             if (Schema.sObjectType.Sponsorship__c.isAccessible()){
                 Map<Id, Sponsorship__c> sponsorshipList;
@@ -420,8 +420,8 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                     qry += 'AND Event_Zone__c=:zoneId ';
                 }
                 qry += 'ORDER BY CreatedDate ASC LIMIT 1000';
-                sponsorshipList = new Map<Id, Sponsorship__c>((List<Sponsorship__c>)Database.query(qry));
-                if(sponsorshipList.size() > 0){ set<Id> sponIds=new set<Id>(); sponIds = sponsorshipList.keySet(); list<Attachment> attchListSpon = new list<Attachment>(); attchListSpon = [SELECT Id, Name, Body, ParentId FROM Attachment WHERE ParentId IN:sponIds WITH SECURITY_ENFORCED LIMIT 1000]; for(Sponsorship__c spon : sponsorshipList.values()){ for(Attachment at:attchListSpon){ if(at.ParentId == spon.Id){ spon.Type__c=String.valueOf(EncodingUtil.base64Encode(at.Body)); spon.Status__c=''; }  } } ef.SponsorshipList=sponsorshipList.values();
+                sponsorshipList = new Map<Id, Sponsorship__c>((List<Sponsorship__c>)Database.query(qry, AccessLevel.USER_MODE));
+                if(sponsorshipList.size() > 0){ set<Id> sponIds=new set<Id>(); sponIds = sponsorshipList.keySet(); list<Attachment> attchListSpon = new list<Attachment>(); attchListSpon = [SELECT Id, Name, Body, ParentId FROM Attachment WHERE ParentId IN:sponIds WITH USER_MODE LIMIT 1000]; for(Sponsorship__c spon : sponsorshipList.values()){ for(Attachment at:attchListSpon){ if(at.ParentId == spon.Id){ spon.Type__c=String.valueOf(EncodingUtil.base64Encode(at.Body)); spon.Status__c=''; }  } } ef.SponsorshipList=sponsorshipList.values();
                                               }
             }
             /*if (Schema.sObjectType.Speaker__c.isAccessible()){
@@ -436,7 +436,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
         qry += 'AND Event_Zone__c=:zoneId ';
     }
     qry += 'ORDER BY CreatedDate ASC LIMIT 1000';
-    ef.speakerList = Database.query(qry);
+    ef.speakerList = Database.query(qry, AccessLevel.USER_MODE);
 
     // Speaker photos are uploaded as Files (ContentDocument) against the Speaker__c
     // record in Event Builder, not stored on Image_Url__c. Pull the most recently
@@ -455,7 +455,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                    ContentDocument.CreatedDate
             FROM ContentDocumentLink
             WHERE LinkedEntityId IN :speakerIds
-            WITH SECURITY_ENFORCED
+            WITH USER_MODE
         ];
 
         if(!links.isEmpty()){
@@ -477,7 +477,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                 SELECT Id, VersionData, FileType
                 FROM ContentVersion
                 WHERE Id IN :versionIds
-                WITH SECURITY_ENFORCED
+                WITH USER_MODE
             ]);
 
             Map<Id, String> imageDataUriBySpeaker = new Map<Id, String>();
@@ -503,14 +503,14 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
 }
             if (Schema.sObjectType.Expert_Location__c.isAccessible() && locId != null && locId != ''){
                 List<Expert_Location__c> location = new List<Expert_Location__c>();
-                location=[SELECT Id, Name, Address__c, City__c, Province_State__c,  Country__c, Zip_Code__c FROM Expert_Location__c WHERE Id=:locId LIMIT 1];
+                location=[SELECT Id, Name, Address__c, City__c, Province_State__c,  Country__c, Zip_Code__c FROM Expert_Location__c WHERE Id=:locId WITH USER_MODE LIMIT 1];
                 ef.Location=location[0];
             }
             if (Schema.sObjectType.Event_FAQ__c.isAccessible()) {
                 String qry = 'SELECT Id, Name, Question__c, Answer__c, Category__c, Sort_Order__c, Is_Active__c ' +
                     'FROM Event_FAQ__c WHERE Event__c = :EventId AND Is_Active__c = true ';
                 qry += 'ORDER BY Sort_Order__c ASC NULLS LAST, CreatedDate ASC LIMIT 1000';
-                ef.faqList = Database.query(qry);
+                ef.faqList = Database.query(qry, AccessLevel.USER_MODE);
             }
 
             return ef;
@@ -559,8 +559,8 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                 //! End Added by Aymaan, Rule: SOQL_INJECTION
             }
 
-            User lu = [Select Id, Name, ContactId From User Where Id =: UserInfo.getUserId() WITH SECURITY_ENFORCED LIMIT 1000];
-            if(lu.ContactId != Null){ daysContainer.Contact = [Select Id, Name, AccountId From Contact Where Id =: lu.ContactId LIMIT 1000]; }
+            User lu = [Select Id, Name, ContactId From User Where Id =: UserInfo.getUserId() WITH USER_MODE LIMIT 1000];
+            if(lu.ContactId != Null){ daysContainer.Contact = [Select Id, Name, AccountId From Contact Where Id =: lu.ContactId WITH USER_MODE LIMIT 1000]; }
 
             String allFields1 = 'Id, User__c, Week_Days__c, Event_Location__c, Event_Status__c, End_Date__c, Registration_End_Date__c, Registration_Start_Date__c, Start_Date__c, Event_Type__c, Available_Registrations__c, Picture__c, Description__c, Type_Of_Event__c, Maximum_Quantity_Select__c, Allow_Guest_Registrations__c, Allow_override_duplicate_registration__c, Organisers__c, Expert_Location__c, Is_Expert_Required__c, Active__c, Booked_Registrations__c, Allow_Waiting_List__c, Instant_CheckIn__c';
             //! Commented by Aymaan, Rule: SOQL_INJECTION
@@ -586,7 +586,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             DateTime noww = system.now();
             String allFields4 = 'Event_Zone_Location__c, Event__c, Status__c, Allow_Waiting_List__c, Available_Registrations__c, Start_Date__c, End_Date__c, Show_Day_Slots__c, Registration_Start_Date__c, Registration_End_Date__c';
             String query4 = 'Select ' + allFields4 + ', Event_Zone_Location__r.Name,Event_Zone_Location__r.Address__c,Event_Zone_Location__r.City__c, Event_Zone_Location__r.Zip_Code__c,Event_Zone_Location__r.Country__c,Event_Zone_Location__r.Province_State__c From Event_Zone__c Where Event__c = :EventId And Status__c = :Active And (Allow_Waiting_List__c = true or Available_Registrations__c > 0) and Start_Date__c != Null and End_Date__c != Null And End_Date__c >= :Noww and Registration_Start_Date__c != Null and Registration_End_Date__c != Null and Registration_Start_Date__c <= :Noww and Registration_End_Date__c >= :Noww Order by Start_Date__c Asc LIMIT 1000';
-            zones = Database.query(query4);
+            zones = Database.query(query4, AccessLevel.USER_MODE);
 
             List<String> wdArray=new list<String>();
             if(daysContainer.Event.Week_Days__c!=null) {
@@ -596,7 +596,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             for(Integer p=0; p<WDArray.size(); p++) {
                 weekDays.add(wdArray[p]);
             }
-            List<Registration_SCH__c> regList = database.query('SELECT Id, Name, Event__c, Event_Zone__c, Registration_Time__c, End_Time__c FROM Registration_SCH__c WHERE Event__c=:EventId LIMIT 1000'); //AND Status__c= \'Booked\'
+            List<Registration_SCH__c> regList = database.query('SELECT Id, Name, Event__c, Event_Zone__c, Registration_Time__c, End_Time__c FROM Registration_SCH__c WHERE Event__c=:EventId LIMIT 1000', AccessLevel.USER_MODE); //AND Status__c= \'Booked\'
             Map<Id, List<Registration_SCH__c>> bookedRegMap=new Map<Id, List<Registration_SCH__c>>();
             List<Registration_SCH__c> rList=new List<Registration_SCH__c>();
             for(Registration_SCH__c reg:regList){
@@ -745,7 +745,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             for (Event_Allocation__c loc: [Select id, Name, Location__r.Province_State__c, Event_Type__c, Event__r.Name, Location__r.Show_Experts__c,
                                            Event__r.Description__c, Expert__c, Location__c, Location__r.Name, Location__r.City__c,
                                            Event__r.End_Date__c, Event__r.Start_Date__c From Event_Allocation__c Where Active__c = true
-                                           and RecordTypeId =: evallocRecType LIMIT 1000]) {
+                                           and RecordTypeId =: evallocRecType WITH USER_MODE LIMIT 1000]) {
                                                options.add(new SelectOption(loc.id, loc.Location__r.Name));
                                            }
         }
@@ -770,7 +770,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                     Event_Location__C !=null
                     AND Event_Status__c='Active'
                     AND (Allow_Waiting_List__c = true OR Available_Registrations__c > 0)
-                    AND End_Date__c >= Today order by Start_Date__c LIMIT 1000];
+                    AND End_Date__c >= Today WITH USER_MODE order by Start_Date__c LIMIT 1000];
         }
         for(Integer i=0; i<evList.size(); i++){ evList[i].Active__c=true; if(evList[i].Registration_End_Date__c<System.now() && evList[i].End_Date__c<System.now()){ evList[i].Active__c=false;
                                                                                                                                                                    }
@@ -782,7 +782,9 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             eb.EventList=evList;
         }
         List<Document> docList=new List<Document>();
-        docList=[select Id, Name, ContentType from Document where Name LIKE :'%'+'EventPic'+'%' and ContentType in ('image/png', 'image/jpeg', 'image/gif') WITH SECURITY_ENFORCED LIMIT 1];
+        if (Schema.sObjectType.Document.isAccessible()) {
+            docList=[select Id, Name, ContentType from Document where Name LIKE :'%'+'EventPic'+'%' and ContentType in ('image/png', 'image/jpeg', 'image/gif') WITH USER_MODE LIMIT 1];
+        }
         if(docList.size()>0) {
             eb.fileImageId=docList[0].Id;
         }
@@ -802,7 +804,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                  End_Date__c, Registration_Start_Date__c, Registration_End_Date__c, Expert_Location__c, Event_Type__c, Event_Status__c
                  ,RecordType.DeveloperName, Event_Location__r.Address__c,  Event_Location__r.City__c, Event_Location__r.Province_State__c,
                  Event_Location__r.Zip_Code__c, Event_Location__r.Country__c, Active__c, Event_Location__r.Show_Experts__c
-                 FROM Event__c WHERE id =:eId LIMIT 1000];
+                 FROM Event__c WHERE id =:eId WITH USER_MODE LIMIT 1000];
         }
         if(evt.Registration_Start_Date__c<System.now()) {
             evt.Active__c=true;
@@ -824,7 +826,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             ev=[SELECT id, Name,  Type_Of_Event__c, Organisers__c, Organisers__r.Name, Start_Date__c, Description__c, Event_Location__r.Name, Event_Location__c,
                                                                 End_Date__c, Registration_Start_Date__c, Registration_End_Date__c, Expert_Location__c, Event_Type__c, Event_Status__c,RecordType.DeveloperName, Event_Location__r.Address__c,  Event_Location__r.City__c, Event_Location__r.Province_State__c,
                                                                 Event_Location__r.Zip_Code__c, Event_Location__r.Country__c, Active__c, Event_Location__r.Show_Experts__c
-                                                                FROM Event__c WHERE id =:eventId LIMIT 1000];
+                                                                FROM Event__c WHERE id =:eventId WITH USER_MODE LIMIT 1000];
         }
 
         return ev;
@@ -978,7 +980,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                                                                                          Location__r.City__c, Location__r.Province_State__c,Location__r.Country__c, Location__r.Zip_Code__c,
                                                                                          Event_Zone__r.Start_Date__c, Event_Zone__r.End_Date__c, Event_Zone__r.Available_Registrations__c,
                                                                                          Event__c, Event__r.Description__c, Event__r.Name From Event_Allocation__c where Id =:eAllocId AND Event__c =: eventId and
-                                                                                         Location__c =: locationId LIMIT 1000];//and RecordTypeId =: evallocRecType
+                                                                                         Location__c =: locationId WITH USER_MODE LIMIT 1000];//and RecordTypeId =: evallocRecType
         }
         return eventAllocList;
     }
@@ -1023,7 +1025,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                    Expert_Location__r.Zip_Code__c, Event__r.Start_Date__c, Event__r.End_Date__c, Event__r.Description__c,
                    Event__r.Event_Type__c, Expert__r.Name, Event_Zone__r.Registration_End_Date__c,
                    Event__r.Registration_End_Date__c, Event_Zone__r.Show_Day_Slots__c, Contact__c, RecordTypeId
-            FROM Registration_SCH__c WHERE Id = :regId LIMIT 1000
+            FROM Registration_SCH__c WHERE Id = :regId WITH USER_MODE LIMIT 1000
         ];
     }
 
@@ -1196,7 +1198,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
     public static String  getCreateAccountAndContacts(String rJSON) {
 
         List < Registration_SCH__c > reg1 = (List < Registration_SCH__c > ) JSON.deserialize(rJSON, List < Registration_SCH__c > .class);
-        Registration_SCH__c reg=[SELECT Id, Name, Status__c, Registration_Type__c FROM Registration_SCH__c WHERE Id=:reg1[0].Id LIMIT 1000];
+        Registration_SCH__c reg=[SELECT Id, Name, Status__c, Registration_Type__c FROM Registration_SCH__c WHERE Id=:reg1[0].Id WITH USER_MODE LIMIT 1000];
         if(Schema.sObjectType.Registration_SCH__c.fields.Registration_Type__c.isAccessible() && Schema.sObjectType.Registration_SCH__c.fields.Registration_Type__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.fields.Registration_Type__c.isUpdateable()) {reg.Registration_Type__c='Online'; }
 
         if(reg1[0].Customer_Contact__c !=null || reg1[0].Customer_Email__c!=null){
@@ -1205,16 +1207,16 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                 List<Contact> cons = new List<Contact>();
 
                 if(String.isNotEmpty(reg1[0].Customer_Contact__c)) {
-                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where MobilePhone=:reg1[0].Customer_Contact__c OR Email=:reg1[0].Customer_Email__c Order By LastModifiedDate DESC LIMIT 1000];
+                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where MobilePhone=:reg1[0].Customer_Contact__c OR Email=:reg1[0].Customer_Email__c WITH USER_MODE Order By LastModifiedDate DESC LIMIT 1000];
                 } else {
-                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where Email=:reg1[0].Customer_Email__c Order By LastModifiedDate DESC LIMIT 1000];
+                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where Email=:reg1[0].Customer_Email__c WITH USER_MODE Order By LastModifiedDate DESC LIMIT 1000];
                 }
 
                 if(cons.size()>0) {
                     con=cons[0];
                 }
                 if(reg1[0].Customer_Name__c != Null   && Schema.sObjectType.Contact.fields.FirstName.isAccessible() && Schema.sObjectType.Contact.fields.FirstName.isCreateable() && Schema.sObjectType.Contact.fields.FirstName.isUpdateable())  {con.FirstName = reg1[0].Customer_Name__c;} if(reg1[0].Customer_Lastname__c != Null  && Schema.sObjectType.Contact.fields.LastName.isAccessible() && Schema.sObjectType.Contact.fields.LastName.isCreateable() && Schema.sObjectType.Contact.fields.LastName.isUpdateable()) {con.LastName = reg1[0].Customer_Lastname__c ;}if(reg1[0].Customer_Contact__c != Null && Schema.sObjectType.Contact.fields.MobilePhone.isAccessible() && Schema.sObjectType.Contact.fields.MobilePhone.isCreateable() && Schema.sObjectType.Contact.fields.MobilePhone.isUpdateable()) {con.MobilePhone=reg1[0].Customer_Contact__c;} if(reg1[0].Customer_Email__c != Null && Schema.sObjectType.contact.fields.Email.isAccessible() && Schema.sObjectType.contact.fields.Email.isCreateable() && Schema.sObjectType.contact.fields.Email.isUpdateable()) {con.Email=reg1[0].Customer_Email__c;}
-                if(reg1[0].Event__c!= Null && Schema.sObjectType.Contact.fields.Event__c.isAccessible() && Schema.sObjectType.Contact.fields.Event__c.isCreateable() && Schema.sObjectType.Contact.fields.Event__c.isUpdateable()) { con.Event__c=reg1[0].Event__c; } if(Schema.sObjectType.Contact.isCreateable() && Schema.sObjectType.Contact.isUpdateable()) {upsert con; }
+                if(reg1[0].Event__c!= Null && Schema.sObjectType.Contact.fields.Event__c.isAccessible() && Schema.sObjectType.Contact.fields.Event__c.isCreateable() && Schema.sObjectType.Contact.fields.Event__c.isUpdateable()) { con.Event__c=reg1[0].Event__c; } if(Schema.sObjectType.Contact.isCreateable() && Schema.sObjectType.Contact.isUpdateable()) {saveMatchedContact(con); }
                 //if (Schema.sObjectType.Registration_SCH__c.fields.contact__c .isAccessible()) { //Schema.sObjectType.Registration_SCH__c.fields.contact__c .isCreateable() && Schema.sObjectType.Registration_SCH__c.fields.contact__c .isUpdateable()
                 if(Schema.sObjectType.Registration_SCH__c.fields.Contact__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.fields.Contact__c.isUpdateable()) {
                     reg.Contact__c=con.Id;
@@ -1223,11 +1225,26 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                 //}
                 // if(Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable())  {upsert reg;  }
                 if(Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) {
-                    upsert reg;
+                    upsert as user reg;
                 }
             }
         }
         return null;
+    }
+
+    // Saves a new contact, or refreshes the one found by email or phone. A contact that belongs to a colleague may be
+    // readable but not editable; it then keeps its details and the registration is still linked to it.
+    private static void saveMatchedContact(Contact con) {
+        Database.UpsertResult saved = Database.upsert(con, false, AccessLevel.USER_MODE);
+        if (saved.isSuccess()) {
+            return;
+        }
+        Database.Error problem = saved.getErrors()[0];
+        Boolean isReadOnly = problem.getStatusCode() == StatusCode.INSUFFICIENT_ACCESS_OR_READONLY
+            || problem.getStatusCode() == StatusCode.INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY;
+        if (con.Id == null || !isReadOnly) {
+            throw new CustomArshadException(problem.getMessage());
+        }
     }
 
     //FOR MEMBERSHIP PROCESS
@@ -1411,7 +1428,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
     public static Boolean checkAvailability(String zoneId){
         Event_Zone__c zn = new Event_Zone__c();
         if (Schema.sObjectType.Contact.isAccessible()) {
-            zn=[SELECT Id, Name, Available_Registrations__c FROM Event_Zone__c WHERE Id=:zoneId WITH SECURITY_ENFORCED LIMIT 1000];
+            zn=[SELECT Id, Name, Available_Registrations__c FROM Event_Zone__c WHERE Id=:zoneId WITH USER_MODE LIMIT 1000];
         }
 
         if(Integer.valueOf(zn.Available_Registrations__c)>0) {
@@ -1468,7 +1485,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             Id rTypeId = Schema.SObjectType.Registration_SCH__c.getRecordTypeInfosByDeveloperName().get('Event').getRecordTypeId();
             Event__c evt=new  Event__c();
             if(String.isNotEmpty(reg1[0].Event__c)) {
-                evt=[SELECT id, Name, Start_Date__c, End_Date__c FROM Event__c WHERE id =:reg1[0].Event__c LIMIT 1000];
+                evt=[SELECT id, Name, Start_Date__c, End_Date__c FROM Event__c WHERE id =:reg1[0].Event__c WITH USER_MODE LIMIT 1000];
             }
             if(reg1[0].End_Time__c!=null){     if(reg1[0].Registration_Time__c !=null) {
                 regNew.Registration_Time__c=reg1[0].Registration_Time__c;
@@ -1534,7 +1551,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                              Membership_Points__c, Product2__c, Registration_DateD__c,Registration_End_Time__c,Registration_DateT__c, Registration_Type__c,
                              Registration_Time__c, End_Time__c, Status__c,Event_Zone__r.Event_Zone_Location__c,Event_Zone__r.Event_Zone_Location__r.Name,Expert_Location__r.Show_Experts__c, Expert_Location__r.Name,  Expert_Location__r.Address__c,
                              Expert_Location__r.City__c, Expert_Location__r.Province_State__c,  Expert_Location__r.Country__c,Expert_Location__r.Zip_Code__c, Event__r.Start_Date__c, Event__r.End_Date__c, Event__r.Description__c,
-                             Event__r.Event_Type__c From Registration_SCH__c where ID =:regisId LIMIT 1000];
+                             Event__r.Event_Type__c From Registration_SCH__c where ID =:regisId WITH USER_MODE LIMIT 1000];
             eb.expMsg=null;
 
         }catch(Exception ex){  eb.Registration=null;  eb.expMsg=null;                if(ex.getMessage().contains('FIELD_CUSTOM_VALIDATION_EXCEPTION') && ex.getMessage().contains('book')) {
@@ -1557,12 +1574,12 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
     public static Integer checkQuantityValidationForFree(String eventId, String zoneId, Integer quantity) {
         Integer quantityValMsg = 0;
         if (String.isNotEmpty(zoneId)) {
-            Event_Zone__c zone = [SELECT Id, Name, Available_Registrations__c FROM Event_Zone__c WHERE Id = :zoneId WITH SECURITY_ENFORCED LIMIT 1000];
+            Event_Zone__c zone = [SELECT Id, Name, Available_Registrations__c FROM Event_Zone__c WHERE Id = :zoneId WITH USER_MODE LIMIT 1000];
             if (Integer.valueOf(zone.Available_Registrations__c) < Integer.valueOf(quantity)) {
                 quantityValMsg = Integer.valueOf(zone.Available_Registrations__c);
             }
         } else if (String.isNotEmpty(eventId)) {
-            Event__c evt = [SELECT Id, Name, Available_Registrations__c FROM Event__c WHERE Id = :eventId WITH SECURITY_ENFORCED LIMIT 1000];
+            Event__c evt = [SELECT Id, Name, Available_Registrations__c FROM Event__c WHERE Id = :eventId WITH USER_MODE LIMIT 1000];
             if (Integer.valueOf(evt.Available_Registrations__c) < Integer.valueOf(quantity)) {
                 quantityValMsg = Integer.valueOf(evt.Available_Registrations__c);
             }
@@ -1639,10 +1656,9 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                                       for(Integer k=0; k<regList.size(); k++) {
                                           if(Schema.sObjectType.Registration_SCH__c.fields.Number_of_other_persons__c.isAccessible() && Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()){ regList[k].Number_of_other_persons__c=regList.size();}
                                       }
-                                      if (Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable())      { upsert regList;} if(Schema.sObjectType.Registration_SCH__c.fields.Number_of_other_persons__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.fields.Number_of_other_persons__c.isUpdateable()) {reg.Number_of_other_persons__c=regList.size();}
-                                      if(showIndivisualform && Schema.sObjectType.Registration_SCH__c.isAccessible()  && Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) {string regs = JSON.serialize(regList); getCreateContact(regs,reg.Contact__c);}
+                                      if (Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable())      { upsert as user regList;} if(Schema.sObjectType.Registration_SCH__c.fields.Number_of_other_persons__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.fields.Number_of_other_persons__c.isUpdateable()) {reg.Number_of_other_persons__c=regList.size();}
                                   }}
-        if (Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) {upsert reg;}
+        if (Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) {upsert as user reg;}
 
         return reg;
     }
@@ -1661,12 +1677,12 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
         //if(String.isNotEmpty(RegList[0].Customer_Contact__c)) ConList=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where MobilePhone=:RegList[0].Customer_Contact__c OR Email=:RegList[0].Customer_Email__c Order By LastModifiedDate DESC];
         //else
         if(String.isNotEmpty(regList[0].Customer_Email__c)) {
-            conList=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where Email=:regList[0].Customer_Email__c Order By LastModifiedDate DESC LIMIT 1000];
+            conList=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where Email=:regList[0].Customer_Email__c WITH USER_MODE Order By LastModifiedDate DESC LIMIT 1000];
         }
 
         if(conList.size()<=0 && String.isEmpty(contactId)){
             /* Prevent Multiple contacts creation */
-            Boolean createNewContact = true; if(regList[0].Id != Null && String.isNotEmpty(contactId)) { Registration_SCH__c r = [Select Id, Name, Contact__c From Registration_SCH__c Where Id =: regList[0].Id LIMIT 1000]; if(r.Contact__c != Null) {
+            Boolean createNewContact = true; if(regList[0].Id != Null && String.isNotEmpty(contactId)) { Registration_SCH__c r = [Select Id, Name, Contact__c From Registration_SCH__c Where Id =: regList[0].Id WITH USER_MODE LIMIT 1000]; if(r.Contact__c != Null) {
                 createNewContact = false;
             }
         }
@@ -1694,7 +1710,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
                     }
                 }
                 if(!newContacts.isEmpty()) {
-                    if(Schema.sObjectType.Contact.isAccessible() && Schema.sObjectType.Contact.isCreateable() && Schema.sObjectType.Contact.isUpdateable()) {upsert newContacts;}
+                    if(Schema.sObjectType.Contact.isAccessible() && Schema.sObjectType.Contact.isCreateable() && Schema.sObjectType.Contact.isUpdateable()) {upsert as user newContacts;}
                     if(Schema.sObjectType.Registration_SCH__c.fields.Contact__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.fields.Contact__c.isUpdateable()) {
                         for(Integer i=0; i<newContacts.size(); i++) { newContactRegs[i].Contact__c=newContacts[i].Id; }
                     }
@@ -1716,7 +1732,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
 
         }
 
-        if(rList.size()>0 && Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) { upsert rList; }
+        if(rList.size()>0 && Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) { upsert as user rList; }
         if(rList.size()>0) {
             return rList[0].Id;
         } else {
@@ -1817,7 +1833,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             errMsg = '';
             DateColumnList = new List<DateColumn>();
             portalUser = false;
-            User lu = [Select Id, Name, ContactId From User Where Id =: UserInfo.getUserId() WITH SECURITY_ENFORCED LIMIT 1000];
+            User lu = [Select Id, Name, ContactId From User Where Id =: UserInfo.getUserId() WITH USER_MODE LIMIT 1000];
             if(lu.ContactId != Null) {
                 portalUser = true;
             }
@@ -1946,7 +1962,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
             String allFields = 'User__c, Week_Days__c, Event_Location__c, Event_Status__c, End_Date__c, Registration_End_Date__c, Registration_Start_Date__c, Start_Date__c, Event_Type__c, Available_Registrations__c, Picture__c, Description__c, Type_Of_Event__c, Maximum_Quantity_Select__c, Allow_Guest_Registrations__c, Allow_override_duplicate_registration__c, Organisers__c, Expert_Location__c, Is_Expert_Required__c, Active__c, Booked_Registrations__c, Allow_Waiting_List__c, Instant_CheckIn__c';
             allFields += ', Event_Location__r.Name ';
             String query = 'select ' + String.escapeSingleQuotes(allFields) + ' from Event__c where Id =: EventId  LIMIT 1000';
-            eventDetails.eventDetail = Database.query(query);
+            eventDetails.eventDetail = Database.query(query, AccessLevel.USER_MODE);
 
             String allFields1 = 'Event_Zone__c, Agenda_Description__c, Description__c, Start_Time__c, End_Time__c, Speaker__c, Event_Date__c, Event__c';
             allFields1 += ', Speaker__r.Name ';
@@ -1983,7 +1999,7 @@ public static List<Product_Service_Assignment__c> prodServAssList {get;set;}*/
     public static List<RecordWrp> getSearchRecords(String searchString){
         Set<RecordWrp> rwSet = new set<RecordWrp>();
         RecordWrp w = new RecordWrp();
-        for(Contact c:[SELECT Id, Name, FirstName, LastName,Email, Phone, MobilePhone, AccountId FROM Contact WHERE Name Like:'%'+searchString+'%' OR Email Like:'%'+searchString+'%' OR MobilePhone Like:'%'+searchString+'%' ORDER BY LastModifiedDate LIMIT 5]){
+        for(Contact c:[SELECT Id, Name, FirstName, LastName,Email, Phone, MobilePhone, AccountId FROM Contact WHERE Name Like:'%'+searchString+'%' OR Email Like:'%'+searchString+'%' OR MobilePhone Like:'%'+searchString+'%' WITH USER_MODE ORDER BY LastModifiedDate LIMIT 5]){
             w=new RecordWrp(); w.Id=c.Id; w.Name=c.Name; w.Email=c.Email; w.Phone=c.MobilePhone;
             rwSet.add(w);
         }
@@ -2047,7 +2063,10 @@ Id=Name=Email=Phone='';
     @AuraEnabled
     Public Static Registration_SCH__c getUpdateReg(String regId){
         if(String.isNotEmpty(regId)){
-            update new Registration_SCH__c(Id=regId, Status__c='Cancelled');
+            if(!Schema.sObjectType.Registration_SCH__c.isUpdateable() || !Schema.sObjectType.Registration_SCH__c.fields.Status__c.isUpdateable()){
+                throw new AuraHandledException('You do not have permission to cancel registrations.');
+            }
+            update as user new Registration_SCH__c(Id=regId, Status__c='Cancelled');
         }
         return null;
     }
@@ -2070,16 +2089,16 @@ Id=Name=Email=Phone='';
                 List<Contact> cons = new List<Contact>();
 
                 if(String.isNotEmpty(phone)) {
-                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where MobilePhone=:phone OR Email=:email Order By LastModifiedDate DESC LIMIT 1000];
+                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where MobilePhone=:phone OR Email=:email WITH USER_MODE Order By LastModifiedDate DESC LIMIT 1000];
                 } else {
-                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where Email=:email Order By LastModifiedDate DESC LIMIT 1000];
+                    cons=[Select Id, FirstName, LastName, Phone,MobilePhone, Email From Contact Where Email=:email WITH USER_MODE Order By LastModifiedDate DESC LIMIT 1000];
                 }
 
                 if(cons.size()>0) {
                     con=cons[0];
                 }
                 if(fname != Null   && Schema.sObjectType.Contact.fields.FirstName.isAccessible() && Schema.sObjectType.Contact.fields.FirstName.isCreateable() && Schema.sObjectType.Contact.fields.FirstName.isUpdateable())  {con.FirstName = fname;} if(lname != Null  && Schema.sObjectType.Contact.fields.LastName.isAccessible() && Schema.sObjectType.Contact.fields.LastName.isCreateable() && Schema.sObjectType.Contact.fields.LastName.isUpdateable()) {con.LastName =lname ;}if(phone != Null && Schema.sObjectType.Contact.fields.MobilePhone.isAccessible() && Schema.sObjectType.Contact.fields.MobilePhone.isCreateable() && Schema.sObjectType.Contact.fields.MobilePhone.isUpdateable()) {con.MobilePhone=phone;} if(email != Null && Schema.sObjectType.contact.fields.Email.isAccessible() && Schema.sObjectType.contact.fields.Email.isCreateable() && Schema.sObjectType.contact.fields.Email.isUpdateable()) {con.Email=email;}
-                if(event!= Null && Schema.sObjectType.Contact.fields.Event__c.isAccessible() && Schema.sObjectType.Contact.fields.Event__c.isCreateable() && Schema.sObjectType.Contact.fields.Event__c.isUpdateable()) { con.Event__c=event; } if(Schema.sObjectType.Contact.isCreateable() && Schema.sObjectType.Contact.isUpdateable()) {upsert con; }
+                if(event!= Null && Schema.sObjectType.Contact.fields.Event__c.isAccessible() && Schema.sObjectType.Contact.fields.Event__c.isCreateable() && Schema.sObjectType.Contact.fields.Event__c.isUpdateable()) { con.Event__c=event; } if(Schema.sObjectType.Contact.isCreateable() && Schema.sObjectType.Contact.isUpdateable()) {saveMatchedContact(con); }
             }
         }
         Id rt = Schema.SObjectType.Registration_SCH__c.getRecordTypeInfosByDeveloperName().get('Event').getRecordTypeId();
@@ -2112,7 +2131,7 @@ Id=Name=Email=Phone='';
             reg.RecordTypeId=rt;
         }
         if(Schema.sObjectType.Registration_SCH__c.isCreateable() && Schema.sObjectType.Registration_SCH__c.isUpdateable()) {
-            upsert reg;
+            upsert as user reg;
         }
         return reg;
     }
@@ -2127,7 +2146,7 @@ Id=Name=Email=Phone='';
         Map<String, String> result = new Map<String, String>();
         Event__c fullEvent = (Event__c) JSON.deserialize(currentEvent, Event__c.class);
         if (Schema.sObjectType.Event__c.isAccessible() && Schema.sObjectType.Event__c.isUpdateable()) {
-            update fullEvent;
+            update as user fullEvent;
             result.put('title','SUCCESS!');
             result.put('type', 'success');
             result.put('message', 'Event Updated Successfully.'); } else{ result.put('title','INSUFFICIENT PERMISSIONS!'); result.put('type', 'warning'); result.put('message', 'Could not update Event.');
@@ -2276,6 +2295,7 @@ throw new AuraHandledException(ex.getMessage()+' at line~>'+ex.getStackTraceStri
                         AND LastName  = :first.Customer_Lastname__c
                         AND Email     = :first.Customer_Email__c
                         AND (MobilePhone = :first.Customer_Contact__c OR Phone = :first.Customer_Contact__c)
+                        WITH USER_MODE
                         LIMIT 1
                     ];
                 } catch (QueryException e) {
@@ -2293,7 +2313,7 @@ throw new AuraHandledException(ex.getMessage()+' at line~>'+ex.getStackTraceStri
                         MobilePhone = first.Customer_Contact__c,
                         Phone = first.Customer_Contact__c
                     );
-                    insert newContact;
+                    insert as user newContact;
                     contactId = newContact.Id;
                 }
 
@@ -2320,7 +2340,7 @@ for (Registration_SCH__c pr : parentRegs) {
 }
 
 if (Schema.sObjectType.Registration_SCH__c.isCreateable()) {
-    insert parentRegs;
+    insert as user parentRegs;
 }
 
             // Now that parent Ids exist, wire up each group's children directly — no matching needed
@@ -2339,7 +2359,7 @@ if (Schema.sObjectType.Registration_SCH__c.isCreateable()) {
 
             if (!allChildRegs.isEmpty()) {
                 if (Schema.sObjectType.Registration_SCH__c.isCreateable()) {
-                    insert allChildRegs;
+                    insert as user allChildRegs;
                 }
             }
 
@@ -2353,7 +2373,7 @@ if (Schema.sObjectType.Registration_SCH__c.isCreateable()) {
             List<Registration_SCH__c> resultRegs = [
                 SELECT Id, Name, Registration_Time__c, End_Time__c, Event__r.Name, Event_Zone__r.Name,
                 Expert_Location__r.Name, Number_of_other_persons__c
-                FROM Registration_SCH__c WHERE Id IN :regIds LIMIT 1000
+                FROM Registration_SCH__c WHERE Id IN :regIds WITH USER_MODE LIMIT 1000
             ];
 
             res.parentRegs = parentRegs;
@@ -2404,6 +2424,7 @@ private static void validateNoBookingConflicts(List<Registration_SCH__c> allNewR
         FROM Registration_SCH__c
         WHERE Status__c != 'Cancelled'
           AND (Contact__c IN :contactIds OR Customer_Email__c IN :emails)
+        WITH USER_MODE
     ];
 
     Map<String, List<Registration_SCH__c>> existingByKey = new Map<String, List<Registration_SCH__c>>();
@@ -2603,7 +2624,7 @@ private static void validateNoBookingConflicts(List<Registration_SCH__c> allNewR
     public static SeatingDetails getEventSeatingDetails(Id eventId, Id eventZoneId) {
         SeatingDetails details = new SeatingDetails();
 
-        List<Event_Seating_Plan__c> eventPlans = [ SELECT Layout_JSON__c, Is_Primary__c FROM Event_Seating_Plan__c WHERE Event__c = :eventId AND Event_Zone__c = null AND Active__c = true WITH SECURITY_ENFORCED ORDER BY Is_Primary__c DESC LIMIT 1 ];
+        List<Event_Seating_Plan__c> eventPlans = [ SELECT Layout_JSON__c, Is_Primary__c FROM Event_Seating_Plan__c WHERE Event__c = :eventId AND Event_Zone__c = null AND Active__c = true WITH USER_MODE ORDER BY Is_Primary__c DESC LIMIT 1 ];
 
         Event_Seating_Plan__c activePlan = null;
 
@@ -2612,7 +2633,7 @@ private static void validateNoBookingConflicts(List<Registration_SCH__c> allNewR
             details.isPrimary = true;
         } else if (eventZoneId != null) {
             List<Event_Seating_Plan__c> zonePlans = [
-                SELECT Layout_JSON__c, Is_Primary__c FROM Event_Seating_Plan__c WHERE Event_Zone__c = :eventZoneId AND Active__c = true WITH SECURITY_ENFORCED LIMIT 1 ];
+                SELECT Layout_JSON__c, Is_Primary__c FROM Event_Seating_Plan__c WHERE Event_Zone__c = :eventZoneId AND Active__c = true WITH USER_MODE LIMIT 1 ];
             if (!zonePlans.isEmpty()) {
                 activePlan = zonePlans[0];
             }
@@ -2629,7 +2650,7 @@ private static void validateNoBookingConflicts(List<Registration_SCH__c> allNewR
                 queryStr += ' AND Event_Zone__c = :eventZoneId';
             }
 
-            List<Registration_SCH__c> regs = Database.query(queryStr);
+            List<Registration_SCH__c> regs = Database.query(queryStr, AccessLevel.USER_MODE);
             Set<String> allBookedSeats = new Set<String>();
 
             for (Registration_SCH__c reg : regs) {
@@ -2691,6 +2712,7 @@ private static void validateNoBookingConflicts(List<Registration_SCH__c> allNewR
             FROM Contact
             WHERE Id = :parentId
             OR ReportsToId = :parentId
+            WITH USER_MODE
             ORDER BY ReportsToId NULLS FIRST, Name
             LIMIT 100
         ];

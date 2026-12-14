@@ -1,5 +1,5 @@
 <apex:page standardcontroller="Account" sidebar="false" cache="false" showHeader="false" docType="html-5.0" lightningStylesheets="true" standardStylesheets="false">
-    <apex:includeScript value="/lightning/lightning.out.js" />
+    <apex:includeLightning />
      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <style>
             .zen .zen-tabMenu a {

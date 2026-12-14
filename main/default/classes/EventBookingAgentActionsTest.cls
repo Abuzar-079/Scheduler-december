@@ -89,7 +89,7 @@ private class EventBookingAgentActionsTest {
     @IsTest
     static void testGetEventScheduleReturnsSlots() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
 
             GetEventScheduleAction.ScheduleRequest req = new GetEventScheduleAction.ScheduleRequest();
             req.eventId = evt.Id;
@@ -241,8 +241,8 @@ private class EventBookingAgentActionsTest {
     @IsTest
     static void testCreateBookingMultipleAttendeesWithZoneConfirmed() {
         System.runAs(testUser()) {
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
-            List<Contact> contacts = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact ORDER BY FirstName];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
+            List<Contact> contacts = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact WITH USER_MODE ORDER BY FirstName];
 
             CreateBookingAction.BookingRequest req = buildBaseBookingRequest();
             req.zoneId = zone.Id;
@@ -276,9 +276,9 @@ private class EventBookingAgentActionsTest {
     // ========================================================================
 
     private static CreateBookingAction.BookingRequest buildBaseBookingRequest() {
-        Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-        Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-        Contact primary = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact ORDER BY FirstName LIMIT 1];
+        Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+        Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+        Contact primary = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact WITH USER_MODE ORDER BY FirstName LIMIT 1];
 
         CreateBookingAction.AttendeeInput attendee = new CreateBookingAction.AttendeeInput();
         attendee.contactId = primary.Id;
@@ -298,6 +298,6 @@ private class EventBookingAgentActionsTest {
     }
 
     private static User testUser() {
-        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
+        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
     }
 }

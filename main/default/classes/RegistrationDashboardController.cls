@@ -12,7 +12,7 @@
 *                                             EventAttendanceTracker)
 */
 @SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.NcssCount')
-public without sharing class RegistrationDashboardController {
+public with sharing class RegistrationDashboardController {
 
     // ---------------------------------------------------------------
     // Wrapper classes

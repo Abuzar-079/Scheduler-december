@@ -1,7 +1,7 @@
 @IsTest
 public class Queue_SchTestClass {
     private static User getRunAsUser() {
-        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
+        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
     }
 
     @TestSetup
@@ -69,21 +69,9 @@ public class Queue_SchTestClass {
     // ========== Queue_Sch Test Methods ==========
 
     @IsTest
-    static void testUpdateWTExceed() {
-        System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'john.doe@test.com' LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Support.updateWTExceed(reg.Id);
-            Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Wait_Time_Exceeded__c FROM Registration_SCH__c WHERE Id = :reg.Id];
-            System.assertNotEquals(null, updatedReg, 'Updated reg should not be null');
-        }
-    }
-
-    @IsTest
     static void testGetQueueRecords() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getQueueRecords(loc.Id);
             Test.stopTest();
@@ -94,7 +82,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetTodayQueueSummary() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getTodayQueueSummary(loc.Id);
             Test.stopTest();
@@ -106,7 +94,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testSetLocations() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.setLocations(loc.Id);
             Test.stopTest();
@@ -117,7 +105,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetlookups() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getlookups(loc.Id);
             Test.stopTest();
@@ -128,7 +116,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetSerForPrgrms() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getSerForPrgrms(loc.Id);
             Test.stopTest();
@@ -139,8 +127,8 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetFilterServices() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getFilterServices(loc.Id, service.Id);
             Test.stopTest();
@@ -151,8 +139,8 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetBookedRegsListAllFilters() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
             Boolean handledAuraException = false;
             List<Registration_SCH__c> result1;
             List<Registration_SCH__c> result2;
@@ -203,8 +191,8 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetRegLocationqueueRecords() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
             Boolean handledAuraException = false;
             Queue_Sch_Wrapper result1;
             Queue_Sch_Wrapper result2;
@@ -226,8 +214,8 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetFilterValues() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getFilterValues(loc.Id, service.Id, null);
             Test.stopTest();
@@ -242,6 +230,7 @@ public class Queue_SchTestClass {
                 SELECT Id, Status__c
                 FROM Registration_SCH__c
                 WHERE Customer_Email__c = 'john.doe@test.com'
+                WITH USER_MODE
                 LIMIT 1
             ];
             Test.startTest();
@@ -250,7 +239,7 @@ public class Queue_SchTestClass {
                 'Completed'
             );
             Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Status__c FROM Registration_SCH__c WHERE Id = :reg.Id];
+            Registration_SCH__c updatedReg = [SELECT Status__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
             System.assertNotEquals(null, result, 'Result should not be null');
             System.assert(
                 updatedReg.Status__c == 'Completed' || updatedReg.Status__c == reg.Status__c,
@@ -262,13 +251,13 @@ public class Queue_SchTestClass {
     @IsTest
     static void testUpdateCancelReg() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
             List<Queue_Sch_SelectOption> reasons = Queue_Sch_Support.getCancellationReasons();
             String validReason = reasons.size() > 1 ? reasons[1].value : null;
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.updateCancelReg(reg.Id, validReason);
             Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Status__c, Cancellation_Reasons__c FROM Registration_SCH__c WHERE Id = :reg.Id];
+            Registration_SCH__c updatedReg = [SELECT Status__c, Cancellation_Reasons__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
             System.assertNotEquals(null, result, 'Result should not be null');
             if (validReason != null) {
                 System.assertEquals('Cancelled', updatedReg.Status__c, 'Status should be Cancelled');
@@ -279,10 +268,10 @@ public class Queue_SchTestClass {
     @IsTest
     static void testUpdateExistRecords() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
-            Queue__c queue = [SELECT Id FROM Queue__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
+            Queue__c queue = [SELECT Id FROM Queue__c WITH USER_MODE LIMIT 1];
             DateTime slotStart = System.now().addHours(2);
             DateTime slotEnd = slotStart.addMinutes(30);
             Boolean handledAuraException = false;
@@ -331,7 +320,7 @@ public class Queue_SchTestClass {
                 result = new Queue_Sch_Wrapper();
             }
             Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Id, Customer_Email__c FROM Registration_SCH__c WHERE Id = :reg.Id];
+            Registration_SCH__c updatedReg = [SELECT Id, Customer_Email__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
             System.assertNotEquals(null, result, 'Result should not be null');
             System.assert(
                 handledAuraException || updatedReg.Customer_Email__c == 'updated@test.com' || String.isNotBlank(result.errMsg),
@@ -343,10 +332,10 @@ public class Queue_SchTestClass {
     @IsTest
     static void testUpdateExistRecordsPastTime() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
-            Queue__c queue = [SELECT Id FROM Queue__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
+            Queue__c queue = [SELECT Id FROM Queue__c WITH USER_MODE LIMIT 1];
             DateTime slotStart = System.now().addDays(-2);
             DateTime slotEnd = slotStart.addMinutes(30);
         // commented by abuzar on 2026-03-12 for the scanning issue and added below line "Duplicate code detected for language 'apex'"
@@ -407,7 +396,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testInsertRecordsWithExistingContact() {
         System.runAs(getRunAsUser()) {
-            Contact existingContact = [SELECT Email, MobilePhone FROM Contact LIMIT 1];
+            Contact existingContact = [SELECT Email, MobilePhone FROM Contact WITH USER_MODE LIMIT 1];
             QueueSchInsertRecordsTestSupport.Context context = QueueSchInsertRecordsTestSupport.buildDefaultContext();
             context.firstName = 'ExistingContact';
             context.lastName = 'Customer';
@@ -438,7 +427,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testSearchRecords() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result1 = Queue_Sch_Support.searchRecords('Alice', loc.Id);
             Queue_Sch_Wrapper result2 = Queue_Sch_Support.searchRecords('4444444444', loc.Id);
@@ -451,7 +440,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testOnfocusRecords() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.onfocusRecords(loc.Id, null);
             Test.stopTest();
@@ -472,7 +461,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testFetchExistRecords() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.fetchExistRecords(reg.Id);
             Test.stopTest();
@@ -483,7 +472,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testGetCheckinDetails() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
             Test.startTest();
             Queue_Sch_Wrapper result = Queue_Sch_Support.getCheckinDetails(reg.Id);
             Test.stopTest();
@@ -556,9 +545,9 @@ public class Queue_SchTestClass {
     @IsTest
     static void testUpdateExistRecordsNoLocation() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
-            Queue__c queue = [SELECT Id FROM Queue__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' WITH USER_MODE LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
+            Queue__c queue = [SELECT Id FROM Queue__c WITH USER_MODE LIMIT 1];
             delete queue;
         // commented by abuzar on 2026-03-12 for the scanning issue and added below line "Variable 'existMap' defined but not used"
         // Map<Integer, Registration_SCH__c> existMap = new Map<Integer, Registration_SCH__c>();
@@ -606,7 +595,7 @@ public class Queue_SchTestClass {
     @IsTest
     static void testInsertRecordsNoLocation() {
         System.runAs(getRunAsUser()) {
-            Product2 service = [SELECT Id FROM Product2 LIMIT 1];
+            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
             Expert_Location__c newLoc = new Expert_Location__c(Name = 'Location Without Queue 2', Address__c = '789 Test Blvd');
             insert newLoc;
             QueueSchInsertRecordsTestSupport.Context context = new QueueSchInsertRecordsTestSupport.Context();

@@ -109,11 +109,17 @@ public with sharing class CredentialsSetupController_Sch {
     }
 
     private static CredentialsSCH__c withoutSecrets(CredentialsSCH__c stored) {
-        CredentialsSCH__c copy = stored.clone(true, true, false, false);
-        for (String field : MASKED_FIELDS) {
-            copy.put(field, null);
-        }
-        return copy;
+        return new CredentialsSCH__c(
+            Id = stored.Id,
+            Name = stored.Name,
+            Active__c = stored.Active__c,
+            Type__c = stored.Type__c,
+            Priority__c = stored.Priority__c,
+            URL__c = stored.URL__c,
+            Username_Login__c = stored.Username_Login__c,
+            Parent_Key__c = stored.Parent_Key__c,
+            Stripe_Location_ID__c = stored.Stripe_Location_ID__c
+        );
     }
 
     private static void keepSavedSecrets(CredentialsSCH__c incoming) {

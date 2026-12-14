@@ -2,7 +2,7 @@
 public class EventBooking_SchTestClass_Additional {
 
     private static User getRunAsUser() {
-        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
+        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
     }
 
     @TestSetup

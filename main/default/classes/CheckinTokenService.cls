@@ -1,9 +1,10 @@
 /**
  * @description Creates and verifies the signed tokens embedded in self check-in QR codes.
- *              The signing key is random per org, generated on first use, and stored in the protected
- *              CredentialsSCH__c custom setting so that it is never present in source code.
+ *              The signing key is random per org and stored in the protected CredentialsSCH__c custom setting, so it
+ *              is never present in source code. An administrator creates it with the first check-in code; after that
+ *              all staff can issue codes without any right to change the protected settings.
  */
-public without sharing class CheckinTokenService {
+public with sharing class CheckinTokenService {
     private static final String KEY_NAME = 'SchedulerCheckinSigningKey';
     private static final Integer VALID_HOURS = 24;
     private static final Integer SIGNATURE_LENGTH = 16;
@@ -76,14 +77,21 @@ public without sharing class CheckinTokenService {
         if (String.isNotBlank(key)) {
             return key;
         }
+        if (!Schema.sObjectType.CredentialsSCH__c.isCreateable()
+            || !Schema.sObjectType.CredentialsSCH__c.isUpdateable()
+            || !Schema.sObjectType.CredentialsSCH__c.fields.Encrypted_Key__c.isCreateable()) {
+            String message = 'Check-in codes are not set up yet. Ask an administrator to generate the first one.';
+            AuraHandledException notSetUp = new AuraHandledException(message);
+            notSetUp.setMessage(message);
+            throw notSetUp;
+        }
         CredentialsSCH__c setting = CredentialsSCH__c.getInstance(KEY_NAME);
         if (setting == null) {
             setting = new CredentialsSCH__c(Name = KEY_NAME, Type__c = 'Checkin');
         }
         key = EncodingUtil.base64Encode(Crypto.generateAesKey(256));
         setting.Encrypted_Key__c = key;
-        // System mode: staff who create QR codes do not hold write access to protected settings.
-        upsert as system setting;
+        upsert as user setting;
         return key;
     }
 }

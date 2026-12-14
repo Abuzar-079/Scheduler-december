@@ -3,7 +3,7 @@
  * @description Server side of the event builder.
  */
 @SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.AvoidDeeplyNestedIfStmts,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveParameterList,PMD.ExcessivePublicCount,PMD.NcssCount')
-public without sharing class EventBuilder {
+public with sharing class EventBuilder {
     /**
      * @description Returns the images uploaded for a speaker.
      * @param speakerId Id of the speaker.
@@ -182,10 +182,7 @@ public static List<Event_Zone__c> saveZones(List<Event_Zone__c> zones) {
     upsert as user zones;
 
     // Re-query to get formula fields (and any other server-calculated values) populated
-    Set<Id> zoneIds = new Set<Id>();
-    for (Event_Zone__c z : zones) {
-        zoneIds.add(z.Id);
-    }
+    Set<Id> zoneIds = new Map<Id, Event_Zone__c>(zones).keySet();
 
     return [
         SELECT Id, Name, Event__c, Status__c, Maximum_Registrations__c,

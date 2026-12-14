@@ -25,7 +25,7 @@ public class EventBooking_SchTestDataFactory {
         );
         insert testAccount;
 
-        User testUser = [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
+        User testUser = [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
 
         Event__c eventRecord = new Event__c(
             Name = 'Test Event',

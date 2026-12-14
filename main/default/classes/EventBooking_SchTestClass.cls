@@ -11,7 +11,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testFetchEventList() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id, Name, Event_Location__c FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id, Name, Event_Location__c FROM Event__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch.EventsWrapper result = EventBooking_Sch.fetchEventList(evt.Name, evt.Event_Location__c, 'Event');
@@ -36,9 +36,9 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetEventDetail() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch result = EventBooking_Sch.getEventDetail(evt.Id, zone.Id, loc.Id);
@@ -53,8 +53,8 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetEventDetailWithNullZone() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch result = EventBooking_Sch.getEventDetail(evt.Id, null, loc.Id);
@@ -67,8 +67,8 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetAllDaysCon() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch.Container result = EventBooking_Sch.getAllDaysCon(evt.Id, reg.Id);
@@ -82,7 +82,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetAllDaysConWithNullReg() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch.Container result = EventBooking_Sch.getAllDaysCon(evt.Id, '');
@@ -141,7 +141,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetEvent() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Event__c result = EventBooking_Sch.getEvent(evt.Id);
@@ -155,7 +155,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetWEAEvent() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Event__c result = EventBooking_Sch.getWEAEvent(evt.Id);
@@ -169,7 +169,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetAllocations() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch result = EventBooking_Sch.getAllocations(evt.Id);
@@ -194,7 +194,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetRegDetails() {
         System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Registration_SCH__c result = EventBooking_Sch.getRegDetails(reg.Id);
@@ -208,7 +208,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testCheckAvailability() {
         System.runAs(testUser()) {
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Boolean result = EventBooking_Sch.checkAvailability(zone.Id);
@@ -232,10 +232,10 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testBookReg3D() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-            Contact con = [SELECT Id FROM Contact LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+            Contact con = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1];
 
             Registration_SCH__c testReg = new Registration_SCH__c(
                 Event__c = evt.Id,
@@ -262,8 +262,8 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testCheckQuantityValidationForFree() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Integer result1 = EventBooking_Sch.checkQuantityValidationForFree(evt.Id, null, 5);
@@ -278,7 +278,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testUpdateFilledEvent() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id, Name, Description__c FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id, Name, Description__c FROM Event__c WITH USER_MODE LIMIT 1];
             evt.Description__c = 'Updated Description';
             String eventJSON = JSON.serialize(evt);
 
@@ -305,9 +305,9 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testCreateEventBookings() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> parentRegs = new List<Registration_SCH__c>();
             Registration_SCH__c parentReg = new Registration_SCH__c(
@@ -353,7 +353,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetAllEventDetailsCon() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             EventBooking_Sch.Container result = EventBooking_Sch.getAllEventDetailsCon(evt.Id);
@@ -392,9 +392,9 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testCreateEventBookingsWithExistingContact() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> parentRegs = new List<Registration_SCH__c>();
             Registration_SCH__c parentReg = new Registration_SCH__c(
@@ -426,7 +426,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetCreateAccountAndContacts() {
         System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id, Customer_Name__c, Customer_Lastname__c, Customer_Email__c, Customer_Contact__c, Event__c FROM Registration_SCH__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id, Customer_Name__c, Customer_Lastname__c, Customer_Email__c, Customer_Contact__c, Event__c FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> regList = new List<Registration_SCH__c>{reg};
             String regJSON = JSON.serialize(regList);
@@ -439,7 +439,7 @@ public class EventBooking_SchTestClass {
             System.assertEquals(null, result, 'Should return null on success');
 
             // Verify contact was created/updated
-            Registration_SCH__c updatedReg = [SELECT Id, Contact__c FROM Registration_SCH__c WHERE Id = :reg.Id LIMIT 1];
+            Registration_SCH__c updatedReg = [SELECT Id, Contact__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE LIMIT 1];
             System.assertNotEquals(null, updatedReg.Contact__c, 'Contact should be assigned');
         }
     }
@@ -447,12 +447,12 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testBookingEvents() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             // Create Event Allocation for testing
             Id allocRecordTypeId = Schema.SObjectType.Event_Allocation__c.getRecordTypeInfosByDeveloperName().get('Event').getRecordTypeId();
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c LIMIT 1];
+            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
 
             Event_Allocation__c alloc = new Event_Allocation__c(
                 Event__c = evt.Id,
@@ -475,7 +475,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetCreateRecord() {
         System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> personList = new List<Registration_SCH__c>();
             Registration_SCH__c person = new Registration_SCH__c(
@@ -500,7 +500,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetCreateRecordNonIndividual() {
         System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> personList = new List<Registration_SCH__c>();
             Registration_SCH__c person = new Registration_SCH__c(
@@ -525,8 +525,8 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetCreateContact() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> regList = new List<Registration_SCH__c>();
             Registration_SCH__c newReg = new Registration_SCH__c(
@@ -551,7 +551,7 @@ public class EventBooking_SchTestClass {
             System.assertNotEquals(null, result, 'Should return registration ID');
 
             // Verify contact was created
-            Registration_SCH__c updatedReg = [SELECT Id, Contact__c FROM Registration_SCH__c WHERE Id = :newReg.Id LIMIT 1];
+            Registration_SCH__c updatedReg = [SELECT Id, Contact__c FROM Registration_SCH__c WHERE Id = :newReg.Id WITH USER_MODE LIMIT 1];
             System.assertNotEquals(null, updatedReg.Contact__c, 'Contact should be created');
         }
     }
@@ -559,9 +559,9 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetCreateContactWithExisting() {
         System.runAs(testUser()) {
-            Contact existingContact = [SELECT Id FROM Contact LIMIT 1];
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Contact existingContact = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             List<Registration_SCH__c> regList = new List<Registration_SCH__c>();
             Registration_SCH__c newReg = new Registration_SCH__c(
@@ -601,7 +601,7 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testGetUpdateReg() {
         System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
+            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Registration_SCH__c result = EventBooking_Sch.getUpdateReg(reg.Id);
@@ -610,7 +610,7 @@ public class EventBooking_SchTestClass {
             System.assertEquals(null, result, 'Should return null');
 
             // Verify status was updated
-            Registration_SCH__c updatedReg = [SELECT Id, Status__c FROM Registration_SCH__c WHERE Id = :reg.Id LIMIT 1];
+            Registration_SCH__c updatedReg = [SELECT Id, Status__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE LIMIT 1];
             System.assertEquals('Cancelled', updatedReg.Status__c, 'Status should be Cancelled');
         }
     }
@@ -618,8 +618,8 @@ public class EventBooking_SchTestClass {
     @IsTest
     static void testCreateReg() {
         System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
+            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
 
             Test.startTest();
             Registration_SCH__c result = EventBooking_Sch.createReg('NewFirst', 'NewLast', 'new@test.com', '5555555555', loc.Id, evt.Id);
@@ -910,12 +910,12 @@ public class EventBooking_SchTestClass {
             EventBooking_Sch.createEventBookings(JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ overlapBg }));
             Test.stopTest();
 
-            System.assertEquals(1, [SELECT COUNT() FROM Registration_SCH__c WHERE Contact__c = :attendee.Id],
+            System.assertEquals(1, [SELECT COUNT() FROM Registration_SCH__c WHERE Contact__c = :attendee.Id WITH USER_MODE],
                 'Duplicate and overlapping bookings should be rejected');
         }
     }
 
     private static User testUser() {
-        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
+        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
     }
 }

@@ -13,7 +13,6 @@ import saveNotes from '@salesforce/apex/Queue_Expert_Sch.saveNotes';
 import deleteAT from '@salesforce/apex/Queue_Expert_Sch.deleteAT';
 import updateRecordValues from '@salesforce/apex/Queue_Expert_Sch.updateRecordValues';
 import popUpRecordsOfId from '@salesforce/apex/Queue_Expert_Sch.popUpRecordsOfId';
-import updateWTExceed from '@salesforce/apex/Queue_Sch_Support.updateWTExceed';
 import fetchLookUpValues from '@salesforce/apex/InputLookUp_Sch.fetchLookUpValues';
 import fetchLookUpValueById from '@salesforce/apex/InputLookUp_Sch.fetchLookUpValueById';
 import findLookupRecords from '@salesforce/apex/InputLookUp_Sch.findRecords';
@@ -92,7 +91,6 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
     @track refreshPulseEnabled = false;
     @track refreshPulseStyle = '';
     @track nowMs = Date.now();
-    _exceededNotifiedIds = new Set();
 
     // Modals
     @track showServeModal = false;
@@ -276,25 +274,6 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
             this.selectedRecordId,
             this.nowMs
         );
-        this.checkExceededThresholds();
-    }
-
-    checkExceededThresholds() {
-        this.queueItems.forEach((item) => {
-            if (
-                item.isWaitTimerActive &&
-                item.checkInTime &&
-                item.thresholdMinutes > 0 &&
-                item.waitExceeded &&
-                !item.value.Wait_Time_Exceeded__c &&
-                !this._exceededNotifiedIds.has(item.id)
-            ) {
-                this._exceededNotifiedIds.add(item.id);
-                updateWTExceed({ regId: item.id }).catch(() => {
-                    this._exceededNotifiedIds.delete(item.id);
-                });
-            }
-        });
     }
 
     /* ================= GETTERS ================= */

@@ -1,4 +1,4 @@
-<apex:page showHeader="false" sidebar="false" standardStylesheets="false" applyBodyTag="false" applyHtmlTag="false" docType="html-5.0">
+<apex:page controller="PayPalCardPageController" showHeader="false" sidebar="false" standardStylesheets="false" applyBodyTag="false" applyHtmlTag="false" docType="html-5.0">
 <html>
 <head>
     <style>
@@ -79,12 +79,15 @@
         <div id="error-display" class="error-message"></div>
     </div>
 
+    <!-- PayPal requires its script to come from paypal.com: it is built per client ID and may not be hosted elsewhere. -->
+    <apex:outputPanel layout="none" rendered="{!isConfigured}">
+        <script src="https://www.paypal.com/sdk/js?client-id={!URLENCODE(clientId)}&amp;components=card-fields&amp;intent=capture&amp;currency={!URLENCODE(currencyCode)}"></script>
+    </apex:outputPanel>
+
     <script>
+        const isConfigured = {!isConfigured};
         let cardFields = null;
         let amount = 0;
-        let currentClientId = null;
-        let currentCurrency = null;
-        let currentCountry = null;
 
         // The page only exchanges messages with the Salesforce page that embeds it.
         const expectedParentOrigin = getEmbeddingOrigin();
@@ -116,9 +119,7 @@
 
             if (data.type === 'INIT_PAYPAL') {
                 if (data.amount !== undefined) amount = data.amount;
-                const activeCurrency = data.currency ? String(data.currency).trim().toUpperCase() : '';
-                const activeCountry = data.countryCode ? String(data.countryCode).trim().toUpperCase() : '';
-                loadPayPalSDK(data.clientId, activeCurrency, activeCountry);
+                initCardFields();
             } else if (data.type === 'SUBMIT_PAYMENT') {
                 if (data.amount !== undefined) amount = data.amount;
                 submitPayment();
@@ -132,62 +133,22 @@
             }
         }
 
-        function loadPayPalSDK(clientId, currency, countryCode) {
+        function initCardFields() {
+            // The parent repeats its setup message; the fields are only drawn once.
+            if (cardFields) return;
             showError('');
-            const activeClientId = clientId ? String(clientId).trim() : '';
-            const activeCurrency = currency ? String(currency).trim().toUpperCase() : '';
-            const activeCountry = countryCode ? String(countryCode).trim().toUpperCase() : '';
 
-            if (!activeClientId) {
-                showError('PayPal Client ID missing.');
-                notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal Client ID missing.' });
-                return;
-            }
-
-            // Only well-formed values are added to the PayPal SDK address.
-            if (!/^[A-Za-z0-9_-]+$/.test(activeClientId) || (activeCurrency && !/^[A-Z]{3}$/.test(activeCurrency))) {
+            if (!isConfigured) {
                 showError('PayPal configuration is not valid.');
                 notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal configuration is not valid.' });
                 return;
             }
-
-            if (window.paypal && currentClientId === activeClientId && currentCurrency === activeCurrency && currentCountry === activeCountry) {
-                initCardFields();
-                return;
-            }
-
-            const existingScript = document.getElementById('paypal-sdk-script');
-            if (existingScript) {
-                existingScript.remove();
-                delete window.paypal;
-            }
-
-            let sdkUrl = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(activeClientId) + '&components=card-fields&intent=capture';
-            if (activeCurrency) {
-                sdkUrl += '&currency=' + encodeURIComponent(activeCurrency);
-            }
-
-            const script = document.createElement('script');
-            script.id = 'paypal-sdk-script';
-            script.src = sdkUrl;
-
-            script.onload = function() {
-                currentClientId = activeClientId;
-                currentCurrency = activeCurrency;
-                currentCountry = activeCountry;
-                initCardFields();
-            };
-
-            script.onerror = function(e) {
+            if (!window.paypal) {
                 showError('Failed to load PayPal SDK script.');
                 notifyLWC({ type: 'PAYPAL_ERROR', message: 'Failed to load PayPal SDK script.' });
-            };
-
-            document.head.appendChild(script);
-        }
-
-        function initCardFields() {
-            if (!window.paypal || !window.paypal.CardFields) {
+                return;
+            }
+            if (!window.paypal.CardFields) {
                 showError('PayPal CardFields API is unavailable.');
                 notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal CardFields API is unavailable.' });
                 return;
@@ -267,6 +228,7 @@
                 });
 
                 if (cardFields.isEligible && !cardFields.isEligible()) {
+                    cardFields = null;
                     showError('PayPal Card Fields are not eligible for this client configuration.');
                     notifyLWC({ type: 'PAYPAL_ERROR', message: 'PayPal Card Fields are not eligible for this client ID.' });
                     return;
@@ -294,6 +256,7 @@
 
                 notifyLWC({ type: 'FIELDS_READY' });
             } catch (err) {
+                cardFields = null;
                 showError(err.message || 'Failed to initialize Card Fields');
                 notifyLWC({ type: 'PAYPAL_ERROR', message: err.message || 'Failed to initialize Card Fields' });
             }

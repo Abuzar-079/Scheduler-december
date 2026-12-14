@@ -105,11 +105,8 @@ global with sharing class CreateBookingAction {
                 regs.add(r);
             }
 
-            grp.parent = regs[0];
-            grp.children = new List<Registration_SCH__c>();
-            for (Integer i = 1; i < regs.size(); i++) {
-                grp.children.add(regs[i]);
-            }
+            grp.parent = regs.remove(0);
+            grp.children = regs;
             groups.add(grp);
             EventBooking_Sch.ResultWrapper wrapperResult = EventBooking_Sch.createEventBookings(JSON.serialize(groups));
 
