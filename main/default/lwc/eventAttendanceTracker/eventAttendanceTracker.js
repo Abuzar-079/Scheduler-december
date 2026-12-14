@@ -96,7 +96,7 @@ export default class EventAttendanceTracker extends LightningElement {
             Event__c: this.selectedEventId,
             Attendance_Date__c: this.selectedDate,
             Status__c: r.status || 'Absent',
-            Unique_Key__c: `${r.regId}_${this.selectedDate}`,
+            Duplicate_Check__c: `${r.regId}_${this.selectedDate}`,
             Name: `${r.RegNumber}_${this.selectedDate}`
         }));
         try {

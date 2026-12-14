@@ -180,7 +180,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Attendance__c.Unique_Key__c</field>
+        <field>Attendance__c.Duplicate_Check__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -345,7 +345,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Event_Attendee__c.Points_Credited__c</field>
+        <field>Event_Attendee__c.Points_Awarded__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -425,7 +425,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Event_Feedback__c.Unique_Key__c</field>
+        <field>Event_Feedback__c.Duplicate_Check__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -846,7 +846,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Event__c.Public__c</field>
+        <field>Event__c.Open_To_All__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -1718,7 +1718,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Registration_SCH__c.Resource_Assigned_Date_Time__c</field>
+        <field>Registration_SCH__c.Resource_Allocated_Date_Time__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -1803,7 +1803,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Registration_SCH__c.Token_Number__c</field>
+        <field>Registration_SCH__c.Queue_Number__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

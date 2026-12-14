@@ -70,7 +70,7 @@ public class Queue_SchTestDataFactory {
                 End_Time__c = System.now().addHours(2),
                 Booked_Date__c = System.now(),
                 Check_In__c = true,
-                Token_Number__c = '01',
+                Queue_Number__c = '01',
                 Booked_Current_Status__c = 'NotInProgress',
                 Customer_Status__c = 'Attended',
                 Checked_in_Date_Time__c = System.now()
@@ -111,7 +111,7 @@ public class Queue_SchTestDataFactory {
                 End_Time__c = System.now().addHours(2),
                 Booked_Date__c = System.now(),
                 Check_In__c = true,
-                Token_Number__c = '02',
+                Queue_Number__c = '02',
                 Booked_Current_Status__c = 'InProgress',
                 Customer_Status__c = 'Attended',
                 Checked_in_Date_Time__c = System.now()

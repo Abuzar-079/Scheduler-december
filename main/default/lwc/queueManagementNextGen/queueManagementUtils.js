@@ -83,7 +83,7 @@ export function decorateWaitingList(mapOfRecords = {}, selectedRecordId = '', se
         .map((key) => {
             const rec = mapOfRecords[key] || {};
             const fullName = [rec.Customer_Name__c, rec.Customer_Lastname__c].filter(Boolean).join(' ').trim() || 'Guest';
-            const token = rec.Token_Number__c ? `#${rec.Token_Number__c}` : getInitials(rec.Customer_Name__c, rec.Customer_Lastname__c, 'TK');
+            const token = rec.Queue_Number__c ? `#${rec.Queue_Number__c}` : getInitials(rec.Customer_Name__c, rec.Customer_Lastname__c, 'TK');
             const isSelected = Boolean(selectedRecordId && rec.Id === selectedRecordId);
             const waitSince = rec.Checked_in_Date_Time__c || rec.Booked_Date__c || rec.Registration_Time__c;
             return {
@@ -93,8 +93,8 @@ export function decorateWaitingList(mapOfRecords = {}, selectedRecordId = '', se
                 recordUrl: rec.Id ? `/${rec.Id}` : '',
                 fullName,
                 tokenLabel: token,
-                tokenText: rec.Token_Number__c || '',
-                refDisplay: rec.Token_Number__c ? `${rec.Name} (${rec.Token_Number__c})` : (rec.Name || '—'),
+                tokenText: rec.Queue_Number__c || '',
+                refDisplay: rec.Queue_Number__c ? `${rec.Name} (${rec.Queue_Number__c})` : (rec.Name || '—'),
                 serviceName: rec.Product2__r?.Name || '',
                 serviceDisplay: rec.Product2__r?.Name || '—',
                 userName: rec.User__r?.Name || '',
@@ -182,7 +182,7 @@ export function buildQueueCsvContent(waitingItems = [], bookedItems = [], locati
         rows.push([
             'Waiting List',
             rec.Name || '',
-            rec.Token_Number__c || '',
+            rec.Queue_Number__c || '',
             rec.Customer_Name__c || '',
             rec.Customer_Lastname__c || '',
             rec.Customer_Email__c || '',
@@ -205,7 +205,7 @@ export function buildQueueCsvContent(waitingItems = [], bookedItems = [], locati
         rows.push([
             'Booked Registration',
             rec.Name || '',
-            rec.Token_Number__c || '',
+            rec.Queue_Number__c || '',
             rec.Customer_Name__c || '',
             rec.Customer_Lastname__c || '',
             rec.Customer_Email__c || '',

@@ -1445,9 +1445,9 @@ public static List<Registration_SCH__c> getRegistrations(Id eventId, Date attend
     @AuraEnabled
     public static void saveAttendance(List<Attendance__c> records) {
         for (Attendance__c a : records) {
-            a.Unique_Key__c = a.Registration__c + '_' + String.valueOf(a.Attendance_Date__c);
+            a.Duplicate_Check__c = a.Registration__c + '_' + String.valueOf(a.Attendance_Date__c);
         }
-        upsert as user records Unique_Key__c;
+        upsert as user records Duplicate_Check__c;
     }
 
     /**

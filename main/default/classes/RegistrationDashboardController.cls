@@ -128,7 +128,7 @@ public without sharing class RegistrationDashboardController {
             attendanceByReg.get(att.Registration__c).add(att.Attendance_Date__c);
         }
 
-        // One feedback record per registration (Unique_Key__c = Registration__c Id)
+        // One feedback record per registration (Duplicate_Check__c = Registration__c Id)
         Map<Id, Event_Feedback__c> feedbackByReg = new Map<Id, Event_Feedback__c>();
         for (Event_Feedback__c fb : [
             SELECT Registration__c, Rating__c, Comments__c
@@ -208,11 +208,11 @@ public without sharing class RegistrationDashboardController {
             Event__c        = eventId,
             Rating__c       = rating,
             Comments__c     = comments,
-            Unique_Key__c   = registrationId
+            Duplicate_Check__c   = registrationId
         );
 
         try {
-            upsert as user fb Unique_Key__c;
+            upsert as user fb Duplicate_Check__c;
         } catch (Exception e) {
             throw new AuraHandledException('Could not save your feedback: ' + e.getMessage());
         }
@@ -394,12 +394,12 @@ public without sharing class RegistrationDashboardController {
             Event__c           = eventId,
             Attendance_Date__c = Date.today(),
             Status__c          = 'Present',
-            Unique_Key__c      = reg.Id + '_' + today,
+            Duplicate_Check__c      = reg.Id + '_' + today,
             Name               = reg.Name + '_' + today
         );
 
         try {
-            upsert as user att Unique_Key__c;
+            upsert as user att Duplicate_Check__c;
             result.put('success',      true);
             result.put('message',      'Welcome, ' + reg.Customer_Name__c + '! You\'re checked in.');
             result.put('registrantName', reg.Customer_Name__c);

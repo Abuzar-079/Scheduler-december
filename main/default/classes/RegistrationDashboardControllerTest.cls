@@ -78,7 +78,7 @@ private class RegistrationDashboardControllerTest {
             Event__c        = fullAttendanceEvent.Id,
             Rating__c       = 5,
             Comments__c     = 'Great session',
-            Unique_Key__c   = regFull.Id
+            Duplicate_Check__c   = regFull.Id
         );
         insert fb;
     }
@@ -262,7 +262,7 @@ private class RegistrationDashboardControllerTest {
                 FROM Event_Feedback__c
                 WHERE Registration__c = :regFull.Id
             ];
-            System.assertEquals(1, fbList.size()); // still just one record (upsert by Unique_Key__c)
+            System.assertEquals(1, fbList.size()); // still just one record (upsert by Duplicate_Check__c)
             System.assertEquals(2, fbList[0].Rating__c);
             System.assertEquals('Changed my mind', fbList[0].Comments__c);
         }

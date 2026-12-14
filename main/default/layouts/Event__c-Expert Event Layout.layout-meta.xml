@@ -61,7 +61,7 @@
             </layoutItems>
             <layoutItems>
                 <behavior>Edit</behavior>
-                <field>Public__c</field>
+                <field>Open_To_All__c</field>
             </layoutItems>
             <layoutItems>
                 <behavior>Edit</behavior>

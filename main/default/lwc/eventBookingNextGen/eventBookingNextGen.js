@@ -1470,7 +1470,7 @@ export default class EventBookingNextGen extends LightningElement {
                 Event__c: this.attSelectedEventId,
                 Attendance_Date__c: this.attSelectedDate,
                 Status__c: r.status || 'Absent',
-                Unique_Key__c: `${r.regId}_${this.attSelectedDate}`,
+                Duplicate_Check__c: `${r.regId}_${this.attSelectedDate}`,
                 Name: `${r.regNumber}_${this.attSelectedDate}`
             }));
             await saveAttendance({ records });
