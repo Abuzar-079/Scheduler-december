@@ -5,7 +5,7 @@
 
 import { getNameInitials, normalizeWeekDays } from 'c/schedulerUtilsSch';
 
-export { extractErrorMessage, isoToLocalInput, normalizeWeekDays, saveRecord, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, isoToLocalInput, normalizeWeekDays, runOrRecover, saveRecord, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
 
 export function getEventInitials(name) {
     return getNameInitials(name, 'EB');

@@ -30,11 +30,11 @@ private class RegistrationDashboardControllerTest {
 
         insert new List<Event__c>{ fullAttendanceEvent, brokenStreakEvent, futureEvent };
 
-            Registration_SCH__c regFull = new Registration_SCH__c(
-                Customer_Name__c  = 'Dashboard Tester',
-                Customer_Email__c = TEST_EMAIL,
-                Event__c           = fullAttendanceEvent.Id
-            );
+        Registration_SCH__c regFull = new Registration_SCH__c(
+            Customer_Name__c  = 'Dashboard Tester',
+            Customer_Email__c = TEST_EMAIL,
+            Event__c           = fullAttendanceEvent.Id
+        );
 
         Registration_SCH__c regBroken = new Registration_SCH__c(
             Customer_Name__c  = 'Dashboard Tester',
@@ -50,8 +50,8 @@ private class RegistrationDashboardControllerTest {
 
         insert new List<Registration_SCH__c>{ regFull, regBroken, regFuture };
 
-            // Perfect attendance: mark every day from start to today as Present.
-            List<Attendance__c> attendances = new List<Attendance__c>();
+        // Perfect attendance: mark every day from start to today as Present.
+        List<Attendance__c> attendances = new List<Attendance__c>();
         for (Date d = fullAttendanceEvent.Start_Date__c.date(); d <= Date.today(); d = d.addDays(1)) {
             attendances.add(new Attendance__c(
                 Registration__c    = regFull.Id,
@@ -231,9 +231,7 @@ private class RegistrationDashboardControllerTest {
             Registration_SCH__c regBroken = getReg('Broken Streak Event');
 
             Test.startTest();
-            RegistrationDashboardController.submitFeedback(
-                regBroken.Id, regBroken.Event__c, 4, 'Pretty good'
-            );
+            RegistrationDashboardController.submitFeedback(regBroken.Id, 4, 'Pretty good');
             Test.stopTest();
 
             Event_Feedback__c fb = [
@@ -252,9 +250,7 @@ private class RegistrationDashboardControllerTest {
             Registration_SCH__c regFull = getReg('Full Attendance Event');
 
             Test.startTest();
-            RegistrationDashboardController.submitFeedback(
-                regFull.Id, regFull.Event__c, 2, 'Changed my mind'
-            );
+            RegistrationDashboardController.submitFeedback(regFull.Id, 2, 'Changed my mind');
             Test.stopTest();
 
             List<Event_Feedback__c> fbList = [
@@ -270,22 +266,24 @@ private class RegistrationDashboardControllerTest {
 
     @IsTest
     static void testSubmitFeedbackMissingRegistrationOrEventThrows() {
+        Integer feedbackBefore = [SELECT COUNT() FROM Event_Feedback__c];
         System.runAs(testUser()) {
             Test.startTest();
             try {
-                RegistrationDashboardController.submitFeedback(null, 'someEventId', 3, 'x');
+                RegistrationDashboardController.submitFeedback(null, 3, 'x');
                 System.assert(false, 'Expected AuraHandledException for missing registrationId');
             } catch (AuraHandledException e) {
-                System.assert(true);
+                System.assertEquals('Missing registration or event.', e.getMessage());
             }
 
             try {
-                RegistrationDashboardController.submitFeedback('someRegId', null, 3, 'x');
-                System.assert(false, 'Expected AuraHandledException for missing eventId');
+                RegistrationDashboardController.submitFeedback('someRegId', 3, 'x');
+                System.assert(false, 'Expected AuraHandledException for an unknown registration');
             } catch (AuraHandledException e) {
-                System.assert(true);
+                System.assertEquals('Could not save your feedback: Missing registration or event.', e.getMessage());
             }
             Test.stopTest();
+            System.assertEquals(feedbackBefore, [SELECT COUNT() FROM Event_Feedback__c], 'Nothing should be saved');
         }
     }
 
@@ -296,27 +294,96 @@ private class RegistrationDashboardControllerTest {
 
             Test.startTest();
             try {
-                RegistrationDashboardController.submitFeedback(regFull.Id, regFull.Event__c, 0, 'bad');
+                RegistrationDashboardController.submitFeedback(regFull.Id, 0, 'bad');
                 System.assert(false, 'Expected AuraHandledException for rating below range');
             } catch (AuraHandledException e) {
                 System.assert(true);
             }
 
             try {
-                RegistrationDashboardController.submitFeedback(regFull.Id, regFull.Event__c, 6, 'bad');
+                RegistrationDashboardController.submitFeedback(regFull.Id, 6, 'bad');
                 System.assert(false, 'Expected AuraHandledException for rating above range');
             } catch (AuraHandledException e) {
                 System.assert(true);
             }
 
             try {
-                RegistrationDashboardController.submitFeedback(regFull.Id, regFull.Event__c, null, 'bad');
+                RegistrationDashboardController.submitFeedback(regFull.Id, null, 'bad');
                 System.assert(false, 'Expected AuraHandledException for null rating');
             } catch (AuraHandledException e) {
                 System.assert(true);
             }
             Test.stopTest();
         }
+    }
+
+    @IsTest
+    static void testDashboardSkipsRegistrationsWithoutEvent() {
+        insert new Registration_SCH__c(Customer_Name__c = 'Dashboard Tester', Customer_Email__c = TEST_EMAIL);
+        System.runAs(testUser()) {
+            Test.startTest();
+            RegistrationDashboardController.DashboardResult result = RegistrationDashboardController.getDashboard(TEST_EMAIL, null);
+            Test.stopTest();
+
+            System.assertEquals(3, result.totalRegistrations, 'A registration without an event should not be shown');
+        }
+    }
+
+    @IsTest
+    static void testValidateCheckinTokenNamesEvent() {
+        Registration_SCH__c regFull = getReg('Full Attendance Event');
+        String unknownEventId = Event__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).getKeyPrefix() + '000000000001';
+        System.runAs(testUser()) {
+            Test.startTest();
+            Map<String, Object> valid = RegistrationDashboardController.validateCheckinToken(CheckinTokenService.generateToken(regFull.Event__c));
+            Map<String, Object> unknownEvent = RegistrationDashboardController.validateCheckinToken(CheckinTokenService.generateToken(unknownEventId));
+            Map<String, Object> garbage = RegistrationDashboardController.validateCheckinToken('not-a-token');
+            Test.stopTest();
+
+            System.assertEquals(true, valid.get('valid'), 'A fresh token should be valid: ' + valid.get('reason'));
+            System.assertEquals('Full Attendance Event', valid.get('eventName'), 'The event name should be returned');
+            System.assertEquals(false, unknownEvent.get('valid'), 'A token of a missing event should be refused');
+            System.assert(String.valueOf(unknownEvent.get('reason')).startsWith('Event not found'), 'The reason should name the missing event');
+            System.assertEquals(false, garbage.get('valid'), 'A malformed token should be refused');
+        }
+    }
+
+    @IsTest
+    static void testProcessCheckinMarksAttendeePresent() {
+        Registration_SCH__c regBroken = getReg('Broken Streak Event');
+        System.runAs(testUser()) {
+            String token = CheckinTokenService.generateToken(regBroken.Event__c);
+            Test.startTest();
+            Map<String, Object> result = RegistrationDashboardController.processCheckin(token, '  ' + TEST_EMAIL.toUpperCase() + ' ');
+            Test.stopTest();
+
+            System.assertEquals(true, result.get('success'), 'The check-in should succeed: ' + result.get('message'));
+            System.assertEquals('Dashboard Tester', result.get('registrantName'), 'The attendee should be named');
+        }
+        System.assertEquals(1, [
+            SELECT COUNT() FROM Attendance__c
+            WHERE Registration__c = :regBroken.Id AND Attendance_Date__c = TODAY AND Status__c = 'Present'
+        ], 'Today should be marked present');
+    }
+
+    @IsTest
+    static void testProcessCheckinRefusesUnknownTokenOrEmail() {
+        Registration_SCH__c regBroken = getReg('Broken Streak Event');
+        System.runAs(testUser()) {
+            String token = CheckinTokenService.generateToken(regBroken.Event__c);
+            Test.startTest();
+            Map<String, Object> badToken = RegistrationDashboardController.processCheckin('not-a-token', TEST_EMAIL);
+            Map<String, Object> otherEmail = RegistrationDashboardController.processCheckin(token, 'someone.else@test.com');
+            Map<String, Object> noEmail = RegistrationDashboardController.processCheckin(token, null);
+            Test.stopTest();
+
+            System.assertEquals('Invalid or expired QR code.', badToken.get('message'), 'A bad token should be refused');
+            System.assertEquals('No registration found for this email and event.', otherEmail.get('message'), 'An unknown email should be refused');
+            System.assertEquals(false, noEmail.get('success'), 'A missing email should be refused');
+        }
+        System.assertEquals(0, [
+            SELECT COUNT() FROM Attendance__c WHERE Registration__c = :regBroken.Id AND Attendance_Date__c = TODAY
+        ], 'Nothing should be saved');
     }
 
     private static User testUser() {

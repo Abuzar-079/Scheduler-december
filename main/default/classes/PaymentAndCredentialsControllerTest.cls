@@ -1,22 +1,8 @@
-// Size metrics are accepted for this test class: every test method adds to them. No security rule is suppressed.
 /**
-* Combined test class for:
-*   - RegistrationPaymentController
-*   - CredentialsSetupController_Sch
-*
-* NOTE ON ASSUMPTIONS:
-*   - Event__c is assumed to have Name and Entry_Fee__c fields (referenced by
-*     Registration_SCH__c.Event__r in the controller's SOQL).
-*   - Registration_SCH__c is assumed to require no other mandatory fields
-*     beyond what's set below. Add any additional required fields if your
-*     org enforces them (validation rules, required custom fields, etc).
-*   - CredentialsSCH__c is treated as a List Custom Setting (its records are
-*     inserted directly like a normal sObject and are visible via getAll()).
-*   - HTTP callouts for all four gateways are mocked via a single
-*     HttpCalloutMock implementation that routes on the request endpoint.
-* Adjust field/object API names here if they differ slightly in your org.
-*/
-@SuppressWarnings('PMD.CyclomaticComplexity')
+ * @description Tests card payments through RegistrationPaymentController, the PayPal card page and the gateway
+ *              credentials kept by CredentialsSetupController_Sch. The callouts of the four gateways are answered by
+ *              one mock that routes on the request endpoint.
+ */
 @IsTest
 private class PaymentAndCredentialsControllerTest {
     private static final String MOCK_ORDER_ID = 'ORDER-MOCK-1';
@@ -166,9 +152,9 @@ private class PaymentAndCredentialsControllerTest {
             RegistrationPaymentController.CardDetails details = RegistrationPaymentController.fetchInitialCardDetails();
             Test.stopTest();
 
-            System.assertEquals(4, details.CardTypes.size(), 'Expected 4 card type options');
-            System.assertEquals(12, details.ExpiryMonth.size(), 'Expected 12 month options');
-            System.assertEquals(10, details.ExpiryYear.size(), 'Expected 10 year options');
+            System.assertEquals(4, details.cardTypes.size(), 'Expected 4 card type options');
+            System.assertEquals(12, details.expiryMonth.size(), 'Expected 12 month options');
+            System.assertEquals(10, details.expiryYear.size(), 'Expected 10 year options');
             //System.assertEquals(4, details.paymentGateways.size(), 'Only recognized gateways should be included');
         }
     }
@@ -495,20 +481,14 @@ private class PaymentAndCredentialsControllerTest {
     }
 
     @IsTest
-    static void testGetGatewayConfigurationByIdWithDecryption() {
+    static void testGetGatewayConfigurationById() {
         System.runAs(testUser()) {
-            Blob aesKey = Crypto.generateAesKey(256);
-            String keyHex = EncodingUtil.convertToHex(aesKey);
-            Blob encryptedPwd = Crypto.encryptWithManagedIV('AES256', aesKey, Blob.valueOf('realSecret123'));
-            String encryptedPwdHex = EncodingUtil.convertToHex(encryptedPwd);
-
             CredentialsSCH__c cred = new CredentialsSCH__c(
                 Name = 'Stripe Config Test',
                 Active__c = true,
                 Type__c = 'Payment',
                 Username_Login__c = 'apiLoginXYZ',
-                Password_Transkey__c = encryptedPwdHex,
-                Encrypted_Key__c = keyHex,
+                Password_Transkey__c = 'secret',
                 Parent_Key__c = 'pk_test_publishable'
             );
             insert cred;
@@ -522,7 +502,6 @@ private class PaymentAndCredentialsControllerTest {
             System.assertEquals('Stripe Config Test', config.gatewayName);
             System.assertEquals('pk_test_publishable', config.publishableKey);
             System.assertEquals('apiLoginXYZ', config.apiLoginId);
-            System.assertEquals('realSecret123', config.transactionKey, 'Password should be decrypted');
         }
     }
 
@@ -533,7 +512,7 @@ private class PaymentAndCredentialsControllerTest {
             insert cred;
 
             Test.startTest();
-            // gatewayId blank -> falls back to name match; Encrypted_Key__c is non-hex -> decrypt fails silently (caught)
+            // gatewayId blank -> falls back to name match
             RegistrationPaymentController.GatewayConfigWrapper config =
                 RegistrationPaymentController.getGatewayConfiguration(null, 'Authorize.Net Gateway');
             Test.stopTest();
@@ -541,7 +520,6 @@ private class PaymentAndCredentialsControllerTest {
             System.assertEquals(cred.Id, config.gatewayId);
             System.assertEquals('testUser', config.apiLoginId);
             System.assertEquals('testUser', config.publishableKey, 'No Parent_Key__c set, falls back to username');
-            System.assertEquals('testPass', config.transactionKey, 'Decrypt failed on bad hex, raw password kept');
         }
     }
 
@@ -628,7 +606,7 @@ private class PaymentAndCredentialsControllerTest {
             Test.setMock(HttpCalloutMock.class, new MultiGatewayHttpMock());
 
             Test.startTest();
-            String orderId = RegistrationPaymentController.createPayPalOrder(50, cred.Id, 'USD', null);
+            String orderId = RegistrationPaymentController.createPayPalOrder(orderRequest(50, cred.Id, 'USD'));
             Test.stopTest();
 
             System.assertEquals(MOCK_ORDER_ID, orderId, 'The id from the gateway response should be returned');
@@ -640,7 +618,7 @@ private class PaymentAndCredentialsControllerTest {
         System.runAs(testUser()) {
             Test.startTest();
             try {
-                RegistrationPaymentController.createPayPalOrder(0, 'anyGatewayId', 'USD', null);
+                RegistrationPaymentController.createPayPalOrder(orderRequest(0, 'anyGatewayId', 'USD'));
                 System.assert(false, 'Expected AuraHandledException for non-positive amount');
             } catch (AuraHandledException ex) {
                 System.assert(true);
@@ -654,7 +632,7 @@ private class PaymentAndCredentialsControllerTest {
         System.runAs(testUser()) {
             Test.startTest();
             try {
-                RegistrationPaymentController.createPayPalOrder(25, 'doesNotExist', 'USD', null);
+                RegistrationPaymentController.createPayPalOrder(orderRequest(25, 'doesNotExist', 'USD'));
                 System.assert(false, 'Expected AuraHandledException when no PayPal credential matches');
             } catch (AuraHandledException ex) {
                 System.assertNotEquals(null, ex.getMessage(), 'A handled error should be returned');
@@ -673,7 +651,7 @@ private class PaymentAndCredentialsControllerTest {
 
             Test.startTest();
             try {
-                RegistrationPaymentController.createPayPalOrder(25, cred.Id, 'USD', null);
+                RegistrationPaymentController.createPayPalOrder(orderRequest(25, cred.Id, 'USD'));
                 System.assert(false, 'Expected AuraHandledException on OAuth failure');
             } catch (AuraHandledException ex) {
                 System.assertNotEquals(null, ex.getMessage(), 'A handled error should be returned');
@@ -692,7 +670,7 @@ private class PaymentAndCredentialsControllerTest {
 
             Test.startTest();
             // currencyCode blank, orgId blank -> falls through to UserInfo.getDefaultCurrency()
-            String orderId = RegistrationPaymentController.createPayPalOrder(25, cred.Id, null, null);
+            String orderId = RegistrationPaymentController.createPayPalOrder(orderRequest(25, cred.Id, null));
             Test.stopTest();
 
             System.assertEquals(MOCK_ORDER_ID, orderId, 'The order should be created in the default currency');
@@ -713,191 +691,12 @@ private class PaymentAndCredentialsControllerTest {
         }
     }
 
-        @IsTest
-    static void testCheckRegMobileSuccess() {
-            System.runAs(testUser()) {
-            Contact c = new Contact(LastName = 'TestSelfCheck', Phone = '9998887777');
-            insert c;
-
-            Test.startTest();
-            List<Id> result = SelfCheckInAndCheckOut.checkRegMobile('9998887777');
-            Test.stopTest();
-
-            System.assertEquals(1, result.size());
-            System.assertEquals(c.Id, result[0]);
-            }
-        }
-
-    @IsTest
-    static void testCheckRegMobileNotFound() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            try {
-                SelfCheckInAndCheckOut.checkRegMobile('0000000000');
-                //System.assert(false, 'Expected exception for unregistered phone');
-            } catch (AuraHandledException e) {
-                System.assert(true);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
-    static void testCheckRegEmailSuccess() {
-        System.runAs(testUser()) {
-            Contact c = new Contact(LastName = 'TestSelfCheck', Email = 'selfcheck@test.com');
-            insert c;
-
-            Contact child = new Contact(LastName = 'ChildSelfCheck');
-            insert child;
-
-            Set<Id> ids = new Set<Id>{ c.Id };
-            String idsJson = JSON.serialize(ids);
-
-            Test.startTest();
-            SelfCheckInAndCheckOut result = SelfCheckInAndCheckOut.checkRegEmail('selfcheck@test.com', idsJson);
-            Test.stopTest();
-
-            System.assertEquals(c.Id, result.parentCon.Id);
-        }
-    }
-
-    @IsTest
-    static void testCheckRegEmailNotFound() {
-        System.runAs(testUser()) {
-            Contact c = new Contact(LastName = 'TestSelfCheck', Email = 'other@test.com');
-            insert c;
-            Set<Id> ids = new Set<Id>{ c.Id };
-
-            Test.startTest();
-            try {
-                SelfCheckInAndCheckOut.checkRegEmail('nomatch@test.com', JSON.serialize(ids));
-                //System.assert(false, 'Expected exception for unregistered email');
-            } catch (AuraHandledException e) {
-                System.assert(true);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
-    static void testFetchActiveEventsAndFetchEventAndRegs() {
-        System.runAs(testUser()) {
-            DateTime now = System.now();
-            String dayName = SelfCheckInAndCheckOut.getDayNameOfDate(now.date());
-
-            Event__c evt = new Event__c(
-                Name = 'Self Check-In Test Event',
-                Start_Date__c = now.addHours(-1),
-                End_Date__c = now.addHours(3),
-                Week_Days__c = dayName,
-                Event_Status__c = 'Active',
-                Check_In_Start_Time__c = now.addMinutes(-30)
-            );
-            insert evt;
-
-            Event_Zone__c zone = new Event_Zone__c(Event__c = evt.Id, Status__c = 'Active');
-            insert zone;
-
-            Contact c = new Contact(LastName = 'RegTest', Email = 'regtest@test.com');
-            insert c;
-
-            Registration_SCH__c reg = new Registration_SCH__c(
-                Contact__c = c.Id,
-                Event__c = evt.Id,
-                Status__c = 'Registered',
-                Customer_Status__c = 'Confirmed',
-                Customer_Email__c = 'regtest@test.com',
-                Customer_Name__c = 'RegTest',
-                Registration_Time__c = now
-            );
-            insert reg;
-
-            Test.startTest();
-            List<Event__c> activeEvents = SelfCheckInAndCheckOut.fetchActiveEvents('Self Check-In');
-            SelfCheckInAndCheckOut evtAndRegs = SelfCheckInAndCheckOut.fetchEventandRegs(evt.Id);
-            List<SelfCheckInAndCheckOut.RegWrap> searchResults = SelfCheckInAndCheckOut.fetchSearchRegs('RegTest', evt.Id);
-            Test.stopTest();
-
-            System.assertEquals(1, activeEvents.size());
-            System.assertEquals(1, evtAndRegs.Regs.size());
-            System.assertEquals(1, evtAndRegs.evtZones.size());
-            System.assertEquals(1, searchResults.size());
-        }
-    }
-
-    @IsTest
-    static void testFetchEventAndRegsNotActiveToday() {
-        System.runAs(testUser()) {
-            // Pick a day that is deliberately NOT today so Week_Days__c excludes it
-            DateTime now = System.now();
-            String today = SelfCheckInAndCheckOut.getDayNameOfDate(now.date());
-            String otherDay = (today == 'Mon') ? 'Tue' : 'Mon';
-
-            Event__c evt = new Event__c(
-                Name = 'Inactive Today Event',
-                Start_Date__c = now.addHours(-1),
-                End_Date__c = now.addHours(3),
-                Week_Days__c = otherDay,
-                Event_Status__c = 'Active',
-                Check_In_Start_Time__c = now.addMinutes(-30)
-            );
-            insert evt;
-
-            Test.startTest();
-            try {
-                SelfCheckInAndCheckOut.fetchEventandRegs(evt.Id);
-                //System.assert(false, 'Expected exception for event not active today');
-            } catch (AuraHandledException e) {
-                System.assert(true);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
-    static void testSaveCheckInAndCheckOutRegs() {
-        System.runAs(testUser()) {
-            DateTime now = System.now();
-            String dayName = SelfCheckInAndCheckOut.getDayNameOfDate(now.date());
-
-            Event__c evt = new Event__c(
-                Name = 'CheckIn Save Event',
-                Start_Date__c = now.addHours(-1),
-                End_Date__c = now.addHours(3),
-                Week_Days__c = dayName,
-                Event_Status__c = 'Active',
-                Check_In_Start_Time__c = now.addMinutes(-30)
-            );
-            insert evt;
-
-            Contact c = new Contact(LastName = 'SaveRegTest', Email = 'saveregtest@test.com');
-            insert c;
-
-            Registration_SCH__c reg = new Registration_SCH__c(
-                Contact__c = c.Id,
-                Event__c = evt.Id,
-                Status__c = 'Registered',
-                Customer_Status__c = 'Confirmed',
-                Customer_Email__c = 'saveregtest@test.com',
-                Customer_Name__c = 'SaveRegTest',
-                Registration_Time__c = now
-            );
-            insert reg;
-
-            SelfCheckInAndCheckOut.RegWrap wrap = new SelfCheckInAndCheckOut.RegWrap(reg);
-            String checkInJson = JSON.serialize(new List<SelfCheckInAndCheckOut.RegWrap>{ wrap });
-
-            Test.startTest();
-            SelfCheckInAndCheckOut.saveCheckInRegs(checkInJson);
-            System.assertEquals('Checked In', [SELECT Status__c FROM Registration_SCH__c WHERE Id = :reg.Id].Status__c, 'The attendee should be checked in first');
-            SelfCheckInAndCheckOut.saveCheckOutRegs(checkInJson);
-            Test.stopTest();
-
-            Registration_SCH__c updated = [SELECT Status__c, Check_In__c FROM Registration_SCH__c WHERE Id = :reg.Id];
-            System.assertEquals('Checked Out', updated.Status__c);
-            System.assertEquals(true, updated.Check_In__c);
-        }
+    private static RegistrationPaymentController.PayPalOrderRequest orderRequest(Decimal amount, String gatewayId, String currencyCode) {
+        RegistrationPaymentController.PayPalOrderRequest request = new RegistrationPaymentController.PayPalOrderRequest();
+        request.amount = amount;
+        request.gatewayId = gatewayId;
+        request.currencyCode = currencyCode;
+        return request;
     }
 
     private static User testUser() {

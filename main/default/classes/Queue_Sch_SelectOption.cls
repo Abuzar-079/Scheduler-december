@@ -1,37 +1,23 @@
 /**
- * @description Select-option model used by the queue scheduler UI.
+ * @description One entry of a picklist on the queue screen, such as a cancellation reason.
  */
 public class Queue_Sch_SelectOption {
     /**
-     * @description Display label shown to the user.
+     * @description Text shown to the user.
      */
     @AuraEnabled public String label { get; set; }
     /**
-     * @description Backing value submitted by the client.
+     * @description Value sent back to the server.
      */
     @AuraEnabled public String value { get; set; }
-    /**
-     * @description Indicates whether the option should be disabled.
-     */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    @AuraEnabled public Boolean disabled { get; set; }
-    /**
-     * @description Indicates whether the option label should be escaped.
-     */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    @AuraEnabled public Boolean escapeItem { get; set; }
 
     /**
-     * @description Initializes a select option with default display flags.
-     * @param value Backing value for the option.
-     * @param label Display label for the option.
-     * @param isDisabled Whether the option should start disabled.
+     * @description Creates an entry.
+     * @param value Value sent back to the server.
+     * @param label Text shown to the user.
      */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    public Queue_Sch_SelectOption(String value, String label, Boolean isDisabled) {
+    public Queue_Sch_SelectOption(String value, String label) {
         this.value = value;
         this.label = label;
-        this.disabled = false;
-        this.escapeItem = false;
     }
 }

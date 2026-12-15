@@ -112,6 +112,58 @@ export function decorateAttachments(attachments = []) {
     }));
 }
 
+const MAX_UPLOAD_BYTES = 4500000;
+const UPLOAD_EXTENSIONS = ['csv', 'doc', 'docx', 'gif', 'jpeg', 'jpg', 'pdf', 'png', 'txt', 'xls', 'xlsx'];
+const UPLOAD_CONTENT_TYPES = [
+    'application/msword',
+    'application/pdf',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'image/gif',
+    'image/jpeg',
+    'image/png',
+    'text/csv',
+    'text/plain'
+];
+
+/**
+ * Checks a file before it is uploaded.
+ * @param {File} file File chosen by the user.
+ * @returns {string} Why the file cannot be uploaded, or an empty string when it can.
+ */
+export function getUploadError(file) {
+    const name = file.name.trim();
+    const dot = name.lastIndexOf('.');
+    if (dot <= 0 || !UPLOAD_EXTENSIONS.includes(name.slice(dot + 1).toLowerCase())) {
+        return 'File type is not allowed.';
+    }
+    if (!file.type) {
+        return 'File content type is required.';
+    }
+    if (!UPLOAD_CONTENT_TYPES.includes(file.type.trim().toLowerCase())) {
+        return 'File content type is not allowed.';
+    }
+    if (file.size === 0) {
+        return 'File content is required.';
+    }
+    return file.size > MAX_UPLOAD_BYTES ? 'File exceeds the maximum supported size.' : '';
+}
+
+/**
+ * Reads a file for saving it with Lightning Data Service.
+ * @param {File} file File chosen by the user.
+ * @returns {Promise<string>} File content as Base64.
+ */
+export function readFileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.slice(reader.result.indexOf('base64,') + 'base64,'.length));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+    });
+}
+
 export function buildUpdateRecordValuesPayload(record = {}, fieldValues = {}, overrides = {}) {
     return [
         overrides.customerStatus || fieldValues.Customer_Status__c || record.Customer_Status__c || '',

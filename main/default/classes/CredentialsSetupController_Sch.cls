@@ -6,13 +6,6 @@
 public with sharing class CredentialsSetupController_Sch {
 
     /**
-     * @description API names of the fields that are never sent to the browser.
-     */
-    private static final List<String> MASKED_FIELDS = new List<String>{
-        'Password_Transkey__c', 'Encrypted_Key__c', 'Parent_Password__c', 'Signature__c'
-    };
-
-    /**
      * @description Returns all stored payment credentials, without their secrets.
      * @return Wrapper with the credentials.
      */
@@ -40,14 +33,9 @@ public with sharing class CredentialsSetupController_Sch {
     public static Wrapper saveCredential(String credential2Insert){
         Wrapper wr = new Wrapper();
         try{
-            CredentialsSCH__c cred2Upsert = (CredentialsSCH__c) JSON.deserialize(credential2Insert, CredentialsSCH__c.class);
-
-            if (cred2Upsert != null && cred2Upsert.Type__c == 'Payment'){
-                keepSavedSecrets(cred2Upsert);
-                if (Schema.sObjectType.CredentialsSCH__c.iscreateable() && Schema.sObjectType.CredentialsSCH__c.isUpdateable()){
-                    upsert cred2Upsert;
-                }
-            }
+            CredentialService.saveCredential(
+                (CredentialsSCH__c) JSON.deserialize(credential2Insert, CredentialsSCH__c.class)
+            );
         } catch (Exception e){
             wr.errorMsg = e.getMessage() + '    Line' + e.getLineNumber();
         }
@@ -63,10 +51,10 @@ public with sharing class CredentialsSetupController_Sch {
     public static Wrapper editCredEncrp(String credentialId){
         Wrapper wr = new Wrapper();
         try{
-            CredentialsSCH__c stored = findPaymentCredential(credentialId);
+            CredentialsSCH__c stored = CredentialService.findPaymentCredential(credentialId);
             if (stored != null) {
                 wr.editCredentials = withoutSecrets(stored);
-                for (String field : MASKED_FIELDS) {
+                for (String field : CredentialService.MASKED_FIELDS) {
                     if (String.isNotBlank((String) stored.get(field))) {
                         wr.savedSecrets.add(field);
                     }
@@ -87,25 +75,11 @@ public with sharing class CredentialsSetupController_Sch {
     public static Wrapper deleteCred(String credId2Del){
         Wrapper wr = new Wrapper();
         try{
-            if (Schema.sObjectType.CredentialsSCH__c.isDeletable()){
-                delete as user new CredentialsSCH__c(Id = credId2Del);
-            }
+            CredentialService.deleteCredential(credId2Del);
         } catch (Exception e){
             wr.errorMsg = e.getMessage() + '    Line' + e.getLineNumber();
         }
         return wr;
-    }
-
-    private static CredentialsSCH__c findPaymentCredential(String credentialId) {
-        if (String.isBlank(credentialId)) {
-            return null;
-        }
-        for (CredentialsSCH__c stored : CredentialsSCH__c.getAll().values()) {
-            if (stored.Id == credentialId && stored.Type__c == 'Payment') {
-                return stored;
-            }
-        }
-        return null;
     }
 
     private static CredentialsSCH__c withoutSecrets(CredentialsSCH__c stored) {
@@ -120,18 +94,6 @@ public with sharing class CredentialsSetupController_Sch {
             Parent_Key__c = stored.Parent_Key__c,
             Stripe_Location_ID__c = stored.Stripe_Location_ID__c
         );
-    }
-
-    private static void keepSavedSecrets(CredentialsSCH__c incoming) {
-        CredentialsSCH__c stored = findPaymentCredential(incoming.Id);
-        if (stored == null) {
-            return;
-        }
-        for (String field : MASKED_FIELDS) {
-            if (String.isBlank((String) incoming.get(field))) {
-                incoming.put(field, stored.get(field));
-            }
-        }
     }
 
     /**

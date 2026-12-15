@@ -8,7 +8,6 @@ import initSetUp from '@salesforce/apex/Queue_Expert_Sch.initSetUp';
 import getRecordsOfLocations from '@salesforce/apex/Queue_Expert_Sch.getRecordsOfLocationsonLoad';
 import getRegDetails from '@salesforce/apex/Queue_Expert_Sch.getRegDetails';
 import setStatus from '@salesforce/apex/Queue_Expert_Sch.setStatus';
-import uploadFile from '@salesforce/apex/Queue_Expert_Sch.uploadFile';
 import updateRecordValues from '@salesforce/apex/Queue_Expert_Sch.updateRecordValues';
 import popUpRecordsOfId from '@salesforce/apex/Queue_Expert_Sch.popUpRecordsOfId';
 import fetchLookUpValues from '@salesforce/apex/InputLookUp_Sch.fetchLookUpValues';
@@ -22,6 +21,8 @@ import {
     decorateExpertQueueItems,
     decorateNotes,
     decorateAttachments,
+    getUploadError,
+    readFileAsBase64,
     buildUpdateRecordValuesPayload,
     openRecordInNewTab
 } from './queueExpertUtils';
@@ -166,11 +167,12 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         this.isLoading = true;
         try {
             const result = await getRecordsOfLocations({
-                location: this.initLocation || null,
-                resource: this.populatedExpID || null,
-                service: this.service || null,
-                program: null,
-                catValue: this.selectedCategory || null
+                request: {
+                    locationId: this.initLocation || null,
+                    resourceId: this.populatedExpID || null,
+                    serviceId: this.service || null,
+                    category: this.selectedCategory || null
+                }
             });
             this.originalMap = result?.mapOfRecords || {};
             this.inprogress = Boolean(result?.inProgress);
@@ -240,17 +242,14 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         if (!recordId) {
             return;
         }
-        try {
-            const rec = await fetchLookUpValueById({
-                objectName,
-                searchField: 'Name',
-                recordId
-            });
-            if (rec && rec.Name) {
-                this[targetProp] = rec.Name;
-            }
-        } catch {
-            // Non-critical display enrichment
+        // The name is display enrichment only: when it cannot load, the field keeps its current text.
+        const rec = await fetchLookUpValueById({
+            objectName,
+            searchField: 'Name',
+            recordId
+        }).catch(() => null);
+        if (rec && rec.Name) {
+            this[targetProp] = rec.Name;
         }
     }
 
@@ -516,30 +515,10 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
     async executeLookupQuery(searchKeyWord, objectName, searchField) {
         const keyword = searchKeyWord || '';
         const field = searchField || 'Name';
-        try {
-            return await fetchLookUpValues({
-                request: {
-                    searchKeyWord: keyword,
-                    objectName,
-                    queryFilter: '',
-                    searchField: field
-                }
-            });
-        } catch {
-            try {
-                return await fetchLookUpValues({
-                    searchKeyWord: keyword,
-                    objectName,
-                    queryFilter: '',
-                    searchField: field
-                });
-            } catch {
-                return await findLookupRecords({
-                    searchKey: keyword,
-                    objectName
-                });
-            }
-        }
+        const lookupRequest = { searchKeyWord: keyword, objectName, queryFilter: '', searchField: field };
+        return fetchLookUpValues({ request: lookupRequest })
+            .catch(() => fetchLookUpValues(lookupRequest))
+            .catch(() => findLookupRecords({ searchKey: keyword, objectName }));
     }
 
     async runLookupSearch(key, searchKeyWord) {
@@ -631,7 +610,6 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         try {
             const result = await popUpRecordsOfId({
                 id: selId,
-                location: this.initLocation || null,
                 waitingTime: waitInfo.label
             });
             if (!result) {
@@ -675,7 +653,6 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         try {
             await setStatus({
                 passedId: selId,
-                location: this.initLocation || null,
                 status: 'Completed',
                 purpose: ''
             });
@@ -742,7 +719,6 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         try {
             await setStatus({
                 passedId: this.cancelTargetId,
-                location: this.initLocation || null,
                 status: 'Cancelled',
                 purpose: this.purpose || ''
             });
@@ -785,18 +761,10 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
         try {
             const result = await updateRecordValues({
                 regId: rv.Id,
-                recValues: JSON.stringify(listValues),
-                userID: this.userName[0]?.Id || null,
-                recordType: this.recordTypeName?.Id || null,
-                queueId: rv.Queue__r?.Id || null,
-                accountId: rv.Account__r?.Id || null,
-                event: rv.Event__r?.Id || rv.Event__r?.id || null,
-                location: this.initLocation || rv.Expert_Location__c || null,
-                sDate: fieldValues.Registration_Time__c || rv.Registration_Time__c || null,
-                eDate: fieldValues.End_Time__c || rv.End_Time__c || null
+                recValues: JSON.stringify(listValues)
             });
-            if (result?.errmsg || result?.errorMsg) {
-                this.showErrorToast(result.errmsg || result.errorMsg);
+            if (result?.errmsg) {
+                this.showErrorToast(result.errmsg);
                 return;
             }
             notifyRecordUpdateAvailable([{ recordId: rv.Id }]);
@@ -824,38 +792,35 @@ export default class QueueExpertNextGen extends NavigationMixin(LightningElement
 
     /* ================= NOTES & ATTACHMENTS ================= */
 
-    handleFileUploaded(event) {
-        const files = event.target.files;
+    async handleFileUploaded(event) {
+        const input = event.target;
+        const [file] = input.files || [];
         const parentId = this.selectedRecordId;
-        if (!files || !files.length || !parentId) {
+        if (!file || !parentId) {
             return;
         }
-        const file = files[0];
-        const reader = new FileReader();
+        const uploadError = getUploadError(file);
+        if (uploadError) {
+            this.showErrorToast(uploadError);
+            input.value = '';
+            return;
+        }
         this.isLoading = true;
-        reader.onloadend = async () => {
-            try {
-                const base64Mark = 'base64,';
-                const idx = reader.result.indexOf(base64Mark);
-                const fileContents = idx >= 0 ? reader.result.substring(idx + base64Mark.length) : reader.result;
-                const result = await uploadFile({
-                    request: {
-                        parent: parentId,
-                        fileName: file.name,
-                        base64Data: encodeURIComponent(fileContents),
-                        contentType: file.type
-                    }
-                });
-                this.selectedAttachments = result || [];
-                this.showNotification('Uploaded', `${file.name} uploaded.`, 'success');
-            } catch (error) {
-                this.showErrorToast(extractErrorMessage(error));
-            } finally {
-                this.isLoading = false;
-                event.target.value = '';
-            }
-        };
-        reader.readAsDataURL(file);
+        try {
+            const attachment = { Name: file.name.trim(), ContentType: file.type.trim().toLowerCase() };
+            const { Id } = await saveRecord('Attachment', {
+                ...attachment,
+                ParentId: parentId,
+                Body: await readFileAsBase64(file)
+            });
+            this.selectedAttachments = [...this.selectedAttachments, { ...attachment, Id }];
+            this.showNotification('Uploaded', `${file.name} uploaded.`, 'success');
+        } catch (error) {
+            this.showErrorToast(extractErrorMessage(error));
+        } finally {
+            this.isLoading = false;
+            input.value = '';
+        }
     }
 
     handleOpenNoteModal() {

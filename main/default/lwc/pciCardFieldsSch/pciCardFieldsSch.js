@@ -1,6 +1,6 @@
 import { LightningElement, api, track } from 'lwc';
 import { loadScript } from 'lightning/platformResourceLoader';
-import { startTimer } from 'c/schedulerUtilsSch';
+import { runOrRecover, startTimer } from 'c/schedulerUtilsSch';
 import getGatewayConfiguration from '@salesforce/apex/RegistrationPaymentController.getGatewayConfiguration';
 import createPayPalOrder from '@salesforce/apex/RegistrationPaymentController.createPayPalOrder';
 
@@ -16,14 +16,41 @@ function originMatches(origin, domains) {
     if (origin === window.location.origin) {
         return true;
     }
-    let url;
-    try {
-        url = new URL(origin);
-    } catch {
+    const url = runOrRecover(
+        () => new URL(origin),
+        () => null
+    );
+    if (!url) {
         return false;
     }
     const host = url.hostname;
     return url.protocol === 'https:' && domains.some((domain) => host === domain || host.endsWith('.' + domain));
+}
+
+/** Reads action=...&key=value pairs into an object. */
+function parseQueryPairs(text) {
+    const params = {};
+    text.split('&').forEach((pair) => {
+        const index = pair.indexOf('=');
+        if (index < 0) {
+            return;
+        }
+        const key = decodeURIComponent(pair.substring(0, index));
+        const value = decodeURIComponent(pair.substring(index + 1));
+        params[key] = value;
+    });
+    return params;
+}
+
+/**
+ * Reads a message from the Authorize.Net frame, which arrives as JSON or as action=...&key=value pairs.
+ * Returns undefined when the text is neither.
+ */
+function parseFrameMessage(text) {
+    return runOrRecover(
+        () => JSON.parse(text),
+        () => (text.indexOf('action=') === 0 ? parseQueryPairs(text) : undefined)
+    );
 }
 //import getPaymentProfiles from '@salesforce/apex/RegistrationPaymentController.getPaymentProfiles';
 //import resolveCountryAndStateCodes from '@salesforce/apex/RegistrationPaymentController.resolveCountryAndStateCodes';
@@ -209,12 +236,11 @@ disconnectedCallback() {
 
     resetGatewayState() {
         if (this.stripeCardElement) {
-            try {
+            // Stripe throws when the element is already unmounted; it is released either way.
+            runOrRecover(() => {
                 this.stripeCardElement.unmount();
                 this.stripeCardElement.destroy();
-            } catch {
-                // ignore unmount error
-            }
+            });
             this.stripeCardElement = null;
         }
         this.stripeInstance = null;
@@ -392,12 +418,11 @@ disconnectedCallback() {
                 }
 
                 if (this.stripeCardElement) {
-                    try {
+                    // Stripe throws when the element is already unmounted; it is released either way.
+                    runOrRecover(() => {
                         this.stripeCardElement.unmount();
                         this.stripeCardElement.destroy();
-                    } catch {
-                        // ignore
-                    }
+                    });
                     this.stripeCardElement = null;
                 }
 
@@ -480,13 +505,8 @@ disconnectedCallback() {
     handleIframeMouseDown(event) {
         const iframe = event.target;
         if (iframe) {
-            startTimer(() => {
-                try {
-                    iframe.focus();
-                } catch {
-                    // Focus is a convenience only; the field still works when the browser refuses it.
-                }
-            }, 0);
+            // Focus is a convenience only; the field still works when the browser refuses it.
+            startTimer(() => runOrRecover(() => iframe.focus()), 0);
         }
     }
 
@@ -556,10 +576,12 @@ disconnectedCallback() {
         if (data.type === 'CREATE_ORDER') {
             try {
                 const orderId = await createPayPalOrder({
-                    amount: this.amount > 0 ? this.amount : 10,
-                    gatewayId: this._gatewayId || this.gatewayName,
-                    currencyCode: this.currency,
-                    orgId: this.orgId
+                    request: {
+                        amount: this.amount > 0 ? this.amount : 10,
+                        gatewayId: this._gatewayId || this.gatewayName,
+                        currencyCode: this.currency,
+                        orgId: this.orgId
+                    }
                 });
                 this.postToPayPal({
                     type: 'ORDER_CREATED',
@@ -760,33 +782,10 @@ disconnectedCallback() {
                 return;
             }
             if (typeof data === 'string') {
-
-                try {
-                    data = JSON.parse(data);
-                } catch {
-
-                    if (data.indexOf('action=') === 0) {
-
-                        const params = {};
-
-                        data.split('&').forEach(pair => {
-
-                            const index = pair.indexOf('=');
-
-                            if (index < 0) {
-                                return;
-                            }
-                            const key = decodeURIComponent(pair.substring(0, index));
-                            const value = decodeURIComponent(pair.substring(index + 1));
-                            params[key] = value;
-                        });
-
-                        data = params;
-
-                    } else {
-                        console.warn('>> [pciCardFields] Unrecognized message.');
-                        return;
-                    }
+                data = parseFrameMessage(data);
+                if (data === undefined) {
+                    console.warn('>> [pciCardFields] Unrecognized message.');
+                    return;
                 }
             }
 
@@ -812,10 +811,12 @@ disconnectedCallback() {
                 let response = data.response;
 
                 if (typeof response === 'string') {
-
-                    try {
-                        response = JSON.parse(response);
-                    } catch {
+                    const responseText = response;
+                    response = runOrRecover(
+                        () => JSON.parse(responseText),
+                        () => undefined
+                    );
+                    if (response === undefined) {
                         console.error('[pciCardFields] Failed to parse response.');
                         return;
                     }

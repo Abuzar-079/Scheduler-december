@@ -20,6 +20,7 @@ import {
     WEEKDAY_LIST,
     getEventInitials,
     startTimer,
+    runOrRecover,
     extractErrorMessage,
     saveRecord,
     isoToLocalInput,
@@ -245,16 +246,15 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
     /* ================= INITIAL LOAD & RECENT EVENTS ================= */
 
     async loadRecentEventsList() {
-        try {
-            const list = await getRecentEvents();
-            this.recentEvents = (list || []).map((e) => ({
-                Id: e.Id,
-                Name: e.Name,
-                subtitle: [e.Event_Status__c, e.Event_Location__r?.Name].filter(Boolean).join(' · ')
-            }));
-        } catch {
-            this.recentEvents = [];
-        }
+        this.recentEvents = await getRecentEvents()
+            .then((list) =>
+                (list || []).map((e) => ({
+                    Id: e.Id,
+                    Name: e.Name,
+                    subtitle: [e.Event_Status__c, e.Event_Location__r?.Name].filter(Boolean).join(' · ')
+                }))
+            )
+            .catch(() => []);
     }
 
     async handleRefresh() {
@@ -315,15 +315,14 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             this.registrations = [];
             return;
         }
-        try {
-            const regs = await getEventRegistrations({ eventId: this.recordId });
-            this.registrations = (regs || []).map((r) => ({
-                ...r,
-                CreatedFormatted: formatDateTimeDisplay(r.CreatedDate)
-            }));
-        } catch {
-            this.registrations = [];
-        }
+        this.registrations = await getEventRegistrations({ eventId: this.recordId })
+            .then((regs) =>
+                (regs || []).map((r) => ({
+                    ...r,
+                    CreatedFormatted: formatDateTimeDisplay(r.CreatedDate)
+                }))
+            )
+            .catch(() => []);
     }
 
     /* ================= RECORD FORMATTERS ================= */
@@ -676,27 +675,28 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         };
         const objName = objectMap[type];
         if (!objName) return;
-        try {
-            let rows;
-            if (type === 'event' && !term.trim() && this.recentEvents.length > 0) {
-                rows = this.recentEvents;
-            } else {
-                const res = await searchBuilderRecords({
-                    objectName: objName,
-                    searchTerm: term,
-                    eventId: this.recordId || null
-                });
-                rows = (res || []).map((r) => ({ Id: r.Id, Name: r.Name, subtitle: '' }));
-            }
-            if (type === 'event') this.eventLookupResults = rows;
-            else if (type === 'user') this.userLookupResults = rows;
-            else if (type === 'eventLocation') this.eventLocLookupResults = rows;
-            else if (type === 'zoneLocation') this.zoneLocLookupResults = rows;
-            else if (type === 'speakerContact') this.contactLookupResults = rows;
-            this.setDropdownVisible(type, true);
-        } catch {
-            this.setDropdownVisible(type, false);
+        await this.findLookupRows(type, objName, term)
+            .then((rows) => {
+                if (type === 'event') this.eventLookupResults = rows;
+                else if (type === 'user') this.userLookupResults = rows;
+                else if (type === 'eventLocation') this.eventLocLookupResults = rows;
+                else if (type === 'zoneLocation') this.zoneLocLookupResults = rows;
+                else if (type === 'speakerContact') this.contactLookupResults = rows;
+                this.setDropdownVisible(type, true);
+            })
+            .catch(() => this.setDropdownVisible(type, false));
+    }
+
+    async findLookupRows(type, objName, term) {
+        if (type === 'event' && !term.trim() && this.recentEvents.length > 0) {
+            return this.recentEvents;
         }
+        const res = await searchBuilderRecords({
+            objectName: objName,
+            searchTerm: term,
+            eventId: this.recordId || null
+        });
+        return (res || []).map((r) => ({ Id: r.Id, Name: r.Name, subtitle: '' }));
     }
 
     handleLookupSelect(event) {
@@ -1010,42 +1010,44 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             this.columnIndexes = [];
             return;
         }
-        try {
-            this.isLoading = true;
-            const details = await getSeatingPlanDetails({ eventId: this.eventRecord.Id, eventZoneId: zoneId });
-            this.isPrimarySeatingPlan = Boolean(details?.isPrimary);
-            this.isOverriddenByPrimary = Boolean(details?.isOverriddenByPrimary);
-            this.primaryPlanName = details?.primaryPlanName || '';
-            const layoutStr = details?.layoutJson || '[]';
-            const extracted = extractJsonArray(layoutStr);
-            if (extracted && extracted !== '[]') {
-                const parsed = JSON.parse(extracted);
-                this.layoutData = processSeatingMatrix(parsed);
-                this.showLayout = this.layoutData.length > 0;
-                this.updateColumnIndexes();
-                if (userInitiated) {
-                    const targetName = this.isZoneSeatingTarget
-                        ? this.zones.find((z) => z.Id === zoneId)?.Name || 'Zone'
-                        : 'Event';
-                    this.showToast('Info', `Loaded seating plan for ${targetName}.`, 'info');
-                }
-            } else {
+        this.isLoading = true;
+        await getSeatingPlanDetails({ eventId: this.eventRecord.Id, eventZoneId: zoneId })
+            .then((details) => this.applySeatingLayout(details, zoneId, userInitiated))
+            .catch(() => {
                 this.layoutData = [];
                 this.showLayout = false;
                 this.columnIndexes = [];
-                if (userInitiated) {
-                    const targetName = this.isZoneSeatingTarget
-                        ? this.zones.find((z) => z.Id === zoneId)?.Name || 'Zone'
-                        : 'Event';
-                    this.showToast('Info', `No seating plan found for ${targetName} — create or upload one.`, 'info');
-                }
+            });
+        this.isLoading = false;
+    }
+
+    applySeatingLayout(details, zoneId, userInitiated) {
+        this.isPrimarySeatingPlan = Boolean(details?.isPrimary);
+        this.isOverriddenByPrimary = Boolean(details?.isOverriddenByPrimary);
+        this.primaryPlanName = details?.primaryPlanName || '';
+        const layoutStr = details?.layoutJson || '[]';
+        const extracted = extractJsonArray(layoutStr);
+        if (extracted && extracted !== '[]') {
+            const parsed = JSON.parse(extracted);
+            this.layoutData = processSeatingMatrix(parsed);
+            this.showLayout = this.layoutData.length > 0;
+            this.updateColumnIndexes();
+            if (userInitiated) {
+                const targetName = this.isZoneSeatingTarget
+                    ? this.zones.find((z) => z.Id === zoneId)?.Name || 'Zone'
+                    : 'Event';
+                this.showToast('Info', `Loaded seating plan for ${targetName}.`, 'info');
             }
-        } catch {
+        } else {
             this.layoutData = [];
             this.showLayout = false;
             this.columnIndexes = [];
-        } finally {
-            this.isLoading = false;
+            if (userInitiated) {
+                const targetName = this.isZoneSeatingTarget
+                    ? this.zones.find((z) => z.Id === zoneId)?.Name || 'Zone'
+                    : 'Event';
+                this.showToast('Info', `No seating plan found for ${targetName} — create or upload one.`, 'info');
+            }
         }
     }
 
@@ -1279,11 +1281,14 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             const layoutJson = JSON.stringify(this.layoutData);
             const targetName = isZone ? 'Zone Seating Plan' : 'Event Seating Plan';
             await saveSeatingPlan({
-                layoutJson,
-                eventId: this.eventRecord.Id,
-                eventZoneId: targetZoneId,
-                layoutName: targetName,
-                isPrimary: this.isPrimarySeatingPlan
+                plan: {
+                    sobjectType: 'Event_Seating_Plan__c',
+                    Layout_JSON__c: layoutJson,
+                    Event__c: this.eventRecord.Id,
+                    Event_Zone__c: targetZoneId || null,
+                    Name: targetName,
+                    Is_Primary__c: this.isPrimarySeatingPlan === true
+                }
             });
             if (isZone) {
                 const zoneObj = this.zones.find((z) => z.Id === targetZoneId);
@@ -1422,12 +1427,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
             this.speakerImages = [];
             return;
         }
-        try {
-            const imgs = await getSpeakerImages({ speakerId });
-            this.speakerImages = imgs || [];
-        } catch {
-            this.speakerImages = [];
-        }
+        this.speakerImages = (await getSpeakerImages({ speakerId }).catch(() => null)) || [];
     }
 
     handleSpeakerUpload(event) {
@@ -1847,21 +1847,19 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
                 this.isChatDictating = false;
             }
         });
-        try {
-            this._chatRecognition?.start();
-        } catch {
-            this.isChatDictating = false;
-        }
+        runOrRecover(
+            () => this._chatRecognition?.start(),
+            () => {
+                this.isChatDictating = false;
+            }
+        );
     }
 
     stopChatDictation() {
         this.isChatDictating = false;
         if (this._chatRecognition) {
-            try {
-                this._chatRecognition.stop();
-            } catch {
-                // Ignored cleanly
-            }
+            // The recogniser may already have stopped on its own; it is released either way.
+            runOrRecover(() => this._chatRecognition.stop());
             this._chatRecognition = null;
         }
     }
@@ -1998,20 +1996,18 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
                 }
             }
         });
-        try {
-            this._voiceRecognition?.start();
-        } catch {
-            this.voiceState = 'ready';
-        }
+        runOrRecover(
+            () => this._voiceRecognition?.start(),
+            () => {
+                this.voiceState = 'ready';
+            }
+        );
     }
 
     stopVoiceRecognition() {
         if (this._voiceRecognition) {
-            try {
-                this._voiceRecognition.stop();
-            } catch {
-                // Ignored cleanly
-            }
+            // The recogniser may already have stopped on its own; it is released either way.
+            runOrRecover(() => this._voiceRecognition.stop());
             this._voiceRecognition = null;
         }
     }

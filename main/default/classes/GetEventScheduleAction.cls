@@ -1,8 +1,8 @@
-// global is required: subscriber orgs add these invocable actions to their own Agentforce agents and flows. No security rule is suppressed.
 /**
  * @description Agent action that lists the bookable slots of an event.
+ * It is global because Agentforce runs an Apex action of a managed package only when its class,
+ * method and variables are global ("Design Managed Apex for Agentforce"). The work is done in public classes.
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 global with sharing class GetEventScheduleAction {
     /**
      * @description Event whose schedule is requested.
@@ -32,13 +32,6 @@ global with sharing class GetEventScheduleAction {
      */
     @InvocableMethod(label='Get Event Schedule' description='Given an event Id, returns the available date/time slots and locations a customer can choose from to register for that event.')
     global static List<List<ScheduleSlot>> getEventSchedule(List<ScheduleRequest> requests) {
-        String eventId = requests[0].eventId;
-        EventBooking_Sch.Container c = EventBooking_Sch.getAllDaysCon(eventId, null);
-
-        List<ScheduleSlot> out = new List<ScheduleSlot>();
-        for (EventBooking_Sch.DateColumn dc : c.DateColumnList) {
-            ScheduleSlot s = new ScheduleSlot(); if (dc.Zone != null && dc.Zone.Id != null) { s.zoneId = dc.Zone.Id; s.locationId = dc.Zone.Event_Zone_Location__c; s.locationName = dc.Zone.Event_Zone_Location__r != null ? dc.Zone.Event_Zone_Location__r.Name : '';} else { s.zoneId = null; s.locationId = dc.Event.Event_Location__c; s.locationName = dc.Event.Event_Location__r != null ? dc.Event.Event_Location__r.Name : ''; }  s.startDateTime = String.valueOf(dc.AvailableDate1); s.endDateTime = String.valueOf(dc.AvailableDate2); s.availableSpots = dc.AvailableQuantity; out.add(s);
-        }
-        return new List<List<ScheduleSlot>>{ out };
+        return new List<List<ScheduleSlot>>{ AgentLookupService.getSchedule(requests[0].eventId) };
     }
 }

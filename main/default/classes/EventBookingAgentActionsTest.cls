@@ -10,16 +10,29 @@ private class EventBookingAgentActionsTest {
         // --- Event ------------------------------------------------------------
         Event__c evt = new Event__c(
             Name                        = 'Test Conference',
+            Event_Status__c             = 'Active',
+            Event_Type__c               = 'Event',
+            User__c                     = UserInfo.getUserId(),
             Start_Date__c               = Date.today().addDays(10),
             End_Date__c                 = Date.today().addDays(11),
+            Registration_Start_Date__c  = System.now().addDays(-5),
+            Registration_End_Date__c    = System.now().addDays(5),
+            Maximum_Registrations__c    = 20,
+            Week_Days__c                = 'Mon;Tue;Wed;Thu;Fri;Sat;Sun',
             Event_Location__c           = loc.Id
         );
         insert evt;
 
         // --- Zone (optional slot grouping) -------------------------------------
         Event_Zone__c zone = new Event_Zone__c(
-            Event__c                 = evt.Id,
-            Event_Zone_Location__c    = loc.Id
+            Event__c                   = evt.Id,
+            Event_Zone_Location__c     = loc.Id,
+            Status__c                  = 'Active',
+            Start_Date__c              = evt.Start_Date__c,
+            End_Date__c                = evt.End_Date__c,
+            Registration_Start_Date__c = evt.Registration_Start_Date__c,
+            Registration_End_Date__c   = evt.Registration_End_Date__c,
+            Maximum_Registrations__c   = 20
         );
         insert zone;
 
@@ -57,12 +70,11 @@ private class EventBookingAgentActionsTest {
             Test.stopTest();
 
             System.assertEquals(1, results.size(), 'Expected one result set for one request');
-            System.assertNotEquals(null, results[0], 'Result list should not be null');
-            if (!results[0].isEmpty()) {
-                SearchEventsAction.EventSummary s = results[0][0];
-                System.assertNotEquals(null, s.eventId, 'Event id should be populated');
-                System.assertEquals('Test Conference', s.eventName);
-            }
+            System.assertEquals(1, results[0].size(), 'The open event should be found');
+            SearchEventsAction.EventSummary s = results[0][0];
+            System.assertNotEquals(null, s.eventId, 'Event id should be populated');
+            System.assertEquals('Test Conference', s.eventName);
+            System.assertEquals('Test Location', s.locationName, 'The location should be named');
         }
     }
 
@@ -78,7 +90,7 @@ private class EventBookingAgentActionsTest {
             Test.stopTest();
 
             System.assertEquals(1, results.size());
-            System.assertNotEquals(null, results[0]);
+            System.assertEquals(1, results[0].size(), 'Without a name every open event is listed');
         }
     }
 
@@ -100,12 +112,11 @@ private class EventBookingAgentActionsTest {
             Test.stopTest();
 
             System.assertEquals(1, results.size(), 'Expected one result set for one request');
-            System.assertNotEquals(null, results[0], 'Schedule slot list should not be null');
-            // Exact slot count/content depends on EventBooking_Sch.getAllDaysCon's
-            // internal availability logic, so we only assert structural sanity here.
-            for (GetEventScheduleAction.ScheduleSlot slot : results[0]) {
-                System.assertNotEquals(null, slot.locationId, 'Each slot should resolve a location');
-            }
+            System.assertEquals(false, results[0].isEmpty(), 'The open zone should have bookable days');
+            GetEventScheduleAction.ScheduleSlot slot = results[0][0];
+            System.assertNotEquals(null, slot.zoneId, 'The slot should name its zone');
+            System.assertEquals('Test Location', slot.locationName, 'The slot should name the zone location');
+            System.assertNotEquals(null, slot.startDateTime, 'The slot should have a start time');
         }
     }
 
@@ -126,7 +137,8 @@ private class EventBookingAgentActionsTest {
 
             System.assertEquals(1, results.size());
             System.assertEquals(false, results[0].hasError);
-            System.assertNotEquals(null, results[0].matches, 'Matches list should not be null');
+            System.assertEquals('john.doe@test.com', results[0].matches[0].email, 'The contact should be found by email');
+            System.assertEquals('Parent Contact', results[0].matches[0].relationship, 'The contact found comes first');
         }
     }
 
@@ -142,6 +154,7 @@ private class EventBookingAgentActionsTest {
             Test.stopTest();
 
             System.assertEquals(false, results[0].hasError);
+            System.assertEquals('5551234567', results[0].matches[0].phone, 'The contact should be found by phone');
         }
     }
 
@@ -157,6 +170,7 @@ private class EventBookingAgentActionsTest {
             Test.stopTest();
 
             System.assertEquals(false, results[0].hasError);
+            System.assertEquals('John Doe', results[0].matches[0].name, 'The contact should be found by name');
         }
     }
 
@@ -172,7 +186,35 @@ private class EventBookingAgentActionsTest {
             Test.stopTest();
 
             System.assertEquals(false, results[0].hasError);
-            //System.assertEquals(0, results[0].matches.size(), 'No contact should match this email');
+            System.assertEquals(0, results[0].matches.size(), 'No contact should match this email');
+        }
+    }
+
+    @IsTest
+    static void shouldFindNothingWithoutCriteria() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            List<FindContactAction.ContactSearchResult> results = FindContactAction.findContact(
+                new List<FindContactAction.ContactSearchRequest>{ new FindContactAction.ContactSearchRequest() }
+            );
+            Test.stopTest();
+
+            System.assertEquals(false, results[0].hasError, 'An empty search is not an error');
+            System.assertEquals(0, results[0].matches.size(), 'Nothing should be found without a name, email or phone');
+        }
+    }
+
+    @IsTest
+    static void shouldReportErrorWhenNoRequestIsGiven() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            List<FindContactAction.ContactSearchResult> results = FindContactAction.findContact(
+                new List<FindContactAction.ContactSearchRequest>()
+            );
+            Test.stopTest();
+
+            System.assertEquals(true, results[0].hasError, 'A missing request should be reported');
+            System.assertEquals('Unable to look up contact right now.', results[0].errorMessage, 'The agent should get a readable message');
         }
     }
 
@@ -248,17 +290,7 @@ private class EventBookingAgentActionsTest {
             req.zoneId = zone.Id;
             req.confirmed = true;
 
-            List<CreateBookingAction.AttendeeInput> attendees = new List<CreateBookingAction.AttendeeInput>();
-            for (Contact c : contacts) {
-                CreateBookingAction.AttendeeInput a = new CreateBookingAction.AttendeeInput();
-                a.contactId = c.Id;
-                a.firstName = c.FirstName;
-                a.lastName  = c.LastName;
-                a.email     = c.Email;
-                a.phone     = c.Phone;
-                attendees.add(a);
-            }
-            req.attendees = attendees;
+            req.attendees = new List<CreateBookingAction.AttendeeInput>{ toAttendee(contacts[0]), toAttendee(contacts[1]) };
 
             Test.startTest();
             List<CreateBookingAction.BookingResult> results =
@@ -280,21 +312,24 @@ private class EventBookingAgentActionsTest {
         Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
         Contact primary = [SELECT Id, FirstName, LastName, Email, Phone FROM Contact WITH USER_MODE ORDER BY FirstName LIMIT 1];
 
-        CreateBookingAction.AttendeeInput attendee = new CreateBookingAction.AttendeeInput();
-        attendee.contactId = primary.Id;
-        attendee.firstName = primary.FirstName;
-        attendee.lastName  = primary.LastName;
-        attendee.email     = primary.Email;
-        attendee.phone     = primary.Phone;
-
         CreateBookingAction.BookingRequest req = new CreateBookingAction.BookingRequest();
         req.eventId       = evt.Id;
         req.locationId    = loc.Id;
         req.startDateTime = String.valueOf(DateTime.now().addDays(10)).replace(' ', 'T');
         req.endDateTime   = String.valueOf(DateTime.now().addDays(10).addHours(1)).replace(' ', 'T');
-        req.attendees     = new List<CreateBookingAction.AttendeeInput>{ attendee };
+        req.attendees     = new List<CreateBookingAction.AttendeeInput>{ toAttendee(primary) };
         req.confirmed     = true;
         return req;
+    }
+
+    private static CreateBookingAction.AttendeeInput toAttendee(Contact person) {
+        CreateBookingAction.AttendeeInput attendee = new CreateBookingAction.AttendeeInput();
+        attendee.contactId = person.Id;
+        attendee.firstName = person.FirstName;
+        attendee.lastName  = person.LastName;
+        attendee.email     = person.Email;
+        attendee.phone     = person.Phone;
+        return attendee;
     }
 
     private static User testUser() {

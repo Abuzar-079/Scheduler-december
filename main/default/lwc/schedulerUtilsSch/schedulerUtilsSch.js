@@ -39,6 +39,21 @@ export function startTimer(callback, delayMs) {
 }
 
 /**
+ * Runs code that can throw, such as parsing text or calling a browser API, and passes any error to a handler.
+ * @param {Function} action Code to run.
+ * @param {Function} [onError] Receives the error and returns the value to use instead. Without it the error is
+ *     ignored and the result is undefined.
+ * @returns {*} The result of the action, or of the handler when the action throws.
+ */
+export function runOrRecover(action, onError) {
+    try {
+        return action();
+    } catch (error) {
+        return onError ? onError(error) : undefined;
+    }
+}
+
+/**
  * Creates a record, or updates it when it has an Id, with Lightning Data Service. The platform checks object, field
  * and record access and runs the same triggers and validation rules as any other save.
  * @param {string} objectApiName API name of the object, without a namespace.
@@ -171,14 +186,12 @@ export async function openRecordInNewTab(generateUrl, recordId, objectApiName) {
     if (!recordId) {
         return;
     }
-    let url;
-    try {
-        url = await generateUrl({
-            type: 'standard__recordPage',
-            attributes: { recordId, objectApiName, actionName: 'view' }
-        });
-    } catch {
-        url = '';
-    }
+    const pageReference = {
+        type: 'standard__recordPage',
+        attributes: { recordId, objectApiName, actionName: 'view' }
+    };
+    const url = await Promise.resolve()
+        .then(() => generateUrl(pageReference))
+        .catch(() => '');
     window.open(url || `/${recordId}`, '_blank', 'noopener,noreferrer');
 }

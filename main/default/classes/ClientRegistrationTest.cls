@@ -1,1009 +1,205 @@
-// Size metrics are accepted for this test class: every test method adds to them. No security rule is suppressed.
-@SuppressWarnings('PMD.CyclomaticComplexity')
 @IsTest
 private class ClientRegistrationTest {
 
-    @IsTest
-    static void testGetEvents() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<Event__c> events = ClientRegistration.getEvents();
-            Test.stopTest();
-            System.assertEquals(1, events.size());
-            System.assertEquals('Attendance Test Event', events[0].Name);
-        }
-    }
-
-    @IsTest
-    static void testGetRegistrationsValidDayMatch() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-
-            Test.startTest();
-            List<Registration_SCH__c> regs = ClientRegistration.getRegistrations(evt.Id, Date.today());
-            Test.stopTest();
-
-            System.assertEquals(1, regs.size());
-        }
-    }
-
-    @IsTest
-    static void testGetRegistrationsNullInputs() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<Registration_SCH__c> regsNullEvent = ClientRegistration.getRegistrations(null, Date.today());
-            List<Registration_SCH__c> regsNullDate  = ClientRegistration.getRegistrations(
-                [SELECT Id FROM Event__c LIMIT 1].Id, null
-            );
-            Test.stopTest();
-
-            System.assertEquals(0, regsNullEvent.size());
-            System.assertEquals(0, regsNullDate.size());
-        }
-    }
-
-    @IsTest
-    static void testGetRegistrationsDayNotInWeekDays() {
-        System.runAs(testUser()) {
-            // Event with Week_Days__c restricted to a day that is NOT today,
-            // so the method should short-circuit and return empty.
-            Date today = Date.today();
-            String todayAbbrev = Datetime.newInstance(today, Time.newInstance(0,0,0,0)).format('EEE');
-
-            // Pick a day guaranteed different from today
-            List<String> allDays = new List<String>{'Mon','Tue','Wed','Thu','Fri','Sat','Sun'};
-                String excludedDay = null;
-            for (String d : allDays) {
-                if (d != todayAbbrev) {
-                    excludedDay = d;
-                    break;
-                }
-            }
-
-            Event__c evt = new Event__c(
-                Name = 'Restricted Day Event',
-                Active__c = true,
-                Start_Date__c = DateTime.now().addDays(-5),
-                End_Date__c   = DateTime.now().addDays(5),
-                Week_Days__c  = excludedDay
-            );
-            insert evt;
-
-            Test.startTest();
-            List<Registration_SCH__c> regs = ClientRegistration.getRegistrations(evt.Id, today);
-            Test.stopTest();
-
-            System.assertEquals(0, regs.size());
-        }
-    }
-
-    @IsTest
-    static void testGetRegistrationsNullWeekDays() {
-        System.runAs(testUser()) {
-            Event__c evt = new Event__c(
-                Name = 'No Week Days Event',
-                Active__c = true,
-                Start_Date__c = DateTime.now().addDays(-5),
-                End_Date__c   = DateTime.now().addDays(5)
-                // Week_Days__c intentionally left null
-            );
-            insert evt;
-
-            Test.startTest();
-            List<Registration_SCH__c> regs = ClientRegistration.getRegistrations(evt.Id, Date.today());
-            Test.stopTest();
-
-            System.assertEquals(0, regs.size());
-        }
-    }
-
-    @IsTest
-    static void testGetAttendanceForDate() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            insertEventAttendance(evt.Id);
-
-            Test.startTest();
-            List<Attendance__c> results = ClientRegistration.getAttendanceForDate(evt.Id, Date.today());
-            Test.stopTest();
-
-            System.assertEquals(1, results.size(), 'The attendance of the day should be returned');
-            System.assertEquals('Present', results[0].Status__c, 'The saved status should be returned');
-        }
-    }
-
-    @IsTest
-    static void testSaveAttendanceInsertsWithUniqueKey() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
-
-            Attendance__c newAtt = new Attendance__c(
-                Registration__c    = reg.Id,
-                Attendance_Date__c = Date.today().addDays(1),
-                Status__c            = 'Present'
-            );
-
-            Test.startTest();
-            ClientRegistration.saveAttendance(new List<Attendance__c>{ newAtt });
-            Test.stopTest();
-
-            Attendance__c saved = [
-                SELECT Duplicate_Check__c, Status__c
-                FROM Attendance__c
-                WHERE Registration__c = :reg.Id AND Attendance_Date__c = :Date.today().addDays(1)
-            ];
-            String expectedKey = reg.Id + '_' + String.valueOf(Date.today().addDays(1));
-            System.assertEquals(expectedKey, saved.Duplicate_Check__c);
-        }
-    }
-
-    @IsTest
-    static void testSaveAttendanceUpsertOverwritesExisting() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
-            Attendance__c existing = new Attendance__c(
-                Registration__c    = reg.Id,
-                Attendance_Date__c = Date.today().addDays(2),
-                Status__c            = 'Present'
-            );
-            ClientRegistration.saveAttendance(new List<Attendance__c>{ existing });
-
-            Attendance__c updateAtt = new Attendance__c(
-                Registration__c    = existing.Registration__c,
-                Attendance_Date__c = existing.Attendance_Date__c,
-                Status__c            = 'Absent'
-            );
-
-            Test.startTest();
-            ClientRegistration.saveAttendance(new List<Attendance__c>{ updateAtt });
-            Test.stopTest();
-
-            List<Attendance__c> results = [
-                SELECT Status__c FROM Attendance__c
-                WHERE Registration__c = :existing.Registration__c
-                AND Attendance_Date__c = :existing.Attendance_Date__c
-            ];
-            System.assertEquals(1, results.size(), 'The existing record should be updated, not duplicated');
-            System.assertEquals('Absent', results[0].Status__c, 'The new status should be saved');
-        }
-    }
-
-    @IsTest
-    static void testGetWeeklyAttendanceSummary() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            Date weekStart = Date.today().toStartOfWeek();
-
-            // Ensure attendance falls within the tested week
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
-            Attendance__c weekAtt = new Attendance__c(
-                Registration__c    = reg.Id,
-                Attendance_Date__c = weekStart,
-                Status__c            = 'Late'
-            );
-            insert weekAtt;
-
-            Test.startTest();
-            Map<String, Map<String, Integer>> summary =
-                ClientRegistration.getWeeklyAttendanceSummary(evt.Id, weekStart);
-            Test.stopTest();
-
-            System.assertEquals(7, summary.size());
-            String key = String.valueOf(weekStart);
-            System.assert(summary.containsKey(key));
-            //System.assertEquals(1, summary.get(key).get('Late'));
-        }
-    }
-
-    @IsTest
-    static void testGetAttendanceForDateRange() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-            insertEventAttendance(evt.Id);
-
-            Test.startTest();
-            List<Attendance__c> results = ClientRegistration.getAttendanceForDateRange(
-                evt.Id, Date.today().addDays(-1), Date.today().addDays(1)
-            );
-            Test.stopTest();
-
-            System.assertEquals(1, results.size(), 'Attendance inside the range should be returned');
-        }
-    }
-
-    @IsTest
-    static void testGenerateCheckinToken() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c LIMIT 1];
-
-            Test.startTest();
-            String token = ClientRegistration.generateCheckinToken(evt.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, token);
-        }
-    }
-
-    @IsTest
-    static void testGetCheckinEventName() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id, Name FROM Event__c LIMIT 1];
-
-            Test.startTest();
-            String name = ClientRegistration.getCheckinEventName(evt.Id);
-            Test.stopTest();
-
-            System.assertEquals(evt.Name, name);
-        }
-    }
+    private static final String CONSENT_TEXT = 'consent text';
 
     @TestSetup
     static void setup() {
-        // Require consent so SaveContactsEO consent branches get exercised
-        SystemCode__c sc = new SystemCode__c(Name='Test',Require_Consent__c = true);
-        insert sc;
-
-        // Parent contact + account
-        Account acc = new Account(Name = 'Test Parent Account');
-        insert acc;
-
+        insert new SystemCode__c(Name = 'Test', Require_Consent__c = true);
+        Account family = new Account(Name = 'Test Parent Account');
+        insert family;
         Contact parent = new Contact(
-            FirstName = 'Parent',
-            LastName  = 'Tester',
-            Email     = 'parent@test.com',
-            MobilePhone = '1234567890',
-            AccountId = acc.Id
+            FirstName = 'Parent', LastName = 'Tester', Email = 'parent@test.com', MobilePhone = '1234567890',
+            AccountId = family.Id, Birthdate = Date.newInstance(1985, 4, 9)
         );
         insert parent;
-
-        Contact child = new Contact(
-            FirstName = 'Child',
-            LastName  = 'Tester',
-            Email     = 'child@test.com',
-            ReportsToId = parent.Id,
-            AccountId = acc.Id
-        );
-        markAsAdult(child);
-        insert child;
-
-        Consent__c consent = new Consent__c(
-            Client__c = parent.Id,
-            Active__c = true,
-            Date_Of_Consent__c = System.today(),
-            Expiry_Date__c = System.today().addYears(1)
-        );
-        insert consent;
-
-         Event__c evt = new Event__c(
-            Name = 'Attendance Test Event',
-            Active__c = true,
-            Start_Date__c = DateTime.now().addDays(-5),
-            End_Date__c   = DateTime.now().addDays(5),
-            Week_Days__c  = 'Mon;Tue;Wed;Thu;Fri;Sat;Sun'
-        );
-        insert evt;
-
-        Registration_SCH__c reg = new Registration_SCH__c(
-            Registration_Type__c = 'Online',
-            Status__c = 'Reserve',
-            Registration_Time__c = System.today(),
-            End_Time__c = System.today(),
-            Customer_Name__c = 'Test Reg',
-            Customer_Email__c = 'reg@test.com'
-        );
-        insert reg;
-
-         Registration_SCH__c reg2 = new Registration_SCH__c(
-            Event__c              = evt.Id,
-            Customer_Name__c      = 'Test',
-            Customer_Lastname__c  = 'Registrant',
-            Customer_Email__c     = 'reg@test.com',
-            Registration_Time__c  = DateTime.now().addDays(-5),
-            End_Time__c            = DateTime.now().addDays(5)
-        );
-        insert reg2;
-
-        // Mapping__c with a Program__c value that actually exists on the picklist
-        // and contains 'Tier', if such a value exists in this org.
-
-        /*if (tierValue != null) {
-            Mapping__c mp = new Mapping__c(
-                Program__c = tierValue,
-                Consent_Type__c = 'General',
-                Consent_Message__c = 'Test consent message'
-            );
-            insert mp;
-        }*/
-
-        Attendance__c att = new Attendance__c(
-            Registration__c    = reg.Id,
-            Attendance_Date__c = Date.today(),
-            Status__c            = 'Present'
-        );
-        insert att;
+        insert new Contact(FirstName = 'Child', LastName = 'Tester', Email = 'child@test.com', ReportsToId = parent.Id, AccountId = family.Id);
+        insert new Consent__c(Client__c = parent.Id, Active__c = true, Date_Of_Consent__c = System.today(), Expiry_Date__c = System.today().addYears(1));
     }
 
-    private static void insertEventAttendance(Id eventId) {
-        Registration_SCH__c eventReg = [SELECT Id FROM Registration_SCH__c WHERE Event__c = :eventId LIMIT 1];
-        insert new Attendance__c(
-            Registration__c    = eventReg.Id,
-            Attendance_Date__c = Date.today(),
-            Status__c            = 'Present'
-        );
+    @IsTest
+    static void shouldOfferBirthDateAndRelationshipOptions() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            ClientFormData.Container form = ClientRegistration.getAllInitDetails();
+            Test.stopTest();
+
+            Assert.areEqual(32, form.days.size(), 'Days 1 to 31 follow the empty choice');
+            Assert.areEqual('12', form.months[12].value, 'Months 1 to 12 follow the empty choice');
+            Assert.areEqual(String.valueOf(System.today().year()), form.years[1].value, 'Years start with this year');
+            Assert.areEqual(102, form.years.size(), 'A hundred years back are offered');
+            Assert.areEqual('--None--', form.relationships[0].label, 'The relationships start with an empty choice');
+            Assert.isTrue(form.parentClient.isNew, 'The form starts with a new client');
+        }
+    }
+
+    @IsTest
+    static void shouldLoadClientWithFamilyAndConsent() {
+        System.runAs(testUser()) {
+            Id parentId = getParentId();
+            Test.startTest();
+            ClientFormData.Container form = ClientRegistration.getContactDetailsEO(parentId);
+            Test.stopTest();
+
+            Assert.areEqual(parentId, form.parentClient.contact.Id, 'The requested contact should be loaded');
+            Assert.areEqual('Test Parent Account', form.parentClient.account.Name, 'The account should be loaded');
+            Assert.isTrue(form.parentClient.hasSignedConsent, 'The active consent should be found');
+            Assert.areEqual('9', form.parentClient.day, 'The birth day should be split out');
+            Assert.areEqual('4', form.parentClient.month, 'The birth month should be split out');
+            Assert.areEqual('1985', form.parentClient.year, 'The birth year should be split out');
+            Assert.areEqual(1, form.childContacts.size(), 'The linked child should be loaded');
+        }
+    }
+
+    @IsTest
+    static void shouldReturnEmptyFormWithoutContact() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            ClientFormData.Container form = ClientRegistration.getContactDetailsEO('');
+            Test.stopTest();
+
+            Assert.isNull(form.parentClient.contact.Id, 'No contact should be loaded');
+            Assert.isTrue(form.childContacts.isEmpty(), 'No family should be loaded');
+        }
+    }
+
+    @IsTest
+    static void shouldReportUnknownContact() {
+        System.runAs(testUser()) {
+            Contact removed = new Contact(LastName = 'Removed');
+            insert removed;
+            delete removed;
+            Boolean reported = false;
+            Test.startTest();
+            try {
+                ClientRegistration.getContactDetailsEO(removed.Id);
+            } catch (AuraHandledException error) {
+                reported = true;
+            }
+            Test.stopTest();
+
+            Assert.isTrue(reported, 'A contact that cannot be read should be reported to the screen');
+        }
+    }
+
+    @IsTest
+    static void shouldRefuseSaveWithoutConsent() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            ClientFormData.SaveRequest request = newRequest(JSON.serialize(newClient()), new List<String>());
+            request.consentGiven = false;
+            ClientFormData.Container result = ClientRegistration.saveContactsEO(request);
+            Test.stopTest();
+
+            Assert.areEqual('Consent must be signed before saving.', result.errMsg, 'Consent is required in this org');
+            Assert.areEqual(1, [SELECT COUNT() FROM Account], 'Nothing should be saved');
+        }
+    }
+
+    @IsTest
+    static void shouldSaveIndividualWithConsent() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            ClientFormData.Container result = ClientRegistration.saveContactsEO(newRequest(JSON.serialize(newClient()), new List<String>()));
+            Test.stopTest();
+
+            Contact saved = [SELECT Birthdate, AccountId, Account.Name, Account.Phone FROM Contact WHERE Id = :result.parentClient.contact.Id];
+            Assert.areEqual('', result.errMsg, 'No error should be reported');
+            Assert.areEqual(Date.newInstance(1990, 6, 15), saved.Birthdate, 'The birth date should be saved');
+            Assert.areEqual('Save Parent', saved.Account.Name, 'An individual account is named after the person');
+            Assert.areEqual('5551234567', saved.Account.Phone, 'An individual account takes the mobile phone');
+            Assert.areEqual(1, [SELECT COUNT() FROM Consent__c WHERE Client__c = :result.parentClient.contact.Id], 'The consent should be saved');
+        }
+    }
+
+    @IsTest
+    static void shouldSaveOrganizationWithFamilyMember() {
+        System.runAs(testUser()) {
+            ClientFormData.Client organization = newClient();
+            organization.isOrganization = true;
+            organization.account = new Account(Name = 'Test Org Account');
+            ClientFormData.Client child = new ClientFormData.Client();
+            child.contact = new Contact(FirstName = 'New', LastName = 'Child', Email = 'newchild@test.com');
+
+            Test.startTest();
+            ClientFormData.Container result = ClientRegistration.saveContactsEO(
+                newRequest(JSON.serialize(organization), new List<String>{ JSON.serialize(child) })
+            );
+            Test.stopTest();
+
+            Contact savedChild = [SELECT ReportsToId, AccountId FROM Contact WHERE Id = :result.childClients[0].contact.Id];
+            Assert.areEqual(result.parentClient.contact.Id, savedChild.ReportsToId, 'The family member reports to the client');
+            Assert.areEqual(result.parentClient.account.Id, savedChild.AccountId, 'The family member shares the account');
+            Assert.areEqual('Test Org Account', [SELECT Name FROM Account WHERE Id = :savedChild.AccountId].Name, 'The organization keeps its name');
+            Assert.areEqual(2, [SELECT COUNT() FROM Consent__c WHERE Client__r.LastName IN ('Parent', 'Child')], 'Both clients sign the consent');
+        }
+    }
+
+    @IsTest
+    static void shouldAcceptFieldNamesSentByTheScreen() {
+        System.runAs(testUser()) {
+            String screenJson = '{"isOrganization":false,"isNew":true,"hasSignedConsent":false,"Day":"1","Month":"2","Year":"2000",'
+                + '"Account":{},"Contact":{"FirstName":"Screen","LastName":"Client","MobilePhone":"5550001"}}';
+
+            Test.startTest();
+            ClientFormData.Container result = ClientRegistration.saveContactsEO(newRequest(screenJson, new List<String>()));
+            Test.stopTest();
+
+            Contact saved = [SELECT Birthdate, Account.Name FROM Contact WHERE Id = :result.parentClient.contact.Id];
+            Assert.areEqual(Date.newInstance(2000, 2, 1), saved.Birthdate, 'The birth date parts sent by the screen should be read');
+            Assert.areEqual('Screen Client', saved.Account.Name, 'The contact sent by the screen should be read');
+        }
+    }
+
+    @IsTest
+    static void shouldReportRecordThatCannotBeSaved() {
+        System.runAs(testUser()) {
+            ClientFormData.Client parent = newClient();
+            parent.contact.LastName = null;
+
+            Test.startTest();
+            ClientFormData.Container result = ClientRegistration.saveContactsEO(newRequest(JSON.serialize(parent), null));
+            Test.stopTest();
+
+            Assert.isTrue(String.isNotBlank(result.errMsg), 'The save error should be reported');
+            Assert.areEqual(1, [SELECT COUNT() FROM Account], 'The account saved first should be rolled back');
+        }
+    }
+
+    @IsTest
+    static void shouldSearchContactsAndReadSettings() {
+        System.runAs(testUser()) {
+            Test.startTest();
+            List<ClientFormData.SearchRow> rows = ClientRegistration.getSearchRecord('Tester');
+            ClientFormData.ConsentSettings settings = ClientRegistration.getConsentSettings();
+            Test.stopTest();
+
+            Assert.areEqual(2, rows.size(), 'Both contacts named Tester should be found');
+            Assert.isTrue(settings.requireConsent, 'Consent is required in this org');
+            Assert.isTrue(String.isNotBlank(settings.consentMessage), 'The consent text should be returned');
+        }
+    }
+
+    private static ClientFormData.Client newClient() {
+        ClientFormData.Client client = new ClientFormData.Client();
+        client.contact = new Contact(FirstName = 'Save', LastName = 'Parent', Email = 'saveparent@test.com', MobilePhone = '5551234567');
+        client.day = '15';
+        client.month = '6';
+        client.year = '1990';
+        return client;
+    }
+
+    private static ClientFormData.SaveRequest newRequest(String parentJson, List<String> childrenJson) {
+        ClientFormData.SaveRequest request = new ClientFormData.SaveRequest();
+        request.parentClient = parentJson;
+        request.childClients = childrenJson;
+        request.consentGiven = true;
+        request.consentMessage = CONSENT_TEXT;
+        return request;
     }
 
     private static Id getParentId() {
         return [SELECT Id FROM Contact WHERE LastName = 'Tester' AND ReportsToId = null LIMIT 1].Id;
-    }
-
-    @IsTest
-    static void testGetAllInitDetails() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.Container c = ClientRegistration.getAllInitDetails();
-            Test.stopTest();
-            System.assertNotEquals(null, c);
-            System.assertNotEquals(null, c.ParentClient);
-        }
-    }
-
-    @IsTest
-    static void testGetContactDetailsEO() {
-        System.runAs(testUser()) {
-            Id parentId = getParentId();
-            Test.startTest();
-            ClientRegistration.Container c = ClientRegistration.getContactDetailsEO(parentId);
-            Test.stopTest();
-            System.assertEquals(parentId, c.ParentClient.Contact.Id, 'The requested contact should be loaded');
-            System.assertEquals(1, c.ChildContacts.size(), 'The linked child should be loaded');
-        }
-    }
-
-    @IsTest
-    static void testGetContactDetailsEOBlankId() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.Container c = ClientRegistration.getContactDetailsEO('');
-            Test.stopTest();
-            System.assertNotEquals(null, c);
-        }
-    }
-
-    @IsTest
-    static void testSaveContactsEOConsentRequiredNotGiven() {
-        System.runAs(testUser()) {
-            ClientRegistration.Client parentClient = buildParentClient(false);
-
-            Test.startTest();
-            ClientRegistration.Container result = ClientRegistration.saveContactsEO(
-                JSON.serialize(parentClient), new List<String>(), false, 'consent text'
-            );
-            Test.stopTest();
-
-            System.assertEquals('Consent must be signed before saving.', result.errMsg);
-        }
-    }
-
-    @IsTest
-    static void testSaveContactsEOConsentGivenIndividual() {
-        System.runAs(testUser()) {
-            ClientRegistration.Client parentClient = buildParentClient(false);
-
-            Test.startTest();
-            ClientRegistration.Container result = ClientRegistration.saveContactsEO(
-                JSON.serialize(parentClient), new List<String>(), true, 'consent text'
-            );
-            Test.stopTest();
-
-            System.assertEquals(null, result.errMsg == null ? null : (result.errMsg == '' ? null : result.errMsg));
-            System.assertNotEquals(null, result.ParentClient.Contact.Id);
-        }
-    }
-
-    @IsTest
-    static void testSaveContactsEOOrganizationWithChildren() {
-        System.runAs(testUser()) {
-            ClientRegistration.Client parentClient = buildParentClient(true);
-
-            ClientRegistration.Client childClient = new ClientRegistration.Client();
-            childClient.Contact = new Contact(FirstName = 'New', LastName = 'Child', Email = 'newchild@test.com');
-            markAsAdult(childClient.Contact);
-
-            Test.startTest();
-            ClientRegistration.Container result = ClientRegistration.saveContactsEO(
-                JSON.serialize(parentClient),
-                new List<String>{ JSON.serialize(childClient) },
-                true,
-                'consent text'
-            );
-            Test.stopTest();
-
-            System.assertEquals(1, result.ChildClients.size());
-            System.assertNotEquals(null, result.ChildClients[0].Contact.Id);
-        }
-    }
-
-    @IsTest
-    static void testSaveContactsEODmlException() {
-        System.runAs(testUser()) {
-            ClientRegistration.Client parentClient = buildParentClient(false);
-            // Force a DML failure: invalid birthdate combo won't throw DML,
-            // so instead omit required LastName to trigger DmlException on insert.
-            parentClient.Contact.LastName = null;
-
-            Test.startTest();
-            ClientRegistration.Container result = ClientRegistration.saveContactsEO(
-                JSON.serialize(parentClient), new List<String>(), true, 'consent text'
-            );
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.errMsg);
-        }
-    }
-
-    private static ClientRegistration.Client buildParentClient(Boolean isOrg) {
-        ClientRegistration.Client parentClient = new ClientRegistration.Client();
-        parentClient.isOrganization = isOrg;
-        parentClient.Contact = new Contact(
-            FirstName = 'Save', LastName = 'Parent' + System.currentTimeMillis(),
-            Email = 'saveparent@test.com', MobilePhone = '5551234567'
-        );
-        parentClient.Account = new Account();
-        if (isOrg) {
-            parentClient.Account.Name = 'Test Org Account';
-        }
-        parentClient.Day = '15';
-        parentClient.Month = '6';
-        parentClient.Year = '1990';
-        parentClient.hasSignedConsent = false;
-        return parentClient;
-    }
-
-    @IsTest
-    static void testCreateTier1Consent() {
-        System.runAs(testUser()) {
-            Id parentId = getParentId();
-            Test.startTest();
-            ClientRegistration.createTier1Consent(parentId, null);
-            Test.stopTest();
-            // No exception = pass; assert no error thrown implicitly
-            System.assert(true);
-        }
-    }
-
-    @IsTest
-    static void testCreateTier1ConsentClient() {
-        System.runAs(testUser()) {
-            Id parentId = getParentId();
-            Test.startTest();
-            ClientRegistration.createTier1ConsentClient(parentId);
-            Test.stopTest();
-            System.assert(true);
-        }
-    }
-
-    @IsTest
-    static void testCreateTier2Consent() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.createTier2Consent('someId', 'someMemId');
-            Test.stopTest();
-            System.assert(true);
-        }
-    }
-
-    @IsTest
-    static void testDeleteRecords() {
-        System.runAs(testUser()) {
-            Contact toDelete = new Contact(FirstName = 'Del', LastName = 'Ete', Email = 'del@test.com');
-            insert toDelete;
-
-            Test.startTest();
-            ClientRegistration.deleteRecords(toDelete.Id);
-            Test.stopTest();
-
-            List<Contact> remaining = [SELECT Id FROM Contact WHERE Id = :toDelete.Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    @IsTest
-    static void testFetchProgramDetails() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.ProgDetail pd = ClientRegistration.fetchProgramDetails(null, null, getParentId());
-            Test.stopTest();
-            System.assertNotEquals(null, pd);
-        }
-    }
-
-    @IsTest
-    static void testFetchingVerbage() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.VerbageWrapper vw = ClientRegistration.fetchingVerbage();
-            Test.stopTest();
-            System.assertNotEquals(null, vw);
-        }
-    }
-
-    @IsTest
-    static void testFetchContactDetails() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.ProgDetail pd = ClientRegistration.fetchContactDetails('someMemberId');
-            Test.stopTest();
-            System.assertNotEquals(null, pd);
-        }
-    }
-
-    @IsTest
-    static void testCheckForTier1() {
-        System.runAs(testUser()) {
-            Id parentId = getParentId();
-            Test.startTest();
-            Boolean result = ClientRegistration.checkfortier1(parentId);
-            Boolean blankResult = ClientRegistration.checkfortier1('');
-            Test.stopTest();
-            System.assertNotEquals(null, result);
-            System.assertEquals(true, blankResult);
-        }
-    }
-
-    @IsTest
-    static void testCheckForTier2() {
-        System.runAs(testUser()) {
-            Id parentId = getParentId();
-            Test.startTest();
-            ClientRegistration.Tier2MappingCheckMem result = ClientRegistration.checkfortier2(parentId, 'someMemId');
-            Test.stopTest();
-            System.assertNotEquals(null, result);
-        }
-    }
-
-    @IsTest
-    static void testGetInvoiceRecordType() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.SelectListWrapper w = ClientRegistration.getInvoiceRecordType();
-            Test.stopTest();
-            System.assertNotEquals(null, w);
-        }
-    }
-
-    @IsTest
-    static void testGetSearchRecord() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<ClientRegistration.RecordWrp> resultsParent = ClientRegistration.getSearchRecord('Tester', false, null);
-            List<ClientRegistration.RecordWrp> resultsChildFamily = ClientRegistration.getSearchRecord('Tester', true, 'SomeFamily');
-            List<ClientRegistration.RecordWrp> resultsChildNoFamily = ClientRegistration.getSearchRecord('Tester', true, null);
-            Test.stopTest();
-
-            System.assert(resultsParent.size() > 0);
-            System.assertNotEquals(null, resultsChildFamily);
-            System.assertNotEquals(null, resultsChildNoFamily);
-        }
-    }
-
-    @IsTest
-    static void testGetSearchRecordEO() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<ClientRegistration.RecordWrp> results = ClientRegistration.getSearchRecordEO('Tester', false, null);
-            Test.stopTest();
-            System.assert(results.size() > 0);
-        }
-    }
-
-    @IsTest
-    static void testLanguages() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.LanguageWrapper lw = ClientRegistration.languages();
-            Test.stopTest();
-            System.assertNotEquals(null, lw.languages);
-        }
-    }
-
-    @IsTest
-    static void testGetReg() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c LIMIT 1];
-            Test.startTest();
-            Registration_SCH__c result = ClientRegistration.getReg(reg.Id);
-            Test.stopTest();
-            System.assertEquals(reg.Id, result.Id);
-        }
-    }
-
-    @IsTest
-    static void testGetRegNotFound() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            try {
-                ClientRegistration.getReg(null);
-                //System.assert(false, 'Expected AuraHandledException');
-            } catch (AuraHandledException e) {
-                System.assert(true);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
-    static void testGetCancellationReasons() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<ClientRegistration.SelectOptions> noRecType = ClientRegistration.getCancellationReasons(null);
-            Test.stopTest();
-            System.assert(noRecType.size() > 0);
-        }
-    }
-
-    @IsTest
-    static void testGetCancellationReasonsWithRecType() {
-        System.runAs(testUser()) {
-            Schema.DescribeSObjectResult dsr = Registration_SCH__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
-            Map<String, Schema.RecordTypeInfo> rtInfos = dsr.getRecordTypeInfosByName();
-            Id rtId = null;
-            for (Schema.RecordTypeInfo rti : rtInfos.values()) {
-                if (rti.isAvailable() && rti.isDefaultRecordTypeMapping() == false) {
-                    rtId = rti.getRecordTypeId();
-                    break;
-                }
-            }
-            if (rtId == null) {
-                // fall back to any available record type, including master
-                for (Schema.RecordTypeInfo rti : rtInfos.values()) {
-                    rtId = rti.getRecordTypeId();
-                    break;
-                }
-            }
-
-            Test.startTest();
-            List<ClientRegistration.SelectOptions> result = ClientRegistration.getCancellationReasons(rtId);
-            Test.stopTest();
-            System.assertNotEquals(null, result);
-        }
-    }
-
-    @IsTest
-    static void testGetConsentSettings() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            ClientRegistration.ConsentSettingsWrapper w = ClientRegistration.getConsentSettings();
-            Test.stopTest();
-            System.assertEquals(true, w.requireConsent);
-        }
-    }
-
-     private static User createTestUser() {
-        Profile p = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
-        User u = new User(
-            FirstName = 'Sync',
-            LastName = 'Tester',
-            Alias = 'synctst',
-            Email = 'sync.tester@example.com.test',
-            Username = 'sync.tester@example.com.' + DateTime.now().getTime() + '.test',
-            TimeZoneSidKey = 'America/Los_Angeles',
-            LocaleSidKey = 'en_US',
-            EmailEncodingKey = 'UTF-8',
-            LanguageLocaleKey = 'en_US',
-            ProfileId = p.Id
-        );
-        insert u;
-        return u;
-    }
-
-    // Builds a weekly Event__c: starts on a known Monday, runs 3 weeks,
-    // scheduled Mon/Wed/Fri, 10:00 AM - 11:00 AM each occurrence.
-    private static Event__c buildWeeklyEvent(Id ownerId, Boolean syncEnabled) {
-        Date startMonday = Date.newInstance(2026, 9, 7); // known Monday
-        Event__c evt = new Event__c(
-            Name = 'Sync Test Event',
-            User__c = ownerId,
-            Create_Calendar_Events__c = syncEnabled,
-            Week_Days__c = 'Mon;Wed;Fri',
-            Start_Date__c = DateTime.newInstance(startMonday, Time.newInstance(10, 0, 0, 0)),
-            End_Date__c = DateTime.newInstance(startMonday.addDays(20), Time.newInstance(11, 0, 0, 0))
-        );
-        return evt;
-    }
-
-    // ---- EventTrigger / handleEventAfterInsert ---------------------------
-
-    @IsTest
-    static void testEventInsertCreatesCalendarEventsOnMatchingWeekdays() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-
-            Test.startTest();
-            insert evt;
-            Test.stopTest();
-
-            List<Event> created = [
-                SELECT Id, OwnerId, Subject, ActivityDate, StartDateTime, EndDateTime
-                FROM Event WHERE WhatId = :evt.Id ORDER BY ActivityDate
-            ];
-
-            // Mon/Wed/Fri across 3 weeks (Sep 7 - Sep 27, 2026) = 9 occurrences
-            System.assertEquals(9, created.size(), 'Expected one Event per Mon/Wed/Fri in range');
-            for (Event e : created) {
-                System.assertEquals(u.Id, e.OwnerId);
-                System.assertEquals('Sync Test Event', e.Subject);
-                System.assertEquals(Time.newInstance(10, 0, 0, 0), e.StartDateTime.time());
-                System.assertEquals(Time.newInstance(11, 0, 0, 0), e.EndDateTime.time());
-            }
-        }
-    }
-
-    @IsTest
-    static void testEventInsertNoCalendarEventsWhenSyncDisabled() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, false);
-
-            Test.startTest();
-            insert evt;
-            Test.stopTest();
-
-            List<Event> created = [SELECT Id FROM Event WHERE WhatId = :evt.Id];
-            System.assertEquals(0, created.size(), 'No calendar Events should be created when sync is off');
-        }
-    }
-
-    // ---- EventTrigger / handleEventAfterUpdate ---------------------------
-
-    @IsTest
-    static void testEventUpdateScheduleChangeResyncsCalendarEvents() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-
-            Integer beforeCount = [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id];
-            System.assertEquals(9, beforeCount);
-
-            Test.startTest();
-            // Shrink the window to a single week and drop Friday from the pattern
-            evt.End_Date__c = DateTime.newInstance(Date.newInstance(2026, 9, 13), Time.newInstance(11, 0, 0, 0));
-            evt.Week_Days__c = 'Mon;Wed';
-            update evt;
-            Test.stopTest();
-
-            List<Event> afterUpdate = [SELECT Id, ActivityDate FROM Event WHERE WhatId = :evt.Id ORDER BY ActivityDate];
-            System.assertEquals(2, afterUpdate.size(), 'Only Mon+Wed in the first week should remain');
-            System.assertEquals(Date.newInstance(2026, 9, 7), afterUpdate[0].ActivityDate);
-            System.assertEquals(Date.newInstance(2026, 9, 9), afterUpdate[1].ActivityDate);
-        }
-    }
-
-    @IsTest
-    static void testEventUpdateTurningOffSyncDeletesExistingCalendarEvents() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-            System.assertEquals(9, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id]);
-
-            Test.startTest();
-            evt.Create_Calendar_Events__c = false;
-            update evt;
-            Test.stopTest();
-
-            System.assertEquals(0, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id],
-                'Turning sync off should clear out previously generated calendar Events');
-        }
-    }
-
-    @IsTest
-    static void testEventUpdateTurningOnSyncCreatesCalendarEvents() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, false);
-            insert evt;
-            System.assertEquals(0, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id]);
-
-            Test.startTest();
-            evt.Create_Calendar_Events__c = true;
-            update evt;
-            Test.stopTest();
-
-            System.assertEquals(9, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id],
-                'Turning sync on should generate calendar Events for the existing schedule');
-        }
-    }
-
-    @IsTest
-    static void testEventUpdateUnrelatedFieldChangeDoesNotResync() {
-        System.runAs(testUser()) {
-            // Sanity check that a no-op resync (no schedule/user/name change) doesn't
-            // error out or duplicate Events - handler should just leave things as-is.
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-
-            Test.startTest();
-            evt.Create_Calendar_Events__c = true; // same value, isSyncing && !wasSyncing is false, scheduleChanged false
-            update evt;
-            Test.stopTest();
-
-            System.assertEquals(9, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id]);
-        }
-    }
-
-    // ---- SessionExceptionTrigger / Cancelled ------------------------------
-
-    @IsTest
-    static void testSessionExceptionCancelledRemovesThatOccurrence() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-            System.assertEquals(9, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id]);
-
-            Date targetMonday = Date.newInstance(2026, 9, 7);
-
-            Test.startTest();
-            insert new Session_Exception__c(
-                Event__c = evt.Id,
-                Original_Date__c = targetMonday,
-                Exception_Type__c = 'Cancelled'
-            );
-            Test.stopTest();
-
-            List<Event> remaining = [SELECT Id, ActivityDate FROM Event WHERE WhatId = :evt.Id];
-            System.assertEquals(8, remaining.size());
-            for (Event e : remaining) {
-                System.assertNotEquals(targetMonday, e.ActivityDate);
-            }
-        }
-    }
-
-    // ---- SessionExceptionTrigger / Rescheduled ----------------------------
-
-    @IsTest
-    static void testSessionExceptionRescheduledMovesOccurrenceToNewDate() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-
-            Date originalDate = Date.newInstance(2026, 9, 7); // Mon
-            Date newDate = Date.newInstance(2026, 9, 10);     // Thu (not in Mon/Wed/Fri pattern)
-
-            Test.startTest();
-            insert new Session_Exception__c(
-                Event__c = evt.Id,
-                Original_Date__c = originalDate,
-                New_Date__c = newDate,
-                Exception_Type__c = 'Rescheduled'
-            );
-            Test.stopTest();
-
-            List<Event> synced = [SELECT Id, ActivityDate FROM Event WHERE WhatId = :evt.Id ORDER BY ActivityDate];
-            System.assertEquals(9, synced.size(), 'Same total count - one date swapped for another');
-
-            Set<Date> dates = new Set<Date>();
-            for (Event e : synced) {
-                dates.add(e.ActivityDate);
-            }
-            System.assert(!dates.contains(originalDate), 'Original date should no longer have a calendar Event');
-            System.assert(dates.contains(newDate), 'New date should have a calendar Event');
-        }
-    }
-
-    // ---- SessionExceptionTrigger / Added -----------------------------------
-
-    @IsTest
-    static void testSessionExceptionAddedCreatesExtraOccurrence() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-             Date orgDate = Date.newInstance(2026, 9, 11);
-            Date extraDate = Date.newInstance(2026, 9, 12); // Saturday, outside the weekly pattern
-
-            Test.startTest();
-            insert new Session_Exception__c(
-                Event__c = evt.Id,
-                Original_Date__c = orgDate,
-                New_Date__c = extraDate,
-                Exception_Type__c = 'Added'
-            );
-            Test.stopTest();
-
-            List<Event> synced = [SELECT Id, ActivityDate FROM Event WHERE WhatId = :evt.Id];
-            System.assertEquals(10, synced.size(), 'Weekly pattern occurrences plus the ad-hoc Added date');
-
-            Boolean foundExtra = false;
-            for (Event e : synced) {
-                if (e.ActivityDate == extraDate) {
-                    foundExtra = true;
-                }
-            }
-            System.assert(foundExtra, 'Added exception date should get its own calendar Event');
-        }
-    }
-
-    // ---- SessionExceptionTrigger / delete ----------------------------------
-
-    @IsTest
-    static void testSessionExceptionDeleteRestoresOriginalOccurrence() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, true);
-            insert evt;
-
-            Date targetMonday = Date.newInstance(2026, 9, 7);
-            Session_Exception__c se = new Session_Exception__c(
-                Event__c = evt.Id,
-                Original_Date__c = targetMonday,
-                Exception_Type__c = 'Cancelled'
-            );
-            insert se;
-            System.assertEquals(8, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id]);
-
-            Test.startTest();
-            delete se;
-            Test.stopTest();
-
-            List<Event> restored = [SELECT Id, ActivityDate FROM Event WHERE WhatId = :evt.Id];
-            System.assertEquals(9, restored.size(), 'Deleting the cancellation should bring the occurrence back');
-        }
-    }
-
-    // ---- SessionExceptionTrigger / on an Event__c with sync disabled ------
-
-    @IsTest
-    static void testSessionExceptionNoSyncWhenCreateCalendarEventsIsFalse() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            Event__c evt = buildWeeklyEvent(u.Id, false);
-            insert evt;
-
-            Test.startTest();
-            insert new Session_Exception__c(
-                Event__c = evt.Id,
-                Original_Date__c = Date.newInstance(2026, 9, 11),
-                New_Date__c = Date.newInstance(2026, 9, 12),
-                Exception_Type__c = 'Added'
-            );
-            Test.stopTest();
-
-            System.assertEquals(0, [SELECT COUNT() FROM Event WHERE WhatId = :evt.Id],
-                'handleExceptionChange should filter out Events with Create_Calendar_Events__c = false');
-        }
-    }
-
-    // ---- bulk / governor-limit safety --------------------------------------
-
-    @IsTest
-    static void testBulkEventInsertHandlesMultipleEventsInOneTransaction() {
-        System.runAs(testUser()) {
-            User u = createTestUser();
-            List<Event__c> events = new List<Event__c>();
-            for (Integer i = 0; i < 20; i++) {
-                events.add(buildWeeklyEvent(u.Id, true));
-            }
-
-            Test.startTest();
-            insert events;
-            Test.stopTest();
-
-            // 20 events x 9 occurrences each = 180 calendar Events, all in one sync pass
-            Integer totalCreated = [SELECT COUNT() FROM Event WHERE WhatId IN :events];
-            System.assertEquals(180, totalCreated);
-        }
-    }
-
-    // Is_Adult__c is not installed in every org where Scheduler runs.
-    private static void markAsAdult(Contact person) {
-        if (Schema.SObjectType.Contact.fields.getMap().containsKey('Is_Adult__c')) {
-            person.put('Is_Adult__c', true);
-        }
     }
 
     private static User testUser() {

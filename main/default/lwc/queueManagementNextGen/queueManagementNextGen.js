@@ -176,20 +176,25 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
             this.nextTokenNumber = '';
             return;
         }
-        try {
-            let summary = null;
-            if (typeof getTodayQueueSummary === 'function') {
-                summary = await getTodayQueueSummary({ location: this.locId });
-            }
-            if (!summary) {
-                summary = await getQueueRecords({ location: this.locId });
-            }
-            this.checkedInQueueRecords = summary?.records || [];
-            this.nowServingTokenReg = summary?.tokenReg || null;
-            this.nextTokenNumber = summary?.nextTokenNumber || '';
-        } catch {
-            // Non-blocking summary call
+        // The summary is informational: when it cannot load, the screen keeps its last values.
+        await this.loadQueueSummary()
+            .then((summary) => {
+                this.checkedInQueueRecords = summary?.records || [];
+                this.nowServingTokenReg = summary?.tokenReg || null;
+                this.nextTokenNumber = summary?.nextTokenNumber || '';
+            })
+            .catch(() => null);
+    }
+
+    async loadQueueSummary() {
+        let summary = null;
+        if (typeof getTodayQueueSummary === 'function') {
+            summary = await getTodayQueueSummary({ location: this.locId });
         }
+        if (!summary) {
+            summary = await getQueueRecords({ location: this.locId });
+        }
+        return summary;
     }
 
     async fetchLocationData() {
@@ -281,16 +286,13 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
             this[targetProp] = '';
             return;
         }
-        try {
-            const rec = await fetchLookUpValueById({
-                objectName,
-                searchField: 'Name',
-                recordId
-            });
-            this[targetProp] = rec?.Name || recordId;
-        } catch {
-            this[targetProp] = recordId;
-        }
+        this[targetProp] = await fetchLookUpValueById({
+            objectName,
+            searchField: 'Name',
+            recordId
+        })
+            .then((rec) => rec?.Name || recordId)
+            .catch(() => recordId);
     }
 
     /* ================= GETTERS ================= */
@@ -781,11 +783,9 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
         const requestPromise = (async () => {
             let rawResults = [];
             if (key === 'formContact') {
-                try {
-                    rawResults = await searchContacts({ searchKey: searchKeyWord || '' });
-                } catch {
-                    rawResults = await this.executeLookupQuery(searchKeyWord, cfg.objectName, queryFilter, cfg.searchField);
-                }
+                rawResults = await searchContacts({ searchKey: searchKeyWord || '' }).catch(() =>
+                    this.executeLookupQuery(searchKeyWord, cfg.objectName, queryFilter, cfg.searchField)
+                );
             } else {
                 rawResults = await this.executeLookupQuery(
                     searchKeyWord,
@@ -813,30 +813,10 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
         const keyword = searchKeyWord || '';
         const filter = queryFilter || '';
         const field = searchField || 'Name';
-        try {
-            return await fetchLookUpValues({
-                request: {
-                    searchKeyWord: keyword,
-                    objectName,
-                    queryFilter: filter,
-                    searchField: field
-                }
-            });
-        } catch {
-            try {
-                return await fetchLookUpValues({
-                    searchKeyWord: keyword,
-                    objectName,
-                    queryFilter: filter,
-                    searchField: field
-                });
-            } catch {
-                return await findLookupRecords({
-                    searchKey: keyword,
-                    objectName
-                });
-            }
-        }
+        const lookupRequest = { searchKeyWord: keyword, objectName, queryFilter: filter, searchField: field };
+        return fetchLookUpValues({ request: lookupRequest })
+            .catch(() => fetchLookUpValues(lookupRequest))
+            .catch(() => findLookupRecords({ searchKey: keyword, objectName }));
     }
 
     async runLookupSearch(key, searchKeyWord) {

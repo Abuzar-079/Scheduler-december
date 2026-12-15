@@ -62,9 +62,9 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
         ])
             .then(([cardDetails, registration]) => {
                 this.paymentGateway = cardDetails.paymentGateways || [];
-                this.cardTypes = cardDetails.CardTypes || [];
-                this.expiryMonthOptions = cardDetails.ExpiryMonth || [];
-                this.expiryYearOptions = cardDetails.ExpiryYear || [];
+                this.cardTypes = cardDetails.cardTypes || [];
+                this.expiryMonthOptions = cardDetails.expiryMonth || [];
+                this.expiryYearOptions = cardDetails.expiryYear || [];
 
                 if (this.paymentGateway.length > 0) {
                     this.selectedGateway = this.paymentGateway[0].value;

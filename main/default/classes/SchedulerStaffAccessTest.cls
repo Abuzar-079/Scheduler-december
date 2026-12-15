@@ -4,61 +4,12 @@
  */
 @IsTest
 private class SchedulerStaffAccessTest {
-    private static final String STAFF_ALIAS = 'axstaff';
-    private static final String OWNER_ALIAS = 'axowner';
+    private static final String STAFF_ALIAS = SchedulerStaffTestData.STAFF_ALIAS;
+    private static final String OWNER_ALIAS = SchedulerStaffTestData.OWNER_ALIAS;
 
     @TestSetup
     static void setupData() {
-        User admin = [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
-        System.runAs(admin) {
-            Id profileId = [
-                SELECT Id FROM Profile
-                WHERE Name IN ('Minimum Access - Salesforce', 'Standard User')
-                WITH USER_MODE
-                ORDER BY Name
-                LIMIT 1
-            ].Id;
-            List<User> users = new List<User>{
-                newUser(STAFF_ALIAS, profileId),
-                newUser(OWNER_ALIAS, profileId)
-            };
-            insert users;
-            insert new PermissionSetAssignment(
-                AssigneeId = users[0].Id,
-                PermissionSetId = [SELECT Id FROM PermissionSet WHERE Name = 'Axolt_Scheduler_PS' WITH USER_MODE LIMIT 1].Id
-            );
-        }
-
-        EventBooking_SchTestDataFactory.createBaseData();
-        Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-        evt.Week_Days__c = 'Mon;Tue;Wed;Thu;Fri;Sat;Sun';
-        evt.Maximum_Registrations__c = 50;
-        update evt;
-        Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-        zone.Maximum_Registrations__c = 40;
-        update zone;
-        Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-        reg.Booked_Seats__c = 'A1,A2';
-        update reg;
-        insert new Event_Allocation__c(
-            Event__c = evt.Id,
-            Event_Zone__c = zone.Id,
-            Location__c = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1].Id,
-            Active__c = true,
-            RecordTypeId = Schema.SObjectType.Event_Allocation__c.getRecordTypeInfosByDeveloperName().get('Event').getRecordTypeId()
-        );
-        insert new Event_FAQ__c(Name = 'Parking', Event__c = evt.Id, Question__c = 'Is there parking?', Answer__c = 'Yes', Is_Active__c = true);
-        insert new Event_Seating_Plan__c(Event__c = evt.Id, Layout_JSON__c = '{}', Is_Primary__c = true, Active__c = true);
-        insert new Attachment(Name = 'logo.png', Body = Blob.valueOf('logo'), ParentId = [SELECT Id FROM Sponsorship__c WITH USER_MODE LIMIT 1].Id);
-        ContentVersion photo = new ContentVersion(Title = 'photo', PathOnClient = 'photo.png', VersionData = Blob.valueOf('photo'));
-        insert photo;
-        insert new ContentDocumentLink(
-            ContentDocumentId = [SELECT ContentDocumentId FROM ContentVersion WHERE Id = :photo.Id WITH USER_MODE].ContentDocumentId,
-            LinkedEntityId = [SELECT Id FROM Speaker__c WITH USER_MODE LIMIT 1].Id,
-            ShareType = 'V'
-        );
-        // An administrator creates the first check-in code; it also creates the signing key.
-        CheckinTokenService.generateToken(evt.Id);
+        SchedulerStaffTestData.create();
     }
 
     // ---- Event booking ----
@@ -70,8 +21,8 @@ private class SchedulerStaffAccessTest {
             Test.startTest();
             EventBooking_Sch.EventsWrapper result = EventBooking_Sch.fetchEventList('Test', evt.Event_Location__c, 'Event');
             Test.stopTest();
-            Assert.areEqual(1, result.EvtList.size(), 'Staff should see the active event');
-            Assert.areEqual('Test Location', result.EvtList[0].EVT.Event_Location__r.Name, 'The location should be loaded');
+            Assert.areEqual(1, result.evtList.size(), 'Staff should see the active event');
+            Assert.areEqual('Test Location', result.evtList[0].evt.Event_Location__r.Name, 'The location should be loaded');
         }
     }
 
@@ -81,16 +32,15 @@ private class SchedulerStaffAccessTest {
         Id zoneId = getZoneId();
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch withZone = EventBooking_Sch.getEventDetail(evt.Id, zoneId, evt.Event_Location__c);
-            EventBooking_Sch withoutZone = EventBooking_Sch.getEventDetail(evt.Id, null, null);
+            EventDetailService.EventDetails withZone = EventBooking_Sch.getEventDetail(evt.Id, zoneId, evt.Event_Location__c);
+            EventDetailService.EventDetails withoutZone = EventBooking_Sch.getEventDetail(evt.Id, null, null);
             Test.stopTest();
-            Assert.isNull(withZone.expMsg, 'The event detail should load without an error');
-            Assert.isNull(withoutZone.expMsg, 'The event detail should load without a zone');
+            Assert.areEqual(1, withoutZone.speakerList.size(), 'The event detail should load without a zone');
             Assert.areEqual(1, withZone.agendaList.size(), 'The agenda should be loaded');
             Assert.areEqual(1, withZone.sponsorshipList.size(), 'The sponsor should be loaded');
             Assert.areEqual(1, withZone.speakerList.size(), 'The speaker should be loaded');
             Assert.areEqual(1, withZone.faqList.size(), 'The question should be loaded');
-            Assert.areEqual('Test Location', withZone.Location.Name, 'The location should be loaded');
+            Assert.areEqual('Test Location', withZone.location.Name, 'The location should be loaded');
         }
     }
 
@@ -102,52 +52,20 @@ private class SchedulerStaffAccessTest {
             Test.startTest();
             EventBooking_Sch.Container result = EventBooking_Sch.getAllDaysCon(evt.Id, regId);
             Test.stopTest();
-            Assert.areEqual(evt.Id, result.Event.Id, 'The event should be loaded');
-            Assert.areEqual(regId, result.Registration.Id, 'The registration should be loaded');
-            Assert.isFalse(result.DateColumnList.isEmpty(), 'The zone days should be offered: ' + result.errMsg);
-            Assert.areEqual(1, result.DateColumnList[0].bookedQuantity, 'The existing booking should be counted');
+            Assert.areEqual(evt.Id, result.event.Id, 'The event should be loaded');
+            Assert.areEqual(regId, result.registration.Id, 'The registration should be loaded');
+            Assert.isFalse(result.dateColumnList.isEmpty(), 'The zone days should be offered: ' + result.errMsg);
+            Assert.areEqual(1, result.dateColumnList[0].bookedQuantity, 'The existing booking should be counted');
         }
     }
 
     @IsTest
-    static void shouldLoadEventsAndLocations() {
+    static void shouldReportTakenSeats() {
         Event__c evt = getEvent();
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch events = EventBooking_Sch.getEvents();
-            Event__c one = EventBooking_Sch.getEvent(evt.Id);
-            Event__c page = EventBooking_Sch.getWEAEvent(evt.Id);
-            EventBooking_Sch.Container details = EventBooking_Sch.getAllEventDetailsCon(evt.Id);
-            List<EventBooking_Sch.SelectOption> locations = EventBooking_Sch.getLocations();
-            EventBooking_Sch allocations = EventBooking_Sch.getAllocations(evt.Id);
-            Event_Allocation__c booked = EventBooking_Sch.bookingEvents(
-                evt.Id, evt.Event_Location__c, allocations.allocationList[0].Id
-            );
-            Test.stopTest();
-            Assert.areEqual(allocations.allocationList[0].Id, booked.Id, 'The allocation should be loaded');
-            Assert.areEqual(1, events.eventList.size(), 'The active event should be listed');
-            Assert.areEqual(evt.Id, one.Id, 'The event should be loaded');
-            Assert.areEqual(evt.Id, page.Id, 'The event page should be loaded');
-            Assert.areEqual('', details.errMsg, 'The event details should load without an error');
-            Assert.areEqual(1, details.agendas.size(), 'The agenda should be loaded');
-            Assert.areEqual(2, locations.size(), 'The location and the choice for all regions should be offered');
-        }
-    }
-
-    @IsTest
-    static void shouldCheckAvailability() {
-        Event__c evt = getEvent();
-        Id zoneId = getZoneId();
-        System.runAs(getUser(STAFF_ALIAS)) {
-            Test.startTest();
-            Boolean available = EventBooking_Sch.checkAvailability(zoneId);
-            Integer zoneShortage = EventBooking_Sch.checkQuantityValidationForFree(evt.Id, zoneId, 500);
-            Integer eventShortage = EventBooking_Sch.checkQuantityValidationForFree(evt.Id, null, 1);
             EventBooking_Sch.SeatingDetails seating = EventBooking_Sch.getEventSeatingDetails(evt.Id, null);
             Test.stopTest();
-            Assert.isTrue(available, 'The zone has free seats');
-            Assert.isTrue(zoneShortage > 0, 'Too many seats should be refused');
-            Assert.areEqual(0, eventShortage, 'One seat should be accepted');
             Assert.areEqual(new Set<String>{ 'A1', 'A2' }, new Set<String>(seating.bookedSeats), 'Taken seats should be reported');
         }
     }
@@ -182,57 +100,18 @@ private class SchedulerStaffAccessTest {
         known.Customer_Contact__c = '1234567890';
         EventBooking_Sch.BookingGroup bookingGroup = new EventBooking_Sch.BookingGroup();
         bookingGroup.parent = known;
+        String message;
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch.ResultWrapper result = EventBooking_Sch.createEventBookings(
-                JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ bookingGroup })
-            );
+            try {
+                EventBooking_Sch.createEventBookings(JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ bookingGroup }));
+            } catch (AuraHandledException e) {
+                message = e.getMessage();
+            }
             Test.stopTest();
-            Assert.areEqual(0, result.resultRegs.size(), 'The same attendee cannot book the event twice');
         }
+        Assert.isTrue(message.contains('is already registered for'), 'The same attendee cannot book the event twice: ' + message);
         Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'test@test.com' WITH USER_MODE], 'The known contact should be reused');
-    }
-
-    @IsTest
-    static void shouldBookAndLinkContact() {
-        Event__c evt = getEvent();
-        Registration_SCH__c draft = newRegistration(evt, getZoneId(), 'Lena');
-        draft.Send_Email__c = false;
-        draft.Override_duplicate_registration__c = true;
-        System.runAs(getUser(STAFF_ALIAS)) {
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.bookReg3D(
-                JSON.serialize(draft), 'Booked', 'Event', String.valueOf(Date.today().addDays(1))
-            );
-            Test.stopTest();
-            Assert.isNotNull(result.Registration, 'The registration should be saved: ' + result.expMsg);
-            Assert.areEqual('Booked', result.Registration.Status__c, 'The registration should be booked');
-        }
-        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'lena@example.com' WITH USER_MODE], 'The contact should be created');
-    }
-
-    @IsTest
-    static void shouldCreateAdditionalAttendees() {
-        Id regId = getRegistrationId();
-        String people = JSON.serialize(new List<Registration_SCH__c>{ new Registration_SCH__c(Status__c = 'Booked') });
-        System.runAs(getUser(STAFF_ALIAS)) {
-            Test.startTest();
-            Registration_SCH__c result = EventBooking_Sch.getCreateRecord(people, regId, 'Event', false, null);
-            Test.stopTest();
-            Assert.areEqual(1, result.Number_of_other_persons__c, 'The main registration should count its guests');
-        }
-        Assert.areEqual(1, [SELECT COUNT() FROM Registration_SCH__c WHERE Registration_SCH__c = :regId WITH USER_MODE], 'The guest should be saved');
-    }
-
-    @IsTest
-    static void shouldLinkContactToRegistration() {
-        Registration_SCH__c reg = [SELECT Id, Event__c, Customer_Name__c, Customer_Lastname__c, Customer_Email__c, Customer_Contact__c FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-        System.runAs(getUser(STAFF_ALIAS)) {
-            Test.startTest();
-            EventBooking_Sch.getCreateAccountAndContacts(JSON.serialize(new List<Registration_SCH__c>{ reg }));
-            Test.stopTest();
-        }
-        Assert.isNotNull([SELECT Contact__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE].Contact__c, 'The contact should be linked');
     }
 
     @IsTest
@@ -241,11 +120,12 @@ private class SchedulerStaffAccessTest {
         Id regId;
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            regId = EventBooking_Sch.createReg('Ivy', 'Stone', 'ivy@example.com', '5550100', evt.Event_Location__c, evt.Id).Id;
+            Registration_SCH__c reg = newRegistration(evt, getZoneId(), 'Ivy');
+            insert as user reg;
+            regId = reg.Id;
             // The screen cancels with Lightning Data Service, which saves with the access of the user
             update as user new Registration_SCH__c(Id = regId, Status__c = 'Cancelled');
             Test.stopTest();
-            Assert.areEqual(regId, EventBooking_Sch.getRegDetails(regId).Id, 'Staff should be able to open the registration');
         }
         Assert.areEqual('Cancelled', [SELECT Status__c FROM Registration_SCH__c WHERE Id = :regId WITH USER_MODE].Status__c, 'The registration should be cancelled');
     }
@@ -268,20 +148,15 @@ private class SchedulerStaffAccessTest {
     }
 
     @IsTest
-    static void shouldSearchContactsAndUpdateEvent() {
-        Event__c evt = getEvent();
+    static void shouldSearchContacts() {
         Id contactId = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1].Id;
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
             List<EventBooking_Sch.RecordWrp> found = EventBooking_Sch.getSearchRecords('Contact');
             List<EventBooking_Sch.RecordWrp> family = EventBooking_Sch.getParentAndChildContacts(contactId);
-            Map<String, String> saved = EventBooking_Sch.updateFilledEvent(
-                JSON.serialize(new Event__c(Id = evt.Id, Description__c = 'Changed by staff'))
-            );
             Test.stopTest();
             Assert.areEqual(1, found.size(), 'The contact should be found');
-            Assert.areEqual('Parent Contact', family[0].Family, 'The family should be listed');
-            Assert.areEqual('success', saved.get('type'), 'The event should be saved');
+            Assert.areEqual('Parent Contact', family[0].family, 'The family should be listed');
         }
     }
 
@@ -293,11 +168,8 @@ private class SchedulerStaffAccessTest {
         evt.Start_Date__c = System.now().addDays(-1);
         evt.Check_In_Start_Time__c = null;
         update evt;
-        Contact person = [SELECT Id, MobilePhone, Email FROM Contact WITH USER_MODE LIMIT 1];
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            List<Id> byPhone = SelfCheckInAndCheckOut.checkRegMobile(person.MobilePhone);
-            SelfCheckInAndCheckOut byEmail = SelfCheckInAndCheckOut.checkRegEmail(person.Email, JSON.serialize(byPhone));
             Assert.isNotNull(SelfCheckInAndCheckOut.fetchActiveEvents('Test'), 'The active events should load');
             SelfCheckInAndCheckOut opened = SelfCheckInAndCheckOut.fetchEventandRegs(evt.Id);
             List<SelfCheckInAndCheckOut.RegWrap> searched = SelfCheckInAndCheckOut.fetchSearchRegs('Test', evt.Id);
@@ -309,9 +181,8 @@ private class SchedulerStaffAccessTest {
             SelfCheckInAndCheckOut.saveCheckInRegs(selected);
             SelfCheckInAndCheckOut.saveCheckOutRegs(selected);
             Test.stopTest();
-            Assert.areEqual(person.Id, byEmail.parentCon.Id, 'The contact should be recognised');
             Assert.areEqual(1, opened.evtZones.size(), 'The zone should be loaded');
-            Assert.areEqual(1, opened.Regs.size(), 'The registration should be listed');
+            Assert.areEqual(1, opened.regs.size(), 'The registration should be listed');
             Assert.areEqual(1, searched.size(), 'The registration should be found');
         }
         Assert.areEqual('Checked Out', [SELECT Status__c FROM Registration_SCH__c WITH USER_MODE LIMIT 1].Status__c, 'The attendee should be checked out');
@@ -514,18 +385,42 @@ private class SchedulerStaffAccessTest {
     // ---- Client registration ----
 
     @IsTest
-    static void shouldLoadContactAndReasons() {
+    static void shouldLoadContact() {
         Id contactId = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1].Id;
-        Id recordTypeId = Schema.SObjectType.Registration_SCH__c.getRecordTypeInfosByDeveloperName().get('Event').getRecordTypeId();
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            ClientRegistration.Container result = ClientRegistration.getContactDetailsEO(contactId);
-            List<ClientRegistration.SelectOptions> reasons = ClientRegistration.getCancellationReasons(recordTypeId);
+            ClientFormData.Container result = ClientRegistration.getContactDetailsEO(contactId);
             Test.stopTest();
-            Assert.areEqual(contactId, result.ParentClient.Contact.Id, 'The contact should be loaded');
-            Assert.areEqual(11, reasons.size(), 'Every cancellation reason and the empty choice should be offered');
+            Assert.areEqual(contactId, result.parentClient.contact.Id, 'The contact should be loaded');
         }
-        Assert.areEqual(1, [SELECT COUNT() FROM Registration_SCH__c WITH USER_MODE], 'Loading the reasons should not leave records behind');
+    }
+
+    @IsTest
+    static void shouldSaveClientWithFamily() {
+        ClientFormData.Client parent = new ClientFormData.Client();
+        parent.contact = new Contact(FirstName = 'Staff', LastName = 'Client', Email = 'staff.client@test.com', MobilePhone = '5550199');
+        parent.day = '3';
+        parent.month = '5';
+        parent.year = '1980';
+        ClientFormData.Client child = new ClientFormData.Client();
+        child.contact = new Contact(FirstName = 'Staff', LastName = 'Child', Email = 'staff.child@test.com');
+        ClientFormData.SaveRequest request = new ClientFormData.SaveRequest();
+        request.parentClient = JSON.serialize(parent);
+        request.childClients = new List<String>{ JSON.serialize(child) };
+        request.consentGiven = true;
+        request.consentMessage = 'Consent';
+        ClientFormData.Container result;
+        System.runAs(getUser(STAFF_ALIAS)) {
+            Test.startTest();
+            result = ClientRegistration.saveContactsEO(request);
+            Test.stopTest();
+        }
+        Assert.areEqual('', result.errMsg, 'A staff member should be able to save the form');
+        Contact saved = [SELECT Birthdate, Account.Phone FROM Contact WHERE Id = :result.parentClient.contact.Id WITH USER_MODE];
+        Assert.areEqual(Date.newInstance(1980, 5, 3), saved.Birthdate, 'The birth date should be saved');
+        Assert.areEqual('5550199', saved.Account.Phone, 'The account should take the mobile phone');
+        Contact savedChild = [SELECT ReportsToId FROM Contact WHERE Id = :result.childClients[0].contact.Id WITH USER_MODE];
+        Assert.areEqual(saved.Id, savedChild.ReportsToId, 'The family member should report to the client');
     }
 
     // ---- Queue expert ----
@@ -535,17 +430,14 @@ private class SchedulerStaffAccessTest {
         Id regId = getRegistrationId();
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            // The screen saves notes and deletes notes and files with Lightning Data Service, with the access of the user
+            // The screen saves and deletes notes and files with Lightning Data Service, with the access of the user
             insert as user new Note(Title = 'First', Body = 'Text', IsPrivate = false, ParentId = regId);
-            List<Note> notes = Queue_Expert_Sch.getNotesByParent(regId);
-            QueueExpertUploadFileRequest request = new QueueExpertUploadFileRequest();
-            request.parent = regId;
-            request.fileName = 'plan.txt';
-            request.base64Data = EncodingUtil.base64Encode(Blob.valueOf('plan'));
-            request.contentType = 'text/plain';
-            List<Attachment> files = Queue_Expert_Sch.uploadFile(request);
+            insert as user new Attachment(Name = 'plan.txt', ContentType = 'text/plain', Body = Blob.valueOf('plan'), ParentId = regId);
+            QueueExpertWrapper details = Queue_Expert_Sch.getRegDetails(regId);
+            List<Note> notes = details.notes;
+            List<Attachment> files = details.attachments;
             Assert.areEqual('First', notes[0].Title, 'The note should be listed');
-            Assert.areEqual(1, files.size(), 'The file should be saved');
+            Assert.areEqual('plan.txt', files[0].Name, 'The file should be listed');
             delete as user notes;
             delete as user files;
             Test.stopTest();
@@ -570,8 +462,8 @@ private class SchedulerStaffAccessTest {
         insert punctual;
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
-            Queue_Expert_Sch.popUpRecordsOfId(regId, null, '0h 30m 0s');
-            Queue_Expert_Sch.setStatus(punctual.Id, null, 'Cancelled', '');
+            Queue_Expert_Sch.popUpRecordsOfId(regId, '0h 30m 0s');
+            Queue_Expert_Sch.setStatus(punctual.Id, 'Cancelled', '');
             Test.stopTest();
         }
         Assert.isTrue([SELECT Wait_Time_Exceeded__c FROM Registration_SCH__c WHERE Id = :regId WITH USER_MODE].Wait_Time_Exceeded__c, 'A wait over the limit should be stored');
@@ -652,20 +544,6 @@ private class SchedulerStaffAccessTest {
             Registration_Type__c = 'Online',
             Registration_Time__c = System.now().addDays(1),
             End_Time__c = System.now().addDays(1).addHours(1)
-        );
-    }
-
-    private static User newUser(String userAlias, Id profileId) {
-        return new User(
-            Alias = userAlias,
-            LastName = userAlias,
-            Email = userAlias + '@example.com',
-            Username = userAlias + UserInfo.getOrganizationId() + '@example.com.scheduler',
-            ProfileId = profileId,
-            TimeZoneSidKey = 'GMT',
-            LocaleSidKey = 'en_US',
-            EmailEncodingKey = 'UTF-8',
-            LanguageLocaleKey = 'en_US'
         );
     }
 }

@@ -4,6 +4,8 @@ import { wire } from 'lwc';
 import validateCheckinToken from '@salesforce/apex/RegistrationDashboardController.validateCheckinToken';
 import processCheckin       from '@salesforce/apex/RegistrationDashboardController.processCheckin';
 
+const CHECKIN_FAILED = { success: false, message: 'Check-in failed. Please try again.' };
+
 export default class SelfCheckin extends LightningElement {
     @track step        = 'loading'; // loading | invalid | email | success | error
     @track eventName   = '';
@@ -39,21 +41,10 @@ export default class SelfCheckin extends LightningElement {
     async handleSubmit() {
         if (!this.email) return;
         this.isSubmitting = true;
-        try {
-            const result = await processCheckin({ token: this.token, email: this.email });
-            if (result.success) {
-                this.message = result.message;
-                this.step    = 'success';
-            } else {
-                this.message = result.message;
-                this.step    = 'error';
-            }
-        } catch {
-            this.message = 'Check-in failed. Please try again.';
-            this.step    = 'error';
-        } finally {
-            this.isSubmitting = false;
-        }
+        const result = (await processCheckin({ token: this.token, email: this.email }).catch(() => null)) || CHECKIN_FAILED;
+        this.message      = result.message;
+        this.step         = result.success ? 'success' : 'error';
+        this.isSubmitting = false;
     }
 
     retryEmail() { this.step = 'email'; this.message = ''; }

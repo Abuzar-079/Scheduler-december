@@ -1,31 +1,27 @@
 /**
- * @description Select-options model used by queue scheduler picklists.
+ * @description One entry of a picklist that can be shown as already chosen.
  */
 public class Queue_Sch_SelectOptions {
     /**
-     * @description Display label shown to the user.
+     * @description Text shown to the user.
      */
     @AuraEnabled public String label { get; set; }
     /**
-     * @description Backing value submitted by the client.
+     * @description Value sent back to the server.
      */
     @AuraEnabled public String value { get; set; }
     /**
-     * @description Indicates whether the option is selected.
+     * @description True when the entry is shown as chosen. Not chosen unless set after creating the entry.
      */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    @AuraEnabled public Boolean selected { get; set; }
+    @AuraEnabled public Boolean selected = false;
 
     /**
-     * @description Initializes a picklist option with an explicit selected state.
-     * @param lab Display label for the option.
-     * @param val Backing value for the option.
-     * @param sel Indicates whether the option is selected.
+     * @description Creates an entry that is not chosen.
+     * @param lab Text shown to the user.
+     * @param val Value sent back to the server.
      */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    public Queue_Sch_SelectOptions(String lab, String val, Boolean sel) {
+    public Queue_Sch_SelectOptions(String lab, String val) {
         label = lab;
         value = val;
-        selected = sel;
     }
 }

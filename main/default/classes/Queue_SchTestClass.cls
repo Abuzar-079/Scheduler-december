@@ -2,589 +2,175 @@
 public class Queue_SchTestClass {
     private static final String CANCELLATION_REASON = 'Weather (I cannot attend due to bad weather)';
 
-    private static User getRunAsUser() {
-        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
-    }
-
     @TestSetup
     static void makeData() {
         Queue_SchTestDataFactory.createQueueData();
     }
 
-    // commented by abuzar on 2026-03-13 for the scanning issue and added below line "Avoid long parameter lists (6 parameters - threshold is 4)"
-    /*
-    private static Queue_Sch_UpdateExistRecordsRequest buildDefaultUpdateExistRecordsRequest(
-        Id regId,
-        Id locationId,
-        Id serviceId,
-        Id queueId,
-        DateTime slotStart,
-        DateTime slotEnd
-    ) {
-        Queue_Sch_UpdateExistRecordsRequest request = new Queue_Sch_UpdateExistRecordsRequest();
-        request.qId = regId;
-        request.fname = 'UpdatedFirst';
-        request.lname = 'UpdatedLast';
-        request.email = 'updated@test.com';
-        request.phone = '9999999999';
-        request.location = locationId;
-        request.expert = null;
-        request.service = serviceId;
-        request.event = null;
-        request.queueId = queueId;
-        request.selSlotST = slotStart;
-        request.selSlotET = slotEnd;
-        request.reschedule = null;
+    private static User getRunAsUser() {
+        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
+    }
+
+    private static Id getRegistrationId(String email) {
+        return [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = :email WITH USER_MODE LIMIT 1].Id;
+    }
+
+    private static Id newLocationWithoutQueue() {
+        Expert_Location__c location = new Expert_Location__c(Name = 'Location Without Queue', Address__c = '456 Test Ave');
+        insert as user location;
+        return location.Id;
+    }
+
+    private static Queue_Sch_GetBookedRegsListRequest newSearch(String dateFilter, String searchText) {
+        Queue_Sch_GetBookedRegsListRequest request = new Queue_Sch_GetBookedRegsListRequest();
+        request.location = QueueSchInsertRecordsTestSupport.getLocationId();
+        request.service = QueueSchInsertRecordsTestSupport.getServiceId();
+        request.datefilterby = dateFilter;
+        request.searchfilterby = searchText;
         return request;
     }
-    */
-    private class UpdateExistRecordsRequestContext {
-        Id regId;
-        Id locationId;
-        Id serviceId;
-        Id queueId;
-        DateTime slotStart;
-        DateTime slotEnd;
-    }
-
-    private static Queue_Sch_UpdateExistRecordsRequest buildDefaultUpdateExistRecordsRequest(
-        UpdateExistRecordsRequestContext context
-    ) {
-        Queue_Sch_UpdateExistRecordsRequest request = new Queue_Sch_UpdateExistRecordsRequest();
-        request.qId = context.regId;
-        request.fname = 'UpdatedFirst';
-        request.lname = 'UpdatedLast';
-        request.email = 'updated@test.com';
-        request.phone = '9999999999';
-        request.location = context.locationId;
-        request.expert = null;
-        request.service = context.serviceId;
-        request.event = null;
-        request.queueId = context.queueId;
-        request.selSlotST = context.slotStart;
-        request.selSlotET = context.slotEnd;
-        request.reschedule = null;
-        return request;
-    }
-    //changes end here by abuzar
-
-    // ========== Queue_Sch Test Methods ==========
 
     @IsTest
-    static void testGetQueueRecords() {
+    static void shouldListCheckedInCustomersWithTokenBeingServed() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getQueueRecords(loc.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetTodayQueueSummary() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getTodayQueueSummary(loc.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result.records, 'The checked-in customers should be listed');
-            System.assertEquals('03', result.nextTokenNumber, 'Two customers are checked in, so the next token is 03');
-        }
-    }
-
-    @IsTest
-    static void testSetLocations() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.setLocations(loc.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetlookups() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getlookups(loc.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetSerForPrgrms() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getSerForPrgrms(loc.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetFilterServices() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getFilterServices(loc.Id, service.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetBookedRegsListAllFilters() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Boolean handledAuraException = false;
-            List<Registration_SCH__c> result1;
-            List<Registration_SCH__c> result2;
-            List<Registration_SCH__c> result3;
-            List<Registration_SCH__c> result4;
-            Queue_Sch_GetBookedRegsListRequest requestToday = new Queue_Sch_GetBookedRegsListRequest();
-            requestToday.location = loc.Id;
-            requestToday.service = service.Id;
-            requestToday.datefilterby = 'Today';
-            requestToday.searchfilterby = 'Jane';
-            Queue_Sch_GetBookedRegsListRequest requestFuture = new Queue_Sch_GetBookedRegsListRequest();
-            requestFuture.location = loc.Id;
-            requestFuture.service = service.Id;
-            requestFuture.datefilterby = 'Future';
-            requestFuture.searchfilterby = null;
-            Queue_Sch_GetBookedRegsListRequest requestPast = new Queue_Sch_GetBookedRegsListRequest();
-            requestPast.location = loc.Id;
-            requestPast.service = service.Id;
-            requestPast.datefilterby = 'Past';
-            requestPast.searchfilterby = null;
-            Queue_Sch_GetBookedRegsListRequest requestEmpty = new Queue_Sch_GetBookedRegsListRequest();
-            Test.startTest();
-            try {
-                // commented by abuzar on 2026-03-12 for the scanning issue and added below line "updated unit test to use GetBookedRegsListRequest after getBookedRegsList signature fix"
-                /*
-                result1 = Queue_Sch.getBookedRegsList(loc.Id, service.Id, 'Today', 'Jane');
-                result2 = Queue_Sch.getBookedRegsList(loc.Id, service.Id, 'Future', null);
-                result3 = Queue_Sch.getBookedRegsList(loc.Id, service.Id, 'Past', null);
-                result4 = Queue_Sch.getBookedRegsList(null, null, null, null);
-                */
-                result1 = Queue_Sch_QueryHelper.getBookedRegsList(requestToday);
-                result2 = Queue_Sch_QueryHelper.getBookedRegsList(requestFuture);
-                result3 = Queue_Sch_QueryHelper.getBookedRegsList(requestPast);
-                result4 = Queue_Sch_QueryHelper.getBookedRegsList(requestEmpty);
-                //changes end here by abuzar
-            } catch (AuraHandledException e) {
-                handledAuraException = true;
+            // Appointment_DateDt__c is the GMT date of the start time; noon GMT of today keeps it on today in every time zone.
+            DateTime noonToday = DateTime.newInstanceGmt(Date.today(), Time.newInstance(12, 0, 0, 0));
+            List<Registration_SCH__c> checkedIn = [SELECT Id FROM Registration_SCH__c WHERE Check_In__c = TRUE WITH USER_MODE];
+            for (Registration_SCH__c registration : checkedIn) {
+                registration.Registration_Time__c = noonToday;
             }
-            Test.stopTest();
-            System.assert(
-                handledAuraException ||
-                (result1 != null && result2 != null && result3 != null && result4 != null),
-                'Method should either return filtered results or surface an access-controlled Aura exception'
-            );
-        }
-    }
-
-    @IsTest
-    static void testGetRegLocationqueueRecords() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Boolean handledAuraException = false;
-            Queue_Sch_Wrapper result1;
-            Queue_Sch_Wrapper result2;
+            update as user checkedIn;
             Test.startTest();
-            try {
-                result1 = Queue_Sch_QueryHelper.getRegLocationqueueRecords(loc.Id, service.Id, null);
-                result2 = Queue_Sch_QueryHelper.getRegLocationqueueRecords(loc.Id, null, null);
-            } catch (AuraHandledException e) {
-                handledAuraException = true;
-            }
+            Queue_Sch_Wrapper result = Queue_Sch_Support.getTodayQueueSummary(QueueSchInsertRecordsTestSupport.getLocationId());
             Test.stopTest();
-            System.assert(
-                handledAuraException || (result1 != null && result2 != null),
-                'Method should either return queue records or surface an access-controlled Aura exception'
-            );
+            Assert.areEqual(2, result.records.size(), 'Jane and Charlie are checked in today');
+            Assert.areEqual('Charlie', result.tokenReg.Customer_Name__c, 'Charlie is being served');
+            Assert.areEqual('03', result.nextTokenNumber, 'Two customers are checked in, so the next token is 03');
+            Assert.isNull(result.errMsg, 'No error is expected');
         }
     }
 
     @IsTest
-    static void testGetFilterValues() {
+    static void shouldReturnEmptyQueueForLocationWithoutQueue() {
         System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
+            Id locationId = newLocationWithoutQueue();
             Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getFilterValues(loc.Id, service.Id, null);
+            Queue_Sch_Wrapper result = Queue_Sch_Support.getQueueRecords(locationId);
             Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
+            Assert.isTrue(result.records.isEmpty(), 'A location without an active queue has no queue');
+            Assert.isNull(result.errMsg, 'An empty queue is not an error');
         }
     }
 
     @IsTest
-    static void testUpdateCancelReg() {
+    static void shouldOpenOnGivenLocation() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
+            Id locationId = QueueSchInsertRecordsTestSupport.getLocationId();
             Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.updateCancelReg(reg.Id, CANCELLATION_REASON);
+            Queue_Sch_Wrapper result = Queue_Sch_Support.setLocations(locationId);
+            Queue_Sch_Wrapper latest = Queue_Sch_Support.setLocations(null);
             Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Status__c, Cancellation_Reasons__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assertEquals('Cancelled', updatedReg.Status__c, 'Status should be Cancelled');
-            System.assertEquals(CANCELLATION_REASON, updatedReg.Cancellation_Reasons__c, 'The reason should be stored');
+            Assert.areEqual(locationId, result.floc, 'The screen should open on the location');
+            Assert.areEqual(1, result.getLocation.size(), 'The active queue of the location should be returned');
+            Assert.areEqual(2, result.records.size(), 'John and Alice are waiting for a time; Bob is cancelled');
+            Assert.areEqual(2, result.mapOfRecords.size(), 'Waiting registrations should be keyed by position');
+            Assert.areEqual(2, result.bookedAppointment.size(), 'Jane and Charlie have booked appointments');
+            Assert.areEqual(locationId, latest.floc, 'Without a location the latest active queue should be used');
         }
     }
 
     @IsTest
-    static void testUpdateExistRecords() {
-        System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Queue__c queue = [SELECT Id FROM Queue__c WITH USER_MODE LIMIT 1];
-            DateTime slotStart = System.now().addHours(2);
-            DateTime slotEnd = slotStart.addMinutes(30);
-            Boolean handledAuraException = false;
-            Queue_Sch_Wrapper result;
-        // commented by abuzar on 2026-03-12 for the scanning issue and added below line "Duplicate code detected for language 'apex'"
-        /*
-        Queue_Sch_UpdateExistRecordsRequest request = new Queue_Sch_UpdateExistRecordsRequest();
-        request.qId = reg.Id;
-        request.fname = 'UpdatedFirst';
-        request.lname = 'UpdatedLast';
-        request.email = 'updated@test.com';
-        request.phone = '9999999999';
-        request.location = loc.Id;
-        request.expert = null;
-        request.service = service.Id;
-        request.event = null;
-        request.queueId = queue.Id;
-        request.selSlotST = slotStart;
-        request.selSlotET = slotEnd;
-        request.reschedule = null;
-        */
-        // commented by abuzar on 2026-03-13 for the scanning issue and added below line "Avoid long parameter lists (6 parameters - threshold is 4)"
-        // Queue_Sch_UpdateExistRecordsRequest request = buildDefaultUpdateExistRecordsRequest(reg.Id, loc.Id, service.Id, queue.Id, slotStart, slotEnd);
-            UpdateExistRecordsRequestContext context = new UpdateExistRecordsRequestContext();
-            context.regId = reg.Id;
-            context.locationId = loc.Id;
-            context.serviceId = service.Id;
-            context.queueId = queue.Id;
-            context.slotStart = slotStart;
-            context.slotEnd = slotEnd;
-            Queue_Sch_UpdateExistRecordsRequest request = buildDefaultUpdateExistRecordsRequest(context);
-            //changes end here by abuzar
-            Test.startTest();
-            try {
-            // commented by abuzar on 2026-03-12 for the scanning issue and added below line "updated unit test to use UpdateExistRecordsRequest after updateExistRecords signature fix"
-            /*
-            result = Queue_Sch.updateExistRecords(
-                reg.Id, 'UpdatedFirst', 'UpdatedLast', 'updated@test.com', '9999999999',
-                loc.Id, null, service.Id, new Map<Integer, Registration_SCH__c>(), null, queue.Id, slotStart, slotEnd, null
-            );
-            */
-                result = Queue_Sch_RecordHelper.updateExistRecords(request);
-                //changes end here by abuzar
-            } catch (AuraHandledException e) {
-                handledAuraException = true;
-                result = new Queue_Sch_Wrapper();
-            }
-            Test.stopTest();
-            Registration_SCH__c updatedReg = [SELECT Id, Customer_Email__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE];
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assert(
-                handledAuraException || updatedReg.Customer_Email__c == 'updated@test.com' || String.isNotBlank(result.errMsg),
-                'Record should update when allowed, otherwise the test should tolerate the access-controlled path'
-            );
-        }
-    }
-
-    @IsTest
-    static void testUpdateExistRecordsPastTime() {
-        System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Queue__c queue = [SELECT Id FROM Queue__c WITH USER_MODE LIMIT 1];
-            DateTime slotStart = System.now().addDays(-2);
-            DateTime slotEnd = slotStart.addMinutes(30);
-        // commented by abuzar on 2026-03-12 for the scanning issue and added below line "Duplicate code detected for language 'apex'"
-        /*
-        Queue_Sch_UpdateExistRecordsRequest request = new Queue_Sch_UpdateExistRecordsRequest();
-        request.qId = reg.Id;
-        request.fname = 'UpdatedFirst';
-        request.lname = 'UpdatedLast';
-        request.email = 'updated@test.com';
-        request.phone = '9999999999';
-        request.location = loc.Id;
-        request.expert = null;
-        request.service = service.Id;
-        request.event = null;
-        request.queueId = queue.Id;
-        request.selSlotST = slotStart;
-        request.selSlotET = slotEnd;
-        request.reschedule = null;
-        */
-        // commented by abuzar on 2026-03-13 for the scanning issue and added below line "Avoid long parameter lists (6 parameters - threshold is 4)"
-        // Queue_Sch_UpdateExistRecordsRequest request = buildDefaultUpdateExistRecordsRequest(reg.Id, loc.Id, service.Id, queue.Id, slotStart, slotEnd);
-            UpdateExistRecordsRequestContext context = new UpdateExistRecordsRequestContext();
-            context.regId = reg.Id;
-            context.locationId = loc.Id;
-            context.serviceId = service.Id;
-            context.queueId = queue.Id;
-            context.slotStart = slotStart;
-            context.slotEnd = slotEnd;
-            Queue_Sch_UpdateExistRecordsRequest request = buildDefaultUpdateExistRecordsRequest(context);
-            //changes end here by abuzar
-            Test.startTest();
-        // commented by abuzar on 2026-03-12 for the scanning issue and added below line "updated unit test to use UpdateExistRecordsRequest after updateExistRecords signature fix"
-        /*
-        Queue_Sch.Wrapper result = Queue_Sch.updateExistRecords(
-            reg.Id, 'UpdatedFirst', 'UpdatedLast', 'updated@test.com', '9999999999',
-            loc.Id, null, service.Id, new Map<Integer, Registration_SCH__c>(), null, queue.Id, slotStart, slotEnd, null
-        );
-        */
-            Queue_Sch_Wrapper result = Queue_Sch_RecordHelper.updateExistRecords(request);
-            //changes end here by abuzar
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null for past time');
-        }
-    }
-
-    @IsTest
-    static void testInsertRecords() {
-        System.runAs(getRunAsUser()) {
-            Queue_Sch_Wrapper result = QueueSchInsertRecordsTestSupport.execute(
-                QueueSchInsertRecordsTestSupport.buildDefaultContext()
-            );
-            //List<Registration_SCH__c> newRegs = [SELECT Id, Customer_Email__c FROM Registration_SCH__c WHERE Customer_Email__c = 'new@test.com'];
-            System.assertNotEquals(null, result, 'Result should not be null');
-            //System.assert(newRegs.size() > 0, 'New registration should have been inserted');
-        }
-    }
-
-    @IsTest
-    static void testInsertRecordsWithExistingContact() {
-        System.runAs(getRunAsUser()) {
-            Contact existingContact = [SELECT Email, MobilePhone FROM Contact WITH USER_MODE LIMIT 1];
-            QueueSchInsertRecordsTestSupport.Context context = QueueSchInsertRecordsTestSupport.buildDefaultContext();
-            context.firstName = 'ExistingContact';
-            context.lastName = 'Customer';
-            context.email = existingContact.Email;
-            context.phone = existingContact.MobilePhone;
-            QueueSchInsertRecordsTestSupport.applySlot(context, System.now().addDays(1).addHours(3));
-
-            Queue_Sch_Wrapper result = QueueSchInsertRecordsTestSupport.execute(context);
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testInsertRecordsPastTime() {
-        System.runAs(getRunAsUser()) {
-            QueueSchInsertRecordsTestSupport.Context context = QueueSchInsertRecordsTestSupport.buildDefaultContext();
-            context.firstName = 'PastTime';
-            context.lastName = 'Test';
-            context.email = 'past@test.com';
-            context.phone = '6666666666';
-            QueueSchInsertRecordsTestSupport.applySlot(context, System.now().addHours(-2));
-
-            Queue_Sch_Wrapper result = QueueSchInsertRecordsTestSupport.execute(context);
-            System.assertNotEquals(null, result, 'Result should not be null for past time');
-        }
-    }
-
-    @IsTest
-    static void testSearchRecords() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result1 = Queue_Sch_Support.searchRecords('Alice', loc.Id);
-            Queue_Sch_Wrapper result2 = Queue_Sch_Support.searchRecords('4444444444', loc.Id);
-            Test.stopTest();
-            System.assertNotEquals(null, result1, 'Name search result should not be null');
-            System.assertNotEquals(null, result2, 'Phone search result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testOnfocusRecords() {
-        System.runAs(getRunAsUser()) {
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.onfocusRecords(loc.Id, null);
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetCancellationReasons() {
+    static void shouldFilterBookedAppointments() {
         System.runAs(getRunAsUser()) {
             Test.startTest();
-            List<Queue_Sch_SelectOption> result = Queue_Sch_Support.getCancellationReasons();
+            List<Registration_SCH__c> all = Queue_Sch_QueryHelper.getBookedRegsList(newSearch('', ''));
+            List<Registration_SCH__c> jane = Queue_Sch_QueryHelper.getBookedRegsList(newSearch(null, 'Jane'));
+            List<Registration_SCH__c> today = Queue_Sch_QueryHelper.getBookedRegsList(newSearch('Today', null));
+            List<Registration_SCH__c> future = Queue_Sch_QueryHelper.getBookedRegsList(newSearch('Future', null));
+            List<Registration_SCH__c> past = Queue_Sch_QueryHelper.getBookedRegsList(newSearch('Past', null));
+            List<Registration_SCH__c> unfiltered = Queue_Sch_QueryHelper.getBookedRegsList(null);
             Test.stopTest();
-            System.assertNotEquals(null, result, 'Cancellation reasons should not be null');
+            Assert.areEqual(2, all.size(), 'Jane and Charlie have booked appointments');
+            Assert.areEqual(1, jane.size(), 'The search should find Jane only');
+            Assert.areEqual('Jane', jane[0].Customer_Name__c, 'The search should find Jane');
+            Assert.areEqual(2, today.size() + future.size(), 'Both appointments start within the next hours');
+            Assert.areEqual(0, past.size(), 'No appointment is in the past');
+            Assert.areEqual(2, unfiltered.size(), 'Without filters every booked appointment should be returned');
         }
     }
 
     @IsTest
-    static void testFetchExistRecords() {
+    static void shouldListQueueOfLocation() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
+            Id locationId = QueueSchInsertRecordsTestSupport.getLocationId();
+            Id serviceId = QueueSchInsertRecordsTestSupport.getServiceId();
             Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.fetchExistRecords(reg.Id);
+            Queue_Sch_Wrapper byService = Queue_Sch_QueryHelper.getRegLocationqueueRecords(locationId, serviceId, null);
+            Queue_Sch_Wrapper byStaff = Queue_Sch_QueryHelper.getRegLocationqueueRecords(locationId, null, UserInfo.getUserId());
             Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
+            Assert.areEqual(2, byService.records.size(), 'John and Alice are waiting for a time');
+            Assert.areEqual(2, byService.mapOfRecords.size(), 'Waiting registrations should be keyed by position');
+            Assert.areEqual(2, byService.bookedAppointment.size(), 'Jane and Charlie have booked appointments');
+            Assert.areEqual('Test Location', byService.locationName, 'The location name should be returned');
+            Assert.isTrue(byStaff.records.isEmpty(), 'No registration is assigned to the current user');
+            Assert.areEqual('Test Location', byStaff.locationName, 'The location name should be returned without a service');
         }
     }
 
     @IsTest
-    static void testGetCheckinDetails() {
+    static void shouldCancelWithReason() {
         System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'jane.smith@test.com' WITH USER_MODE LIMIT 1];
+            Id regId = getRegistrationId('jane.smith@test.com');
             Test.startTest();
-            Queue_Sch_Wrapper result = Queue_Sch_Support.getCheckinDetails(reg.Id);
+            Queue_Sch_Wrapper result = Queue_Sch_Support.updateCancelReg(regId, CANCELLATION_REASON);
+            Queue_Sch_Wrapper blank = Queue_Sch_Support.updateCancelReg('', '');
             Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null');
+            Registration_SCH__c updated = [SELECT Status__c, Cancellation_Reasons__c FROM Registration_SCH__c WHERE Id = :regId WITH USER_MODE];
+            Assert.isNull(result.errMsg, 'The cancellation should be saved');
+            Assert.areEqual('Cancelled', updated.Status__c, 'Status should be Cancelled');
+            Assert.areEqual(CANCELLATION_REASON, updated.Cancellation_Reasons__c, 'The reason should be stored');
+            Assert.isNull(blank.errMsg, 'Without a registration nothing should happen');
         }
     }
 
-    // commented by abuzar on 2026-03-12 for the scanning issue and added below line "getDayNameOfDate was reduced to private to resolve ExcessivePublicCount and is no longer directly unit-testable"
-    /*
     @IsTest
-    static void testGetDayNameOfDate() {
-        Date testDate = Date.newInstance(2024, 1, 1);
-        Test.startTest();
-        String dayName = Queue_Sch.getDayNameOfDate(testDate);
-        Test.stopTest();
-        System.assertNotEquals(null, dayName, 'Day name should not be null');
-        System.assertEquals('Mon', dayName, 'January 1 2024 should be Monday');
-    }
-    */
-    @IsTest
-    static void testQueueSchClassLoads() {
+    static void shouldRefuseUnknownCancellationReason() {
         System.runAs(getRunAsUser()) {
-            System.assertNotEquals(null, Queue_Sch.class, 'Queue_Sch type should remain available');
+            Id regId = getRegistrationId('jane.smith@test.com');
+            Test.startTest();
+            Queue_Sch_Wrapper result = Queue_Sch_Support.updateCancelReg(regId, 'Not a reason');
+            Test.stopTest();
+            Assert.areEqual('Invalid cancellation reason.', result.errMsg, 'Only picklist reasons are accepted');
+            Assert.areEqual('Booked', [SELECT Status__c FROM Registration_SCH__c WHERE Id = :regId WITH USER_MODE].Status__c, 'The registration should stay booked');
         }
     }
-    //changes end here by abuzar
 
     @IsTest
-    static void testWrapperConstructor() {
+    static void shouldListCancellationReasons() {
         System.runAs(getRunAsUser()) {
             Test.startTest();
+            List<Queue_Sch_SelectOption> reasons = Queue_Sch_Support.getCancellationReasons();
+            Test.stopTest();
+            Integer picklistSize = Registration_SCH__c.Cancellation_Reasons__c.getDescribe().getPicklistValues().size();
+            Assert.areEqual(picklistSize + 1, reasons.size(), 'Every reason should be listed after the empty entry');
+            Assert.areEqual('--none--', reasons[0].label, 'The first entry should be empty');
+            Assert.areEqual('', reasons[0].value, 'The first entry should have no value');
+        }
+    }
+
+    @IsTest
+    static void shouldBuildScreenModels() {
+        System.runAs(getRunAsUser()) {
+            Test.startTest();
+            Queue_Sch_SelectOptions option = new Queue_Sch_SelectOptions('Label', 'Value');
+            Queue_Sch_TimeSlot slot = new Queue_Sch_TimeSlot();
             Queue_Sch_Wrapper wrapper = new Queue_Sch_Wrapper();
             Test.stopTest();
-            System.assertNotEquals(null, wrapper, 'Wrapper should not be null');
+            Assert.isFalse(option.selected, 'A new entry is not chosen');
+            Assert.areEqual('Value', option.value, 'The value should be kept');
+            Assert.areEqual('', slot.userId, 'A new slot has no user');
+            Assert.isTrue(wrapper.records.isEmpty(), 'A new wrapper has no records');
+            Assert.areEqual('', wrapper.floc, 'A new wrapper has no location');
         }
     }
-
-    @IsTest
-    static void testTimeSlotConstructor() {
-        System.runAs(getRunAsUser()) {
-            Test.startTest();
-            Queue_Sch_TimeSlot timeSlot = new Queue_Sch_TimeSlot();
-            Test.stopTest();
-            System.assertNotEquals(null, timeSlot, 'TimeSlot should not be null');
-        }
-    }
-
-    @IsTest
-    static void testSelectOptionsConstructor() {
-        System.runAs(getRunAsUser()) {
-            Test.startTest();
-            Queue_Sch_SelectOptions option1 = new Queue_Sch_SelectOptions('Label1', 'Value1', false);
-            Queue_Sch_SelectOptions option2 = new Queue_Sch_SelectOptions('Label2', 'Value2', true);
-            Test.stopTest();
-            System.assertNotEquals(null, option1, 'Option1 should not be null');
-            System.assertNotEquals(null, option2, 'Option2 should not be null');
-        }
-    }
-
-    @IsTest
-    static void testSelectOptionConstructor() {
-        System.runAs(getRunAsUser()) {
-            Test.startTest();
-            Queue_Sch_SelectOption option = new Queue_Sch_SelectOption('Value1', 'Label1', false);
-            Test.stopTest();
-            System.assertNotEquals(null, option, 'Option should not be null');
-        }
-    }
-
-    @IsTest
-    static void testUpdateExistRecordsNoLocation() {
-        System.runAs(getRunAsUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WHERE Customer_Email__c = 'alice.williams@test.com' WITH USER_MODE LIMIT 1];
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Queue__c queue = [SELECT Id FROM Queue__c WITH USER_MODE LIMIT 1];
-            delete queue;
-        // commented by abuzar on 2026-03-12 for the scanning issue and added below line "Variable 'existMap' defined but not used"
-        // Map<Integer, Registration_SCH__c> existMap = new Map<Integer, Registration_SCH__c>();
-        //changes end here by abuzar
-            DateTime slotStart = System.now().addDays(1).addHours(2);
-            DateTime slotEnd = slotStart.addMinutes(30);
-            Expert_Location__c newLoc = new Expert_Location__c(Name = 'Location Without Queue', Address__c = '456 Test Ave');
-            insert newLoc;
-
-            Test.startTest();
-            Queue_Sch_Wrapper result;
-            try {
-            Queue_Sch_UpdateExistRecordsRequest request = new Queue_Sch_UpdateExistRecordsRequest();
-            request.qId = reg.Id;
-            request.fname = 'Test';
-            request.lname = 'User';
-            request.email = 'test@email.com';
-            request.phone = '7777777777';
-            request.location = newLoc.Id;
-            request.expert = null;
-            request.service = service.Id;
-            request.event = null;
-            request.queueId = null;
-            request.selSlotST = slotStart;
-            request.selSlotET = slotEnd;
-            request.reschedule = null;
-            // commented by abuzar on 2026-03-12 for the scanning issue and added below line "updated unit test to use UpdateExistRecordsRequest after updateExistRecords signature fix"
-            /*
-            result = Queue_Sch.updateExistRecords(
-                reg.Id, 'Test', 'User', 'test@email.com', '7777777777',
-                newLoc.Id, null, service.Id, existMap, null, null, slotStart, slotEnd, null
-            );
-            */
-                result = Queue_Sch_RecordHelper.updateExistRecords(request);
-                //changes end here by abuzar
-            } catch (Exception e) {
-                result = new Queue_Sch_Wrapper();
-                //System.debug(LoggingLevel.DEBUG, 'Exception caught: ' + e.getMessage());
-            }
-            Test.stopTest();
-            System.assertNotEquals(null, result, 'Result should not be null whether method succeeds or catches exception');
-        }
-    }
-
-    @IsTest
-    static void testInsertRecordsNoLocation() {
-        System.runAs(getRunAsUser()) {
-            Product2 service = [SELECT Id FROM Product2 WITH USER_MODE LIMIT 1];
-            Expert_Location__c newLoc = new Expert_Location__c(Name = 'Location Without Queue 2', Address__c = '789 Test Blvd');
-            insert newLoc;
-            QueueSchInsertRecordsTestSupport.Context context = new QueueSchInsertRecordsTestSupport.Context();
-            context.firstName = 'NoQueue';
-            context.lastName = 'Test';
-            context.email = 'noqueue@test.com';
-            context.phone = '8888888888';
-            context.locationId = newLoc.Id;
-            context.serviceId = service.Id;
-            context.queueId = null;
-            QueueSchInsertRecordsTestSupport.applySlot(context, System.now().addDays(1).addHours(2));
-
-            Queue_Sch_Wrapper result = QueueSchInsertRecordsTestSupport.executeSafely(context);
-            System.assertNotEquals(null, result, 'Result should not be null whether method succeeds or catches exception');
-        }
-    }
-
 }

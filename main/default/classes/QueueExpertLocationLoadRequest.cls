@@ -1,24 +1,21 @@
 /**
- * @description Request wrapper for loading queue expert locations.
+ * @description Filters of the Queue Expert screen's queue. Blank filters are ignored.
  */
 public class QueueExpertLocationLoadRequest {
     /**
-     * @description Selected location identifier.
+     * @description Id of the location.
      */
-    public String locationId;
-
+    @AuraEnabled public String locationId { get; set; }
     /**
-     * @description Selected resource or expert identifier.
+     * @description Id of the staff member (User__c). Blank means the current user.
      */
-    public String resourceId;
-
+    @AuraEnabled public String resourceId { get; set; }
     /**
-     * @description Selected service identifier.
+     * @description Id of the service.
      */
-    public String serviceId;
-
+    @AuraEnabled public String serviceId { get; set; }
     /**
-     * @description Category filter for the request.
+     * @description Appointment category, such as Todays Appointments.
      */
-    public String category;
+    @AuraEnabled public String category { get; set; }
 }

@@ -94,7 +94,6 @@ export default class RegistrationDashboard extends LightningElement {
         try {
             await submitFeedback({
                 registrationId: regId,
-                eventId: reg.eventId,
                 rating: reg.draftRating,
                 comments
             });

@@ -1,4 +1,5 @@
 import { countMatrixSeats, computeReadinessChecklist, getEventInitials } from './eventBuilderUtils';
+import { runOrRecover } from 'c/schedulerUtilsSch';
 
 /**
  * Self-contained standalone Event Architect AI + Voice engine for eventBuilderNextGen.
@@ -249,23 +250,17 @@ export function speakText(text, { onEnd } = {}) {
         onEnd?.();
         return;
     }
-    try {
+    runOrRecover(() => {
         window.speechSynthesis.cancel();
         const utterance = new window.SpeechSynthesisUtterance(String(text || ''));
         utterance.rate = 1;
         utterance.onend = () => onEnd?.();
         utterance.onerror = () => onEnd?.();
         window.speechSynthesis.speak(utterance);
-    } catch {
-        onEnd?.();
-    }
+    }, () => onEnd?.());
 }
 
 export function stopSpeaking() {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
-    try {
-        window.speechSynthesis.cancel();
-    } catch {
-        // Ignored cleanly
-    }
+    runOrRecover(() => window.speechSynthesis.cancel());
 }
