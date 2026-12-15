@@ -1,26 +1,25 @@
 /**
  * @description Charges a card through Stripe. The card is entered in Stripe's own form, which hands back a payment
  *              method or card token; this class confirms a payment intent with it. The Stripe secret key is kept in
- *              the protected custom setting CredentialsSCH__c.
+ *              an external credential of this package, and Salesforce adds it to the request.
  */
 public with sharing class StripeGateway {
 
-    private static final String PAYMENT_INTENTS_URL = 'https://api.stripe.com/v1/payment_intents';
+    private static final String PAYMENT_INTENTS_PATH = '/v1/payment_intents';
 
     /**
      * @description Charges the card and fills in the gateway, transaction and status of the payment.
-     * @param gateway Gateway setting with the secret key in Encrypted_Key__c.
+     * @param gateway Gateway setting with the named credential that holds the secret key.
      * @param payment Payment being recorded.
      * @param req Payment data with the token and the amount.
      * @return Empty when the payment succeeded or is being processed; otherwise the reason it failed.
      */
     public static String charge(CredentialsSCH__c gateway, Payment_SCH__c payment, RegistrationPaymentController.PaymentRequest req) {
         payment.Payment_Gateway__c = 'Stripe';
-        String secretKey = gateway.Encrypted_Key__c;
-        if (String.isBlank(secretKey)) {
+        if (String.isBlank(gateway.Named_Credential__c)) {
             return 'Stripe secret key is not configured for this gateway.';
         }
-        HttpRequest intentRequest = GatewayCallout.newPost(PAYMENT_INTENTS_URL, 'Bearer ' + secretKey, 'application/x-www-form-urlencoded');
+        HttpRequest intentRequest = GatewayCallout.newPost(gateway, PAYMENT_INTENTS_PATH, 'application/x-www-form-urlencoded');
         intentRequest.setBody(String.join(getIntentParameters(req), '&'));
         HttpResponse response = new Http().send(intentRequest);
         Map<String, Object> intent = (Map<String, Object>) JSON.deserializeUntyped(response.getBody());

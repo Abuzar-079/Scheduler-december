@@ -11,8 +11,6 @@ public with sharing class CardPaymentService {
      */
     public static final String PAYMENT_CREATED = 'Payment Created Successfully';
 
-    private static final List<String> GATEWAY_KINDS = new List<String>{ 'paypal', 'authorize', 'stripe', 'chase' };
-
     private static final List<Schema.SObjectField> PAYMENT_FIELDS = new List<Schema.SObjectField>{
         Payment_SCH__c.Registration__c, Payment_SCH__c.First_Name__c, Payment_SCH__c.Last_Name__c,
         Payment_SCH__c.Email_Address__c, Payment_SCH__c.Address_Line1__c, Payment_SCH__c.City__c,
@@ -63,7 +61,7 @@ public with sharing class CardPaymentService {
 
     private static CredentialsSCH__c findGateway(String gatewayId) {
         List<CredentialsSCH__c> gateways = [
-            SELECT Id, Name, Active__c, Username_Login__c, Password_Transkey__c, Encrypted_Key__c, URL__c
+            SELECT Id, Name, Active__c, Username_Login__c, Password_Transkey__c, Encrypted_Key__c, URL__c, Named_Credential__c
             FROM CredentialsSCH__c
             WHERE Active__c = true AND Id = :gatewayId
             WITH USER_MODE
@@ -97,7 +95,7 @@ public with sharing class CardPaymentService {
         if (!gatewayName.contains('chase') && !gatewayName.contains('authorize') && String.isBlank(req.paymentToken)) {
             return 'Card details were not captured. Please re-enter your card information and try again.';
         }
-        switch on getGatewayKind(gatewayName) {
+        switch on GatewayConnection.getKind(gatewayName) {
             when 'paypal' {
                 return PayPalGateway.capture(gateway, payment, req);
             }
@@ -114,15 +112,5 @@ public with sharing class CardPaymentService {
                 return 'Please select a supported payment gateway.';
             }
         }
-    }
-
-    // The first gateway kind contained in the name wins, in the order of GATEWAY_KINDS.
-    private static String getGatewayKind(String gatewayName) {
-        for (String kind : GATEWAY_KINDS) {
-            if (gatewayName.contains(kind)) {
-                return kind;
-            }
-        }
-        return null;
     }
 }

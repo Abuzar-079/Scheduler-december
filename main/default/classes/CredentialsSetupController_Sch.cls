@@ -13,11 +13,7 @@ public with sharing class CredentialsSetupController_Sch {
     public static Wrapper fetchCredential(){
         Wrapper wr = new Wrapper();
         try{
-            for (CredentialsSCH__c stored : CredentialsSCH__c.getAll().values()){
-                if (stored.Type__c == 'Payment'){
-                    wr.allCredentials.add(withoutSecrets(stored));
-                }
-            }
+            wr.allCredentials = CredentialService.getPaymentCredentials();
         } catch (Exception e){
             wr.errorMsg = e.getMessage() + '    Line' + e.getLineNumber();
         }
@@ -36,6 +32,8 @@ public with sharing class CredentialsSetupController_Sch {
             CredentialService.saveCredential(
                 (CredentialsSCH__c) JSON.deserialize(credential2Insert, CredentialsSCH__c.class)
             );
+        } catch (GatewayKeyMover.SetupException e){
+            wr.errorMsg = e.getMessage();
         } catch (Exception e){
             wr.errorMsg = e.getMessage() + '    Line' + e.getLineNumber();
         }
@@ -54,11 +52,7 @@ public with sharing class CredentialsSetupController_Sch {
             CredentialsSCH__c stored = CredentialService.findPaymentCredential(credentialId);
             if (stored != null) {
                 wr.editCredentials = withoutSecrets(stored);
-                for (String field : CredentialService.MASKED_FIELDS) {
-                    if (String.isNotBlank((String) stored.get(field))) {
-                        wr.savedSecrets.add(field);
-                    }
-                }
+                wr.savedSecrets = CredentialService.getSavedSecrets(stored);
             }
         } catch (Exception e){
             wr.errorMsg = e.getMessage() + '    Line' + e.getLineNumber();

@@ -1,0 +1,108 @@
+/* Design values of this component. Change a value here to restyle every rule that uses it. */
+:host {
+    --sch-color-1a1a2e: #1a1a2e;
+    --sch-color-1b8a4c: #1b8a4c;
+    --sch-color-2fa8ea: #2fa8ea;
+    --sch-color-6b7280: #6b7280;
+    --sch-color-b3261e: #b3261e;
+    --sch-color-d1d5db: #d1d5db;
+    --sch-color-e5e7eb: #e5e7eb;
+    --sch-color-f5a623: #f5a623;
+    --sch-color-fff: #fff;
+    --sch-font-0-72rem: 0.72rem;
+    --sch-font-0-78rem: 0.78rem;
+    --sch-font-0-8rem: 0.8rem;
+    --sch-font-1-3rem: 1.3rem;
+    --sch-line-1: 1;
+    --sch-radius-8px: 8px;
+    --sch-size-0-4rem: 0.4rem;
+    --sch-size-0-45rem: 0.45rem;
+    --sch-size-0-5rem: 0.5rem;
+    --sch-size-0-55rem: 0.55rem;
+    --sch-size-0-9rem: 0.9rem;
+    --sch-size-1px: 1px;
+    --sch-size-56px: 56px;
+    --sch-size-100pct: 100%;
+    --sch-weight-600: 600;
+}
+
+.rd-survey-title {
+    font-size: var(--sch-font-0-8rem);
+    font-weight: var(--sch-weight-600);
+    color: var(--sch-color-1a1a2e);
+    margin: 0 0 var(--sch-size-0-4rem) 0;
+}
+
+.rd-stars {
+    display: flex;
+    gap: 0.2rem;
+    margin-bottom: var(--sch-size-0-5rem);
+}
+
+.rd-star {
+    font-size: var(--sch-font-1-3rem);
+    line-height: var(--sch-line-1);
+    color: var(--sch-color-d1d5db);
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s ease, transform 0.1s ease;
+}
+
+.rd-star:hover {
+    transform: scale(1.12);
+}
+
+.rd-star-filled {
+    color: var(--sch-color-f5a623);
+}
+
+.rd-survey-textarea {
+    width: var(--sch-size-100pct);
+    min-height: var(--sch-size-56px);
+    resize: vertical;
+    border: var(--sch-size-1px) solid var(--sch-color-e5e7eb);
+    border-radius: var(--sch-radius-8px);
+    padding: var(--sch-size-0-45rem) var(--sch-size-0-55rem);
+    font-size: var(--sch-font-0-78rem);
+    font-family: inherit;
+    box-sizing: border-box;
+    margin-bottom: var(--sch-size-0-5rem);
+}
+
+.rd-survey-error {
+    color: var(--sch-color-b3261e);
+    font-size: var(--sch-font-0-72rem);
+    margin: 0 0 var(--sch-size-0-4rem) 0;
+}
+
+.rd-survey-submit {
+    background: var(--sch-color-2fa8ea);
+    color: var(--sch-color-fff);
+    border: none;
+    border-radius: var(--sch-radius-8px);
+    padding: var(--sch-size-0-4rem) var(--sch-size-0-9rem);
+    font-size: var(--sch-font-0-78rem);
+    font-weight: var(--sch-weight-600);
+    cursor: pointer;
+}
+
+.rd-survey-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.rd-survey-done {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--sch-font-0-78rem);
+}
+
+.rd-survey-done-label {
+    color: var(--sch-color-1b8a4c);
+    font-weight: var(--sch-weight-600);
+}
+
+.rd-survey-done-rating {
+    color: var(--sch-color-6b7280);
+}

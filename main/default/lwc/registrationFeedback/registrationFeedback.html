@@ -1,0 +1,28 @@
+<template>
+    <template if:false={isSubmitted}>
+        <p class="rd-survey-title">How was {eventName}?</p>
+        <div class="rd-stars">
+            <template for:each={stars} for:item="star">
+                <span key={star.key} class={star.cssClass} data-rating={star.value} onclick={handleStarClick}>★</span>
+            </template>
+        </div>
+        <textarea
+            class="rd-survey-textarea"
+            placeholder="Any comments? (optional)"
+            oninput={handleCommentsInput}
+        ></textarea>
+        <template if:true={errorMessage}>
+            <p class="rd-survey-error">{errorMessage}</p>
+        </template>
+        <button class="rd-survey-submit" onclick={handleSubmit} disabled={isSubmitting}>
+            <template if:false={isSubmitting}>Submit feedback</template>
+            <template if:true={isSubmitting}>Submitting...</template>
+        </button>
+    </template>
+    <template if:true={isSubmitted}>
+        <div class="rd-survey-done">
+            <span class="rd-survey-done-label">✓ Thanks for your feedback</span>
+            <span class="rd-survey-done-rating">{shownRating}/5</span>
+        </div>
+    </template>
+</template>

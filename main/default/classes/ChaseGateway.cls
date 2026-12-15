@@ -1,34 +1,32 @@
 /**
- * @description Charges a card through J.P. Morgan Chase payments. An OAuth token is requested with the client ID and
- *              secret, then the card is charged with the merchant ID. These values are kept in the protected custom
- *              setting CredentialsSCH__c.
+ * @description Charges a card through J.P. Morgan Chase payments with the merchant ID of the gateway setting. The client
+ *              secret is kept in an external credential of this package, and Salesforce signs in to Chase with it.
  */
 public with sharing class ChaseGateway {
 
-    private static final String IDENTITY_URL = 'https://id.payments.jpmorgan.com/am/oauth2/alpha/access_token';
-
     /**
      * @description Charges the card and fills in the gateway, transaction and status of the payment.
-     * @param gateway Gateway setting with the client ID, secret, merchant ID (Encrypted_Key__c) and payment address.
+     * @param gateway Gateway setting with its named credential, the merchant ID (Encrypted_Key__c) and the payment address.
      * @param payment Payment being recorded, with the name of the card holder.
      * @param req Payment data with the card and the billing address.
      * @return Empty when the payment was approved; otherwise the reason it failed.
      */
     public static String charge(CredentialsSCH__c gateway, Payment_SCH__c payment, RegistrationPaymentController.PaymentRequest req) {
         try {
-            HttpResponse tokenResponse = requestToken(gateway);
-            if (tokenResponse.getStatusCode() != 200) {
-                return 'Failed to authenticate with Chase: ' + tokenResponse.getStatus();
+            if (String.isBlank(gateway.Named_Credential__c)) {
+                return 'Chase client ID and secret are not configured for this gateway.';
             }
-            String accessToken = (String) ((Map<String, Object>) JSON.deserializeUntyped(tokenResponse.getBody())).get('access_token');
             String body = JSON.serialize(getPayload(payment, req));
-            HttpRequest paymentRequest = GatewayCallout.newPost(gateway.URL__c, 'Bearer ' + accessToken, 'application/json');
+            HttpRequest paymentRequest = GatewayCallout.newPost(gateway, GatewayConnection.getPath(gateway.URL__c), 'application/json');
             paymentRequest.setHeader('Accept', 'application/json');
             paymentRequest.setHeader('merchant-id', gateway.Encrypted_Key__c);
             paymentRequest.setHeader('request-id', UUID.randomUUID().toString());
             paymentRequest.setBody(body);
             HttpResponse paymentResponse = new Http().send(paymentRequest);
             payment.Payment_Gateway__c = 'Chase';
+            if (paymentResponse.getStatusCode() == 401) {
+                return 'Failed to authenticate with Chase: ' + paymentResponse.getStatus();
+            }
             if (paymentResponse.getStatusCode() != 200 && paymentResponse.getStatusCode() != 201) {
                 return 'Chase API Error: ' + paymentResponse.getStatus();
             }
@@ -36,19 +34,6 @@ public with sharing class ChaseGateway {
         } catch (Exception ex) {
             return 'Chase Integration Error: ' + ex.getMessage();
         }
-    }
-
-    private static HttpResponse requestToken(CredentialsSCH__c gateway) {
-        HttpRequest tokenRequest = new HttpRequest();
-        tokenRequest.setEndpoint(IDENTITY_URL);
-        tokenRequest.setMethod('POST');
-        tokenRequest.setHeader('Content-Type', 'application/x-www-form-urlencoded');
-        tokenRequest.setBody(
-            'grant_type=client_credentials&scope=jpm:payments:sandbox'
-            + '&client_id=' + EncodingUtil.urlEncode(gateway.Username_Login__c, 'UTF-8')
-            + '&client_secret=' + EncodingUtil.urlEncode(gateway.Password_Transkey__c, 'UTF-8')
-        );
-        return new Http().send(tokenRequest);
     }
 
     private static Map<String, Object> getPayload(Payment_SCH__c payment, RegistrationPaymentController.PaymentRequest req) {

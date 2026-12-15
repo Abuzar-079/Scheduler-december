@@ -5,8 +5,6 @@
  */
 public with sharing class PayPalOrderService {
 
-    private static final String DEFAULT_URL = 'https://api-m.sandbox.paypal.com';
-
     /**
      * @description Raised when a PayPal order cannot be created.
      */
@@ -19,15 +17,13 @@ public with sharing class PayPalOrderService {
      */
     public static String createOrder(RegistrationPaymentController.PayPalOrderRequest request) {
         CredentialsSCH__c gateway = getOrderGateway(request);
-        String baseUrl = String.isNotBlank(gateway.URL__c) ? gateway.URL__c : DEFAULT_URL;
-        HttpResponse tokenResponse = PayPalGateway.requestToken(baseUrl, gateway);
-        if (tokenResponse.getStatusCode() != 200) {
-            throw new PayPalException('Failed to authenticate with PayPal: ' + tokenResponse.getBody());
-        }
-        HttpRequest orderRequest = PayPalGateway.newRequest(baseUrl + '/v2/checkout/orders', tokenResponse);
+        HttpRequest orderRequest = GatewayCallout.newPost(gateway, '/v2/checkout/orders', 'application/json');
         orderRequest.setHeader('PayPal-Request-Id', 'SF-ORDER-' + String.valueOf(DateTime.now().getTime()));
         orderRequest.setBody(getOrderBody(request.amount, getCurrency(request.currencyCode, request.orgId)));
         HttpResponse orderResponse = new Http().send(orderRequest);
+        if (orderResponse.getStatusCode() == 401) {
+            throw new PayPalException('Failed to authenticate with PayPal: ' + orderResponse.getBody());
+        }
         if (orderResponse.getStatusCode() < 200 || orderResponse.getStatusCode() >= 300) {
             throw new PayPalException('PayPal order creation failed: ' + orderResponse.getBody());
         }
@@ -39,7 +35,7 @@ public with sharing class PayPalOrderService {
             throw new PayPalException('Amount must be greater than zero.');
         }
         CredentialsSCH__c gateway = findCredentials(request.gatewayId);
-        if (gateway == null || String.isBlank(gateway.Username_Login__c) || String.isBlank(gateway.Password_Transkey__c)) {
+        if (gateway == null || String.isBlank(gateway.Named_Credential__c)) {
             throw new PayPalException('PayPal credentials not found or incomplete for gateway ID: ' + request.gatewayId);
         }
         return gateway;
@@ -49,7 +45,7 @@ public with sharing class PayPalOrderService {
         List<CredentialsSCH__c> found = new List<CredentialsSCH__c>();
         if (String.isNotBlank(gatewayId)) {
             found = [
-                SELECT Id, Name, Username_Login__c, Password_Transkey__c, URL__c, Encrypted_Key__c
+                SELECT Id, Named_Credential__c
                 FROM CredentialsSCH__c
                 WHERE Active__c = true AND (Id = :gatewayId OR Name = :gatewayId)
                 WITH USER_MODE
@@ -59,7 +55,7 @@ public with sharing class PayPalOrderService {
         }
         if (found.isEmpty()) {
             found = [
-                SELECT Id, Name, Username_Login__c, Password_Transkey__c, URL__c, Encrypted_Key__c
+                SELECT Id, Named_Credential__c
                 FROM CredentialsSCH__c
                 WHERE Active__c = true AND Name LIKE '%paypal%'
                 WITH USER_MODE
@@ -67,11 +63,7 @@ public with sharing class PayPalOrderService {
                 LIMIT 1
             ];
         }
-        if (found.isEmpty()) {
-            return null;
-        }
-        found[0].Password_Transkey__c = CredentialService.readSecret(found[0].Password_Transkey__c, found[0].Encrypted_Key__c);
-        return found[0];
+        return found.isEmpty() ? null : found[0];
     }
 
     private static String getCurrency(String currencyCode, String accountId) {
