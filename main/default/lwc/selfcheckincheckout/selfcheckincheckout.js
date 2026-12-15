@@ -207,7 +207,7 @@ get disableCheckOut() {
             .then((result) => {
                 this.event = result.evt;
                 this.eventId = result.evt.Id;
-                this.allRegistrations = result.Regs || [];
+                this.allRegistrations = result.regs || [];
                 this.applyCounts(this.allRegistrations);
                 this.regStatus = 'all';
                 this.registrations = this.allRegistrations;
@@ -220,7 +220,7 @@ get disableCheckOut() {
 
     refreshRegs() {
         return fetchEventandRegs({ evtId: this.eventId }).then((result) => {
-            this.allRegistrations = result.Regs || [];
+            this.allRegistrations = result.regs || [];
             this.applyCounts(this.allRegistrations);
             this.applyStatusFilter();
         });

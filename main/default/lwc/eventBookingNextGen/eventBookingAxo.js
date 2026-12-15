@@ -43,7 +43,7 @@ export function createEventBookingAxo({ getContext, onAction }) {
 function buildDiscoveryReply(events, lower) {
     const wantFree = /free/i.test(lower);
     const list = (events || []).filter((item) => {
-        const e = item.EVT || item;
+        const e = item.evt || item;
         if (wantFree && Number(e.Entry_Fee__c || 0) > 0) {
             return false;
         }
@@ -52,7 +52,7 @@ function buildDiscoveryReply(events, lower) {
 
     const top = list.slice(0, 4);
     const cards = top.map((item) => {
-        const e = item.EVT || item;
+        const e = item.evt || item;
         const avail = Number(e.Available_Registrations__c || 0);
         return {
             k: e.Id,
@@ -64,7 +64,7 @@ function buildDiscoveryReply(events, lower) {
     });
 
     const actions = top.map((item, idx) => {
-        const e = item.EVT || item;
+        const e = item.evt || item;
         return {
             id: `book:${e.Id}`,
             label: `Book [${getEventInitials(e.Name)}] ${e.Name}`,
@@ -94,7 +94,7 @@ function buildCapacityReply(events) {
     let totalAvail = 0;
     let waitlistCount = 0;
     (events || []).forEach((item) => {
-        const e = item.EVT || item;
+        const e = item.evt || item;
         totalAvail += Number(e.Available_Registrations__c || 0);
         if (e.Allow_Waiting_List__c) {
             waitlistCount += 1;
@@ -102,7 +102,7 @@ function buildCapacityReply(events) {
     });
 
     const topOpen = [...(events || [])]
-        .sort((a, b) => Number((b.EVT || b).Available_Registrations__c || 0) - Number((a.EVT || a).Available_Registrations__c || 0))
+        .sort((a, b) => Number((b.evt || b).Available_Registrations__c || 0) - Number((a.evt || a).Available_Registrations__c || 0))
         .slice(0, 3);
 
     return {
@@ -122,7 +122,7 @@ function buildCapacityReply(events) {
                 ? {
                       kind: 'list',
                       items: topOpen.map((item) => {
-                          const e = item.EVT || item;
+                          const e = item.evt || item;
                           return {
                               k: e.Id,
                               parts: [{ t: `[${getEventInitials(e.Name)}] ${e.Name}` }],
@@ -133,7 +133,7 @@ function buildCapacityReply(events) {
                 : { kind: 'note', tone: 'warn', parts: [{ t: 'No active events loaded.' }] }
         ],
         actions: topOpen.slice(0, 2).map((item, idx) => {
-            const e = item.EVT || item;
+            const e = item.evt || item;
             return { id: `book:${e.Id}`, label: `Inspect ${getEventInitials(e.Name)} Schedules`, primary: idx === 0 };
         }),
         speech: `${totalAvail} open spots across ${events.length} events.`,

@@ -1,98 +1,63 @@
 /**
- * @description Test support for Queue_Sch_RecordHelper insertRecords request setup.
+ * @description Builds the requests the queue screen sends for walk-ins and bookings, using the records of
+ *              Queue_SchTestDataFactory.
  */
 @IsTest
 public class QueueSchInsertRecordsTestSupport {
+
     /**
-     * @description Mutable context used to build insertRecords requests in tests.
+     * @description Returns the location the test data factory creates.
+     * @return Id of 'Test Location'.
      */
-    public class Context {
-        public String firstName;
-        public String lastName;
-        public String email;
-        public String phone;
-        public Id locationId;
-        public Id serviceId;
-        public Id queueId;
-        public DateTime slotStart;
-        public DateTime slotEnd;
+    public static Id getLocationId() {
+        return [SELECT Id FROM Expert_Location__c WHERE Name = 'Test Location' LIMIT 1].Id;
     }
 
     /**
-     * @description Builds the default insertRecords context used by the happy-path test.
-     * @return Default insertRecords context.
+     * @description Returns the service the test data factory creates.
+     * @return Id of 'Test Service'.
      */
-    public static Context buildDefaultContext() {
-        Expert_Location__c loc = [SELECT Id FROM Expert_Location__c LIMIT 1];
-        Product2 service = [SELECT Id FROM Product2 LIMIT 1];
-        Queue__c queue = [SELECT Id FROM Queue__c LIMIT 1];
-
-        Context context = new Context();
-        context.firstName = 'NewFirst';
-        context.lastName = 'NewLast';
-        context.email = 'new@test.com';
-        context.phone = '5555555555';
-        context.locationId = loc.Id;
-        context.serviceId = service.Id;
-        context.queueId = queue.Id;
-        applySlot(context, System.now().addDays(1).addHours(2));
-        return context;
+    public static Id getServiceId() {
+        return [SELECT Id FROM Product2 WHERE Name = 'Test Service' LIMIT 1].Id;
     }
 
     /**
-     * @description Applies the selected slot and derived end time to a request context.
-     * @param context Request context to update.
-     * @param slotStart Selected slot start time.
+     * @description Builds a walk-in for the test location and service, handled by the current user.
+     * @param email Email of the customer.
+     * @param startTime Time picked on the screen.
+     * @return Request as the screen sends it.
      */
-    public static void applySlot(Context context, DateTime slotStart) {
-        context.slotStart = slotStart;
-        context.slotEnd = slotStart.addMinutes(30);
-    }
-
-    /**
-     * @description Executes insertRecords inside a test governor-limit scope.
-     * @param context Request context used to build the Apex request.
-     * @return Wrapper returned by insertRecords.
-     */
-    public static Queue_Sch_Wrapper execute(Context context) {
-        Queue_Sch_InsertRecordsRequest request = buildRequest(context);
-        Test.startTest();
-        Queue_Sch_Wrapper result = Queue_Sch_RecordHelper.insertRecords(request);
-        Test.stopTest();
-        return result;
-    }
-
-    /**
-     * @description Executes insertRecords and returns an empty wrapper when the scenario intentionally errors.
-     * @param context Request context used to build the Apex request.
-     * @return Wrapper returned by insertRecords, or an empty wrapper if the request throws.
-     */
-    public static Queue_Sch_Wrapper executeSafely(Context context) {
-        Queue_Sch_Wrapper result;
-        Test.startTest();
-        try {
-            result = Queue_Sch_RecordHelper.insertRecords(buildRequest(context));
-        } catch (Exception e) {
-            result = new Queue_Sch_Wrapper();
-        }
-        Test.stopTest();
-        return result;
-    }
-
-    private static Queue_Sch_InsertRecordsRequest buildRequest(Context context) {
+    public static Queue_Sch_InsertRecordsRequest newWalkIn(String email, DateTime startTime) {
         Queue_Sch_InsertRecordsRequest request = new Queue_Sch_InsertRecordsRequest();
-        request.fname = context.firstName;
-        request.lname = context.lastName;
-        request.email = context.email;
-        request.phone = context.phone;
-        request.location = context.locationId;
-        request.service = context.serviceId;
-        request.event = null;
-        request.queueId = context.queueId;
-        request.selSlotST = context.slotStart;
-        request.selSlotET = context.slotEnd;
-        request.serviceId = context.serviceId;
-        request.res = '';
+        request.fname = 'Walk';
+        request.lname = 'In';
+        request.email = email;
+        request.phone = '5550100';
+        request.location = getLocationId();
+        request.service = getServiceId();
+        request.serviceId = request.service;
+        request.res = UserInfo.getUserId();
+        request.selSlotST = startTime;
+        request.selSlotET = startTime.addMinutes(30);
+        return request;
+    }
+
+    /**
+     * @description Builds a booking for a registration that is already listed, at the test location and service.
+     * @param registrationId Id of the registration.
+     * @param startTime Time picked on the screen.
+     * @return Request as the screen sends it.
+     */
+    public static Queue_Sch_UpdateExistRecordsRequest newBooking(Id registrationId, DateTime startTime) {
+        Queue_Sch_UpdateExistRecordsRequest request = new Queue_Sch_UpdateExistRecordsRequest();
+        request.qId = registrationId;
+        request.fname = 'Updated';
+        request.lname = 'Customer';
+        request.email = 'updated@test.com';
+        request.phone = '9999999999';
+        request.location = getLocationId();
+        request.service = getServiceId();
+        request.selSlotST = startTime;
         return request;
     }
 }

@@ -1,41 +1,23 @@
 /**
- * @description Select-option model used by the scheduler picklists.
+ * @description One entry of a picklist on the Queue Expert screen, such as an appointment category.
  */
 public with sharing class QueueExpertSelectOptions {
     /**
-     * Display label shown to the user.
+     * @description Text shown to the user.
      */
     @AuraEnabled public String label { get; set; }
     /**
-     * Backing value submitted by the client.
+     * @description Value sent back to the server.
      */
     @AuraEnabled public String value { get; set; }
-    /**
-     * Indicates whether the option is preselected.
-     */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    @AuraEnabled public Boolean selected { get; set; }
 
     /**
-     * Creates an unselected option entry.
-     * @param lab Label shown to the user.
-     * @param val Stored option value.
+     * @description Creates an entry.
+     * @param lab Text shown to the user.
+     * @param val Value sent back to the server.
      */
     public QueueExpertSelectOptions(String lab, String val) {
         label = lab;
         value = val;
-    }
-
-    /**
-     * Creates an option entry with an explicit selected state.
-     * @param lab Label shown to the user.
-     * @param val Stored option value.
-     * @param sel Whether the option is selected.
-     */
-    @SuppressWarnings('PMD.AvoidBooleanMethodParameters')
-    public QueueExpertSelectOptions(String lab, String val, Boolean sel) {
-        label = lab;
-        value = val;
-        selected = sel;
     }
 }

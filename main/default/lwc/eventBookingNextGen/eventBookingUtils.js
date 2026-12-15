@@ -3,10 +3,19 @@
  * scoped locally inside the unified eventBookingNextGen component bundle.
  */
 
-import { getEventBadgeStyle, getEventBadgeTheme, getNameInitials, normalizeWeekDays } from 'c/schedulerUtilsSch';
+import { getEventBadgeStyle, getEventBadgeTheme, getNameInitials, normalizeWeekDays, runOrRecover } from 'c/schedulerUtilsSch';
 import { createQrDataUrl } from 'c/qrCodeSch';
 
-export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, saveRecord, startTimer } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, runOrRecover, saveRecord, startTimer } from 'c/schedulerUtilsSch';
+
+/**
+ * Converts a contact row returned by Apex (EventBooking_Sch.RecordWrp) to the shape used by the screen.
+ * @param {object} row Row with id, name, email, phone and family.
+ * @returns {object} Row with Id, Name, Email, Phone and Family.
+ */
+export function toContactRow(row) {
+    return { Id: row.id, Name: row.name, Email: row.email, Phone: row.phone, Family: row.family };
+}
 
 export function getEventInitials(name) {
     return getNameInitials(name, 'EV');
@@ -88,15 +97,15 @@ export function formatCurrency(amount, currencyCode = 'USD') {
     if (!val) {
         return 'Free';
     }
-    try {
-        return new Intl.NumberFormat(undefined, {
-            style: 'currency',
-            currency: currencyCode || 'USD',
-            minimumFractionDigits: val % 1 === 0 ? 0 : 2
-        }).format(val);
-    } catch {
-        return `$${val.toFixed(2)}`;
-    }
+    return runOrRecover(
+        () =>
+            new Intl.NumberFormat(undefined, {
+                style: 'currency',
+                currency: currencyCode || 'USD',
+                minimumFractionDigits: val % 1 === 0 ? 0 : 2
+            }).format(val),
+        () => `$${val.toFixed(2)}`
+    );
 }
 
 export function formatLocationAddress(loc) {
@@ -133,7 +142,7 @@ export function buildCalendarMonth(events, year, month) {
         const dayShort = dayName.slice(0, 3).toLowerCase();
 
         const dayEvents = (events || []).filter((item) => {
-            const evt = item.EVT || item;
+            const evt = item.evt || item;
             if (!evt || !evt.Start_Date__c || !evt.End_Date__c) {
                 return false;
             }
@@ -155,7 +164,7 @@ export function buildCalendarMonth(events, year, month) {
             dayNumber: cellDate.getDate(),
             cellClass: `cal-cell${cellDate.getMonth() !== month ? ' outside' : ''}${cellIso === todayIso ? ' today' : ''}`,
             events: dayEvents.slice(0, 3).map((item) => {
-                const evt = item.EVT || item;
+                const evt = item.evt || item;
                 return {
                     id: evt.Id,
                     name: evt.Name,
@@ -177,10 +186,11 @@ export function parseSeatingLayout(layoutJson, bookedSeats = [], selectedSeats =
     if (!layoutJson) {
         return { rows: [], hasSeats: false, totalSeats: 0, openSeats: 0 };
     }
-    let parsed;
-    try {
-        parsed = typeof layoutJson === 'string' ? JSON.parse(layoutJson) : layoutJson;
-    } catch {
+    const parsed = runOrRecover(
+        () => (typeof layoutJson === 'string' ? JSON.parse(layoutJson) : layoutJson),
+        () => null
+    );
+    if (!parsed) {
         return { rows: [], hasSeats: false, totalSeats: 0, openSeats: 0 };
     }
 
@@ -322,4 +332,14 @@ export function triggerTextDownload(filename, content, mimeType = 'text/plain;ch
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+}
+
+// ClientRegistration returns a client with camelCase parts (contact, account, day, month, year).
+// The intake form keeps the record names it shows (Contact, Account, Day, Month, Year).
+export function toFormClient(client) {
+    if (!client) {
+        return {};
+    }
+    const { contact, account, day, month, year, ...rest } = client;
+    return { ...rest, Contact: contact || {}, Account: account || {}, Day: day || '', Month: month || '', Year: year || '' };
 }

@@ -147,14 +147,37 @@ async loadAttendance() {
     this.isDirty = false;
     this.rows = [];
     this.sessionException = null;
-    try {
-        const [regs, attendance, exc] = await Promise.all([
-            getRegistrations({ eventId: this.selectedEventId, attendanceDate: this.selectedDate }),
-            getAttendanceForDate({ eventId: this.selectedEventId, attendanceDate: this.selectedDate }),
-            getSessionException({ eventId: this.selectedEventId, attendanceDate: this.selectedDate })
-        ]);
-        this.sessionException = exc;
-        /*const attMap = {};
+    await this.fetchAttendance().catch(() => this.showToast('Failed to load data', 'error'));
+    this.isLoading = false;
+}
+
+async fetchAttendance() {
+    const [regs, attendance, exc] = await Promise.all([
+        getRegistrations({ eventId: this.selectedEventId, attendanceDate: this.selectedDate }),
+        getAttendanceForDate({ eventId: this.selectedEventId, attendanceDate: this.selectedDate }),
+        getSessionException({ eventId: this.selectedEventId, attendanceDate: this.selectedDate })
+    ]);
+    this.sessionException = exc;
+    /*const attMap = {};
+    attendance.forEach(a => { attMap[a.Registration__c] = a.Status__c; });
+    this.rows = regs.map(r => this.enrichRow({
+        regId: r.Id,
+        fullName: r.Customer_Name__c || r.Name || 'Unknown',
+        email: r.Customer_Email__c || '',
+        status: attMap[r.Id] || null,
+        isDirty: false,
+        RegNumber: r.Name
+    }));*/
+     const noClassToday =
+exc && (
+    exc.exceptionType === 'Cancelled' ||
+    (exc.exceptionType === 'Rescheduled' && this._datesMatch(exc.originalDate, this.selectedDate))
+);
+
+    if (noClassToday) {
+        this.rows = [];
+    } else {
+        const attMap = {};
         attendance.forEach(a => { attMap[a.Registration__c] = a.Status__c; });
         this.rows = regs.map(r => this.enrichRow({
             regId: r.Id,
@@ -163,59 +186,35 @@ async loadAttendance() {
             status: attMap[r.Id] || null,
             isDirty: false,
             RegNumber: r.Name
-        }));*/
-         const noClassToday =
-    exc && (
-        exc.ExceptionType === 'Cancelled' ||
-        (exc.ExceptionType === 'Rescheduled' && this._datesMatch(exc.OriginalDate, this.selectedDate))
-    );
-
-        if (noClassToday) {
-            this.rows = [];
-        } else {
-            const attMap = {};
-            attendance.forEach(a => { attMap[a.Registration__c] = a.Status__c; });
-            this.rows = regs.map(r => this.enrichRow({
-                regId: r.Id,
-                fullName: r.Customer_Name__c || r.Name || 'Unknown',
-                email: r.Customer_Email__c || '',
-                status: attMap[r.Id] || null,
-                isDirty: false,
-                RegNumber: r.Name
-            }));
-        }
-        this.snapshot = JSON.parse(JSON.stringify(this.rows));
-    } catch {
-        this.showToast('Failed to load data', 'error');
-    } finally {
-        this.isLoading = false;
+        }));
     }
+    this.snapshot = JSON.parse(JSON.stringify(this.rows));
 }
 
 get sessionBannerText() {
     if (!this.sessionException) return '';
-    const t = this.sessionException.ExceptionType;
-    const orig = this._toDisplayDate(this.sessionException.OriginalDate);
-    const moved = this._toDisplayDate(this.sessionException.NewDate);
+    const t = this.sessionException.exceptionType;
+    const orig = this._toDisplayDate(this.sessionException.originalDate);
+    const moved = this._toDisplayDate(this.sessionException.newDate);
 
     if (t === 'Cancelled') {
-        return `This class is cancelled on ${orig}${this.sessionException.Reason ? ' — ' + this.sessionException.Reason : ''}.`;
+        return `This class is cancelled on ${orig}${this.sessionException.reason ? ' — ' + this.sessionException.reason : ''}.`;
     }
-   if (t === 'Rescheduled' && this._datesMatch(this.sessionException.OriginalDate, this.selectedDate)) {
+   if (t === 'Rescheduled' && this._datesMatch(this.sessionException.originalDate, this.selectedDate)) {
     return `This class was moved to ${moved}. No session on this date.`;
 }
-if (t === 'Rescheduled' && this._datesMatch(this.sessionException.NewDate, this.selectedDate)) {
+if (t === 'Rescheduled' && this._datesMatch(this.sessionException.newDate, this.selectedDate)) {
     return `This session was moved here from ${orig}.`;
 }
     if (t === 'Added') {
-        return `Extra session added on ${moved}${this.sessionException.Reason ? ' — ' + this.sessionException.Reason : ''}.`;
+        return `Extra session added on ${moved}${this.sessionException.reason ? ' — ' + this.sessionException.reason : ''}.`;
     }
     return '';
 }
 
 get sessionBannerClass() {
     if (!this.sessionException) return '';
-    const t = this.sessionException.ExceptionType;
+    const t = this.sessionException.exceptionType;
     if (t === 'Cancelled') return 'session-banner sb-cancelled';
     if (t === 'Added') return 'session-banner sb-added';
     return 'session-banner sb-rescheduled';
@@ -319,76 +318,75 @@ nextWeek() {
 async _loadDashboard() {
     if (!this.selectedEventId || !this.dashWeekStart) return;
     this.isDashboardLoading = true;
-    try {
-        const weekStartStr = this._toISODate(this.dashWeekStart);
-        const summary = await getWeeklyAttendanceSummary({
-            eventId: this.selectedEventId,
-            weekStart: weekStartStr
-        });
+    await this._fetchDashboard().catch(() => this.showToast('Failed to load dashboard', 'error'));
+    this.isDashboardLoading = false;
+}
 
-        const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-        const totals = { present: 0, late: 0, absent: 0, unmarked: 0 };
-        const today = this._toISODate(new Date());
+async _fetchDashboard() {
+    const weekStartStr = this._toISODate(this.dashWeekStart);
+    const summary = await getWeeklyAttendanceSummary({
+        eventId: this.selectedEventId,
+        weekStart: weekStartStr
+    });
 
-        this.dashboardDays = DAY_NAMES.map((name, i) => {
-    // Use UTC methods to avoid timezone shift when building date strings
-    const base = new Date(this.dashWeekStart);
-    const d = new Date(Date.UTC(
-        base.getFullYear(),
-        base.getMonth(),
-        base.getDate() + i
-    ));
-    const key = this._toISODate(d);
-            const counts = summary[key] || null;
+    const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    const totals = { present: 0, late: 0, absent: 0, unmarked: 0 };
+    const today = this._toISODate(new Date());
 
-            if (counts) {
-                totals.present  += counts.Present  || 0;
-                totals.late     += counts.Late     || 0;
-                totals.absent   += counts.Absent   || 0;
-                totals.unmarked += counts.Unmarked || 0;
-            }
+    this.dashboardDays = DAY_NAMES.map((name, i) => {
+// Use UTC methods to avoid timezone shift when building date strings
+const base = new Date(this.dashWeekStart);
+const d = new Date(Date.UTC(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + i
+));
+const key = this._toISODate(d);
+        const counts = summary[key] || null;
 
-            const total = counts
-                ? (counts.Present + counts.Late + counts.Absent + counts.Unmarked)
-                : 0;
+        if (counts) {
+            totals.present  += counts.Present  || 0;
+            totals.late     += counts.Late     || 0;
+            totals.absent   += counts.Absent   || 0;
+            totals.unmarked += counts.Unmarked || 0;
+        }
 
-            //const pct = (n) => total ? `${Math.round((n / total) * 100)}%` : '0%';
-            // In the dashboardDays map inside _loadDashboard(), replace the pct lines:
+        const total = counts
+            ? (counts.Present + counts.Late + counts.Absent + counts.Unmarked)
+            : 0;
+
+        //const pct = (n) => total ? `${Math.round((n / total) * 100)}%` : '0%';
+        // In the dashboardDays map inside _loadDashboard(), replace the pct lines:
 const pct = (n) => total ? `width:${Math.round((n / total) * 100)}%` : 'width:0%';
 
-            return {
-                dateKey:      key,
-                dayName:      name,
-                dateLabel:    d.getDate() + ' ' + d.toLocaleString('default', { month: 'short' }),
-                hasData:      !!counts && total > 0,
-                present:      counts?.Present  || 0,
-                late:         counts?.Late     || 0,
-                absent:       counts?.Absent   || 0,
-                unmarked:     counts?.Unmarked || 0,
-                total,
-                presentStyle: pct(counts?.Present  || 0),
-                lateStyle:    pct(counts?.Late     || 0),
-                absentStyle:  pct(counts?.Absent   || 0),
-                unmarkedStyle:pct(counts?.Unmarked || 0),
-                attendanceRate: total
-                    ? Math.round((((counts?.Present || 0) + (counts?.Late || 0)) / total) * 100)
-                    : 0,
-                colClass: `dash-day${key === today ? ' dash-today' : ''}`
-            };
-        });
+        return {
+            dateKey:      key,
+            dayName:      name,
+            dateLabel:    d.getDate() + ' ' + d.toLocaleString('default', { month: 'short' }),
+            hasData:      !!counts && total > 0,
+            present:      counts?.Present  || 0,
+            late:         counts?.Late     || 0,
+            absent:       counts?.Absent   || 0,
+            unmarked:     counts?.Unmarked || 0,
+            total,
+            presentStyle: pct(counts?.Present  || 0),
+            lateStyle:    pct(counts?.Late     || 0),
+            absentStyle:  pct(counts?.Absent   || 0),
+            unmarkedStyle:pct(counts?.Unmarked || 0),
+            attendanceRate: total
+                ? Math.round((((counts?.Present || 0) + (counts?.Late || 0)) / total) * 100)
+                : 0,
+            colClass: `dash-day${key === today ? ' dash-today' : ''}`
+        };
+    });
 
-        const totalMarked = totals.present + totals.late + totals.absent + totals.unmarked;
+    const totalMarked = totals.present + totals.late + totals.absent + totals.unmarked;
 this.weekTotals = {
-    ...totals,
-    attendanceRate: totalMarked
-        ? Math.round(((totals.present + totals.late) / totalMarked) * 100)
-        : 0
+...totals,
+attendanceRate: totalMarked
+    ? Math.round(((totals.present + totals.late) / totalMarked) * 100)
+    : 0
 };
-    } catch {
-        this.showToast('Failed to load dashboard', 'error');
-    } finally {
-        this.isDashboardLoading = false;
-    }
 }
 
 // ── Utility helpers ──────────────────────────────────────────────────────────
@@ -521,17 +519,15 @@ async _loadExportData() {
     if (!this.selectedEventId || !this.exportStartDate || !this.exportEndDate) return;
     this.isExportLoading = true;
     this.exportData = [];
-    try {
-        this.exportData = await getAttendanceForDateRange({
-            eventId:   this.selectedEventId,
-            startDate: this.exportStartDate,
-            endDate:   this.exportEndDate
-        });
-    } catch {
+    this.exportData = await getAttendanceForDateRange({
+        eventId:   this.selectedEventId,
+        startDate: this.exportStartDate,
+        endDate:   this.exportEndDate
+    }).catch(() => {
         this.showToast('Failed to load export data', 'error');
-    } finally {
-        this.isExportLoading = false;
-    }
+        return [];
+    });
+    this.isExportLoading = false;
 }
 
 downloadCSV() {
@@ -734,17 +730,13 @@ async handleRescheduleDateChange(event) {
     if (!this.rescheduleNewDate || !this.selectedEventId) return;
 
     this.isCheckingDate = true;
-    try {
-        const available = await checkDateAvailability({
-            eventId: this.selectedEventId,
-            onDate: this.rescheduleNewDate
-        });
-        this.rescheduleDateConflict = !available;
-    } catch {
-        // fail open — the server checks the date again when the class is moved
-    } finally {
-        this.isCheckingDate = false;
-    }
+    // Fail open: the server checks the date again when the class is moved.
+    const available = await checkDateAvailability({
+        eventId: this.selectedEventId,
+        onDate: this.rescheduleNewDate
+    }).catch(() => true);
+    this.rescheduleDateConflict = !available;
+    this.isCheckingDate = false;
 }
 
 get rescheduleDisabled() {
@@ -769,10 +761,13 @@ async confirmReschedule() {
     try {
         
         await rescheduleSession({
-            eventId:  this.selectedEventId,
-            fromDate: this.selectedDate,
-            toDate:   this.rescheduleNewDate,
-            reason:   'Rescheduled'
+            change: {
+                sobjectType: 'Session_Exception__c',
+                Event__c: this.selectedEventId,
+                Original_Date__c: this.selectedDate,
+                New_Date__c: this.rescheduleNewDate,
+                Reason__c: 'Rescheduled'
+            }
         });
         this.showToast(`Class moved from ${this._toDisplayDate(this.selectedDate)} to ${this._toDisplayDate(this.rescheduleNewDate)}.`, 'success');
         this.showRescheduleModal = false;

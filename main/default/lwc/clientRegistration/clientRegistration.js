@@ -31,6 +31,19 @@ const emptyClient = () => ({
     hasSignedConsent: false
 });
 
+// The server returns a client with camelCase parts (contact, account, day, month, year).
+// This form keeps the record names it shows (Contact, Account, Day, Month, Year).
+const toFormClient = (client) => {
+    if (!client) {
+        return {};
+    }
+    const { contact, account, day, month, year, ...rest } = client;
+    return { ...rest, Contact: contact || {}, Account: account || {}, Day: day || '', Month: month || '', Year: year || '' };
+};
+
+// A search result as the list shows it.
+const toSearchRow = (row) => ({ Id: row.id, Name: row.name, Email: row.email, Phone: row.phone });
+
 let childKeyCounter = 0;
 const emptyChildWrapper = () => ({
     key: `child-${++childKeyCounter}-${Date.now()}`,
@@ -119,13 +132,13 @@ handleConsentToggle(event) {
         this.isLoading = true;
         getAllInitDetails()
             .then((result) => {
-                this.relationshipOptions = (result.Relationships || []).map((o) => ({
+                this.relationshipOptions = (result.relationships || []).map((o) => ({
                     label: o.label,
                     value: o.value
                 }));
-                this.dayOptions = (result.Days || []).map((o) => ({ label: o.label, value: o.value }));
-                this.monthOptions = (result.Months || []).map((o) => ({ label: o.label, value: o.value }));
-                this.yearOptions = (result.Years || []).map((o) => ({ label: o.label, value: o.value }));
+                this.dayOptions = (result.days || []).map((o) => ({ label: o.label, value: o.value }));
+                this.monthOptions = (result.months || []).map((o) => ({ label: o.label, value: o.value }));
+                this.yearOptions = (result.years || []).map((o) => ({ label: o.label, value: o.value }));
             })
             .catch((error) => this.handleError(error))
             .finally(() => {
@@ -159,10 +172,9 @@ handleConsentToggle(event) {
             this.pShowSearchPanel = false;
             return;
         }
-        getSearchRecordEO({ searchString: this.pSearchString, isChild: false, family: '' })
+        getSearchRecordEO({ searchString: this.pSearchString })
             .then((result) => {
-                //this.searchResults = (result || []).map((r) => ({ ...r, initials: initialsFromName(r.Name) }));
-                this.searchResults = (result || []).map((r, i) => ({
+                this.searchResults = (result || []).map(toSearchRow).map((r, i) => ({
     ...r,
     initials: initialsFromName(r.Name),
     rowKey: r.recId || `${r.Id}-${i}`
@@ -208,19 +220,20 @@ handleConsentToggle(event) {
             conId: this.parentContactId
         })
             .then((result) => {
-                this.parentClient = { ...emptyClient(), ...result.ParentClient };
+                const loaded = toFormClient(result.parentClient);
+                this.parentClient = { ...emptyClient(), ...loaded };
 
-                const rt = result.ParentClient?.Contact?.RecordType?.DeveloperName;
+                const rt = loaded.Contact?.RecordType?.DeveloperName;
                 if (rt === 'Business' || rt === 'Organization') {
                     this.parentClient.isOrganization = true;
                 }
-                this.consentAccepted = !!result.ParentClient?.hasSignedConsent;
+                this.consentAccepted = !!loaded.hasSignedConsent;
 
 
-                this.pSearchString = result.ParentClient?.Contact?.Name || this.pSearchString;
+                this.pSearchString = loaded.Contact?.Name || this.pSearchString;
                 this.conRelId = '';
 
-                const childContacts = result.ChildContacts || [];
+                const childContacts = result.childContacts || [];
 this.childClients = childContacts.map((con) => {
     const wrapper = emptyChildWrapper();
     wrapper.contactId = con.Id;
@@ -268,12 +281,9 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
             return;
         }
 
-        const isChild = !this.childClients[index].data.Contact.Is_Adult__c;
-
-        getSearchRecordEO({ searchString, isChild, family: '' })
+        getSearchRecordEO({ searchString })
             .then((result) => {
-                //this.searchResults = (result || []).map((r) => ({ ...r, initials: initialsFromName(r.Name) }));
-                this.searchResults = (result || []).map((r, i) => ({
+                this.searchResults = (result || []).map(toSearchRow).map((r, i) => ({
     ...r,
     initials: initialsFromName(r.Name),
     rowKey: r.recId || `${r.Id}-${i}`
@@ -317,7 +327,7 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
             conId: child.contactId
         })
             .then((result) => {
-                const data = { ...emptyClient(), ...result.ParentClient };
+                const data = { ...emptyClient(), ...toFormClient(result.parentClient) };
 
                 this.childClients = this.childClients.map((c, i) =>
                     i === childIndex ? { ...c, data} : c
@@ -414,7 +424,7 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
 
     /* ---------------- SAVE ---------------- */
     // SaveRecordsEO now accepts a List<String> of JSON-serialized child
-    // clients (ChildClientsJson), so every row in childClients is sent and
+    // clients (request.childClients), so every row in childClients is sent and
     // persisted server-side, each linked to the parent via ReportsToId.
 
     handleSave() {
@@ -449,10 +459,12 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
     persistRecords(closeAfter) {
         const childClientsJson = this.childClients.map((c) => JSON.stringify(c.data));
         return SaveRecordsEO({
-            parentClient: JSON.stringify(this.parentClient),
-            childClientsJson: childClientsJson,
-            consentGiven: this.requireConsent ? this.consentAccepted : false,
-            consentMessage: this.consentMessage
+            request: {
+                parentClient: JSON.stringify(this.parentClient),
+                childClients: childClientsJson,
+                consentGiven: this.requireConsent ? this.consentAccepted : false,
+                consentMessage: this.consentMessage
+            }
         })
             .then((result) => {
                 if (result.errMsg) {
@@ -460,14 +472,15 @@ this.childClients.forEach((_, idx) => this.loadChildContactDetails(idx));
                     this.showToast('Error', result.errMsg, 'error');
                     return;
                 }
-                this.parentClient = { ...emptyClient(), ...result.ParentClient };
-                this.parentContactId = result.ParentClient.Contact.Id;
-                this.pSearchString = `${result.ParentClient.Contact.FirstName} ${result.ParentClient.Contact.LastName}`;
+                const saved = toFormClient(result.parentClient);
+                this.parentClient = { ...emptyClient(), ...saved };
+                this.parentContactId = saved.Contact.Id;
+                this.pSearchString = `${saved.Contact.FirstName} ${saved.Contact.LastName}`;
 
-                // Re-hydrate childClients from the server's ChildClients response
+                // Re-hydrate childClients from the saved family members
                 // so newly-created child Ids (and ReportsToId) are reflected
                 // in the UI without requiring a full reload.
-                const savedChildren = result.ChildClients || [];
+                const savedChildren = (result.childClients || []).map(toFormClient);
                 this.childClients = savedChildren.map((data) => {
                     const wrapper = emptyChildWrapper();
                     wrapper.data = { ...emptyClient(), ...data };

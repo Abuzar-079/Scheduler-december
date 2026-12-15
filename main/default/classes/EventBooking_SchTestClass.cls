@@ -1,904 +1,334 @@
-// Size metrics are accepted for this test class: every test method adds to them. No security rule is suppressed.
-@SuppressWarnings('PMD.CyclomaticComplexity')
 @IsTest
 public class EventBooking_SchTestClass {
 
+    private static final String ALL_WEEK_DAYS = 'Mon;Tue;Wed;Thu;Fri;Sat;Sun';
+
     @TestSetup
     static void makeData() {
+        SchedulerStaffTestData.createAdmin();
         EventBooking_SchTestDataFactory.createBaseData();
     }
 
     @IsTest
-    static void testFetchEventList() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id, Name, Event_Location__c FROM Event__c WITH USER_MODE LIMIT 1];
+    static void shouldListBookableEventsAndApplyFilters() {
+        Event__c evt = [SELECT Id, Name, Event_Location__c FROM Event__c WITH USER_MODE LIMIT 1];
 
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch.EventsWrapper result = EventBooking_Sch.fetchEventList(evt.Name, evt.Event_Location__c, 'Event');
+            EventBooking_Sch.EventsWrapper matching = EventBooking_Sch.fetchEventList('Test', evt.Event_Location__c, 'Event');
+            EventBooking_Sch.EventsWrapper unfiltered = EventBooking_Sch.fetchEventList(null, null, null);
+            EventBooking_Sch.EventsWrapper otherType = EventBooking_Sch.fetchEventList(null, null, 'Not A Type');
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assert(result.EvtList.size() > 0, 'Should have at least one event');
+            Assert.areEqual(1, matching.evtList.size(), 'The event should match its name, location and type');
+            Assert.areEqual(evt.Id, matching.evtList[0].evt.Id, 'The matching event should be returned');
+            Assert.areEqual(new List<String>{ 'Mon', 'Tue', 'Wed' }, matching.evtList[0].evtWeekDays, 'The week days should be listed');
+            Assert.areEqual(1, unfiltered.evtList.size(), 'Without filters every bookable event should be returned');
+            Assert.areEqual(0, otherType.evtList.size(), 'An event of another type should not be returned');
+            Integer grouped = matching.todaysEvents + matching.thisWeeksEvents + matching.nextWeeksEvents + matching.futureEvents;
+            Assert.isTrue(grouped >= 1, 'The event should be placed in at least one week group');
         }
     }
 
     @IsTest
-    static void testFetchEventListWithNullParameters() {
-        System.runAs(testUser()) {
+    static void shouldLoadEventDetails() {
+        Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+        Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
+        Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch.EventsWrapper result = EventBooking_Sch.fetchEventList(null, null, null);
+            EventDetailService.EventDetails withZone = EventBooking_Sch.getEventDetail(evt.Id, zone.Id, loc.Id);
+            EventDetailService.EventDetails withoutZone = EventBooking_Sch.getEventDetail(evt.Id, '', '');
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Result should not be null');
+            Assert.areEqual(1, withZone.agendaList.size(), 'The agenda item of the zone should be returned');
+            Assert.areEqual(1, withZone.speakerList.size(), 'The active speaker should be returned');
+            Assert.areEqual(1, withZone.sponsorshipList.size(), 'The active sponsorship should be returned');
+            Assert.areEqual(loc.Id, withZone.location.Id, 'The location should be returned');
+            Assert.areEqual(0, withZone.faqList.size(), 'The event has no questions');
+            Assert.areEqual(1, withoutZone.speakerList.size(), 'Without a zone all speakers should be returned');
+            Assert.isNull(withoutZone.location, 'No location is loaded without a location Id');
         }
     }
 
     @IsTest
-    static void testGetEventDetail() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
+    static void shouldReturnNoDetailsForUnknownEvent() {
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.getEventDetail(evt.Id, zone.Id, loc.Id);
+            EventDetailService.EventDetails details = EventBooking_Sch.getEventDetail('invalidId', null, null);
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assertNotEquals(null, result.agendaList, 'Agenda list should not be null');
-            System.assertNotEquals(null, result.speakerList, 'Speaker list should not be null');
+            Assert.areEqual(0, details.agendaList.size(), 'An unknown event has no agenda');
+            Assert.areEqual(0, details.speakerList.size(), 'An unknown event has no speakers');
+            Assert.areEqual(0, details.sponsorshipList.size(), 'An unknown event has no sponsors');
+            Assert.areEqual(0, details.faqList.size(), 'An unknown event has no questions');
         }
     }
 
     @IsTest
-    static void testGetEventDetailWithNullZone() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
+    static void shouldBuildZoneCalendar() {
+        Event__c evt = newOpenEvent('Zone Calendar Event');
+        Event_Zone__c zone = new Event_Zone__c(
+            Name = 'Morning',
+            Event__c = evt.Id,
+            Status__c = 'Active',
+            Maximum_Registrations__c = 10,
+            Start_Date__c = evt.Start_Date__c,
+            End_Date__c = evt.End_Date__c,
+            Registration_Start_Date__c = evt.Registration_Start_Date__c,
+            Registration_End_Date__c = evt.Registration_End_Date__c,
+            Allow_Waiting_List__c = true
+        );
+        insert as user zone;
+        Registration_SCH__c reg = newRegistration(evt.Id, 'zone.booker@test.com');
+        reg.Event_Zone__c = zone.Id;
+        insert as user reg;
 
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.getEventDetail(evt.Id, null, loc.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetAllDaysCon() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
             EventBooking_Sch.Container result = EventBooking_Sch.getAllDaysCon(evt.Id, reg.Id);
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Container should not be null');
-            System.assertNotEquals(null, result.Event, 'Event should not be null');
+            Assert.areEqual(evt.Id, result.event.Id, 'The event should be returned');
+            Assert.areEqual(reg.Id, result.registration.Id, 'The registration being changed should be returned');
+            Assert.areEqual(2, result.dateColumnList.size(), 'Both days of the zone should be bookable');
+            for (EventBooking_Sch.DateColumn day : result.dateColumnList) {
+                Assert.areEqual(zone.Id, day.zone.Id, 'Each day should belong to the zone');
+                Assert.areEqual(1, day.bookedQuantity, 'The timed registration of the zone should count on each day');
+                Assert.areEqual('No', day.isBlank, 'Each day should have slots');
+            }
+            Assert.areEqual(evt.Start_Date__c.date().addDays(1), result.dateColumnList[1].availableDate, 'The second day should follow the first');
         }
     }
 
     @IsTest
-    static void testGetAllDaysConWithNullReg() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+    static void shouldBuildEventCalendarWithoutZones() {
+        Event__c evt = newOpenEvent('Plain Calendar Event');
+        Registration_SCH__c reg = newRegistration(evt.Id, 'day.booker@test.com');
+        reg.Registration_Time__c = evt.Start_Date__c;
+        reg.End_Time__c = evt.Start_Date__c.addHours(1);
+        insert as user reg;
+        Decimal capacity = [SELECT Available_Registrations__c FROM Event__c WHERE Id = :evt.Id WITH USER_MODE].Available_Registrations__c;
 
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
             EventBooking_Sch.Container result = EventBooking_Sch.getAllDaysCon(evt.Id, '');
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Container should not be null');
+            Assert.areEqual(2, result.dateColumnList.size(), 'Both days of the event should be bookable');
+            Assert.areEqual(1, result.dateColumnList[0].bookedQuantity, 'The registration covers the first day');
+            Assert.areEqual(0, result.dateColumnList[1].bookedQuantity, 'The registration does not cover the second day');
+            Assert.isNull(result.dateColumnList[0].zone, 'Days of an event without zones have no zone');
+            Integer expected = capacity > 0 ? Integer.valueOf(capacity) : 0;
+            Assert.areEqual(expected, result.dateColumnList[0].availableQuantity, 'The free places of the event should be shown');
+            Assert.areEqual('', result.errMsg, 'No message is needed when days are available');
         }
     }
 
     @IsTest
-    static void testGetFitlerTypes() {
-        System.runAs(testUser()) {
+    static void shouldExplainWhenNoDayIsBookable() {
+        Event__c evt = newOpenEvent('Closed Calendar Event');
+        evt.Registration_End_Date__c = System.now().addDays(-1);
+        update as user evt;
+
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            List<EventBooking_Sch.SelectOption> result = EventBooking_Sch.getFitlerTypes();
+            EventBooking_Sch.Container result = EventBooking_Sch.getAllDaysCon(evt.Id, null);
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assert(result.size() > 0, 'Should have at least one type option');
+            Assert.areEqual(0, result.dateColumnList.size(), 'A closed registration window has no bookable day');
+            Assert.areEqual('Sorry slots not available for registration', result.errMsg, 'The user should be told why');
         }
     }
 
     @IsTest
-    static void testGetEventTypes() {
-        System.runAs(testUser()) {
+    static void shouldFindContactsAndFamily() {
+        Contact parentCon = new Contact(FirstName = 'Parent', LastName = 'Person', Email = 'parentcon@test.com', Phone = '5550001');
+        insert as user parentCon;
+        insert as user new Contact(FirstName = 'Child', LastName = 'Person', Email = 'childcon@test.com', ReportsToId = parentCon.Id);
+
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            List<String> result = EventBooking_Sch.getEventTypes();
+            List<EventBooking_Sch.RecordWrp> found = EventBooking_Sch.getSearchRecords('Test Contact');
+            List<EventBooking_Sch.RecordWrp> family = EventBooking_Sch.getParentAndChildContacts(parentCon.Id);
+            List<EventBooking_Sch.RecordWrp> none = EventBooking_Sch.getParentAndChildContacts('');
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Result should not be null');
+            Assert.areEqual(1, found.size(), 'The contact should be found by name');
+            Assert.areEqual('1234567890', found[0].phone, 'The mobile phone should be returned');
+            Assert.areEqual(2, family.size(), 'The parent and the child should be returned');
+            Assert.areEqual('Parent Contact', family[0].family, 'The parent should come first');
+            Assert.areEqual('5550001', family[0].phone, 'The phone is used when there is no mobile phone');
+            Assert.areEqual('Reports To: Parent Person', family[1].family, 'The child should name its parent');
+            Assert.isTrue(none.isEmpty(), 'A blank Id should return nothing');
         }
     }
 
     @IsTest
-    static void testGetLocations() {
-        System.runAs(testUser()) {
+    static void shouldCreateBookingWithAdditionalAttendee() {
+        Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+        EventBooking_Sch.BookingGroup bookingGroup = new EventBooking_Sch.BookingGroup();
+        bookingGroup.parent = newRegistration(evt.Id, 'parent.booker@test.com');
+        bookingGroup.children = new List<Registration_SCH__c>{ newRegistration(evt.Id, 'child.booker@test.com') };
+
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            List<EventBooking_Sch.SelectOption> result = EventBooking_Sch.getLocations();
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetEvents() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.getEvents();
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assertNotEquals(null, result.EventList, 'Event list should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetEvent() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Event__c result = EventBooking_Sch.getEvent(evt.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Event should not be null');
-            System.assertEquals(evt.Id, result.Id, 'Event ID should match');
-        }
-    }
-
-    @IsTest
-    static void testGetWEAEvent() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Event__c result = EventBooking_Sch.getWEAEvent(evt.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Event should not be null');
-            System.assertEquals(evt.Id, result.Id, 'Event ID should match');
-        }
-    }
-
-    @IsTest
-    static void testGetAllocations() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.getAllocations(evt.Id);
-            Test.stopTest();
-
-            // Result may be null if no allocations exist
-            System.assert(result == null || result.allocationList != null, 'Result should be null or have allocation list');
-        }
-    }
-
-    @IsTest
-    static void testFetchTypes() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<String> result = EventBooking_Sch.fetchTypes();
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetRegDetails() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Registration_SCH__c result = EventBooking_Sch.getRegDetails(reg.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Registration should not be null');
-            System.assertEquals(reg.Id, result.Id, 'Registration ID should match');
-        }
-    }
-
-    @IsTest
-    static void testCheckAvailability() {
-        System.runAs(testUser()) {
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Boolean result = EventBooking_Sch.checkAvailability(zone.Id);
-            Test.stopTest();
-
-            System.assertEquals(false, result, 'Should have available registrations');
-        }
-    }
-
-    @IsTest
-    static void testGetUserType() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            String result = EventBooking_Sch.getUserType();
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'User type should not be null');
-        }
-    }
-
-    @IsTest
-    static void testBookReg3D() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-            Contact con = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1];
-
-            Registration_SCH__c testReg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Expert_Location__c = loc.Id,
-                Customer_Name__c = 'John',
-                Customer_Lastname__c = 'Doe',
-                Customer_Email__c = 'john.doe@test.com',
-                Customer_Contact__c = '9876543210',
-                Contact__c = con.Id
+            EventBooking_Sch.ResultWrapper result = EventBooking_Sch.createEventBookings(
+                JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ bookingGroup })
             );
-
-            String regJSON = JSON.serialize(testReg);
-            String selTime = String.valueOf(System.now().addDays(1));
-
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.bookReg3D(regJSON, 'Booked', 'Event', selTime);
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testCheckQuantityValidationForFree() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Integer result1 = EventBooking_Sch.checkQuantityValidationForFree(evt.Id, null, 5);
-            Integer result2 = EventBooking_Sch.checkQuantityValidationForFree(null, zone.Id, 5);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result1, 'Result 1 should not be null');
-            System.assertNotEquals(null, result2, 'Result 2 should not be null');
-        }
-    }
-
-    @IsTest
-    static void testUpdateFilledEvent() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id, Name, Description__c FROM Event__c WITH USER_MODE LIMIT 1];
-            evt.Description__c = 'Updated Description';
-            String eventJSON = JSON.serialize(evt);
-
-            Test.startTest();
-            Map<String, String> result = EventBooking_Sch.updateFilledEvent(eventJSON);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testFetchObjTypes() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            Map<String, String> result = EventBooking_Sch.fetchObjTypes();
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assert(result.size() > 0, 'Should have at least one object type');
-        }
-    }
-
-    @IsTest
-    static void testCreateEventBookings() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> parentRegs = new List<Registration_SCH__c>();
-            Registration_SCH__c parentReg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Expert_Location__c = loc.Id,
-                Customer_Name__c = 'Parent',
-                Customer_Lastname__c = 'Reg',
-                Customer_Email__c = 'parent@test.com',
-                Customer_Contact__c = '1111111111',
-                Status__c = 'Booked'
+            Assert.areEqual(1, result.parentRegs.size(), 'The main registration should be created');
+            Assert.areEqual(1, result.childRegs.size(), 'The additional attendee should be registered');
+            Assert.areEqual(
+                2,
+                [SELECT COUNT() FROM Registration_SCH__c WHERE Customer_Email__c IN ('parent.booker@test.com', 'child.booker@test.com') WITH USER_MODE],
+                'Both registrations should be saved'
             );
-            parentRegs.add(parentReg);
-
-            List<Registration_SCH__c> childRegs = new List<Registration_SCH__c>();
-            Registration_SCH__c childReg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Expert_Location__c = loc.Id,
-                Customer_Name__c = 'Child',
-                Customer_Lastname__c = 'Reg',
-                Customer_Email__c = 'child@test.com',
-                Customer_Contact__c = '2222222222',
-                Status__c = 'Booked'
-            );
-            childRegs.add(childReg);
-
-            EventBooking_Sch.BookingGroup newBg=new EventBooking_Sch.BookingGroup();
-            newBg.parent=parentReg;
-            newBg.children=childRegs;
-            String paramJSON = JSON.serialize(newBg);
-
-            Test.startTest();
-            EventBooking_Sch.ResultWrapper result = EventBooking_Sch.createEventBookings(paramJSON);//(parentJSON, childJSON);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-            System.assertNotEquals(null, result.parentRegs, 'Parent regs should not be null');
-            //System.assert(result.parentRegs.size() > 0, 'Should have at least one parent registration');
         }
     }
 
     @IsTest
-    static void testGetAllEventDetailsCon() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
+    static void shouldRefuseDuplicateAndOverlappingBookings() {
+        Event__c evt1 = newOpenEvent('Event One');
+        Event__c evt2 = newOpenEvent('Event Two');
+        Contact attendee = new Contact(FirstName = 'Conflict', LastName = 'User', Email = 'conflictuser@test.com');
+        insert as user attendee;
+        Registration_SCH__c existingReg = newRegistration(evt1.Id, attendee.Email);
+        existingReg.Contact__c = attendee.Id;
+        insert as user existingReg;
 
+        Registration_SCH__c dupReg = newRegistration(evt1.Id, attendee.Email);
+        dupReg.Contact__c = attendee.Id;
+        Registration_SCH__c overlapReg = newRegistration(evt2.Id, attendee.Email);
+        overlapReg.Contact__c = attendee.Id;
+        overlapReg.Registration_Time__c = existingReg.Registration_Time__c.addMinutes(30);
+        overlapReg.End_Time__c = existingReg.End_Time__c.addMinutes(30);
+
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
-            EventBooking_Sch.Container result = EventBooking_Sch.getAllEventDetailsCon(evt.Id);
+            Integer refused = tryBooking(dupReg) + tryBooking(overlapReg);
             Test.stopTest();
 
-            System.assertNotEquals(null, result, 'Container should not be null');
-            System.assertNotEquals(null, result.EventDetail, 'Event detail should not be null');
+            Assert.areEqual(2, refused, 'Both bookings should be refused');
+            Assert.areEqual(1, [SELECT COUNT() FROM Registration_SCH__c WHERE Contact__c = :attendee.Id WITH USER_MODE],
+                'Only the first registration should exist');
         }
     }
 
     @IsTest
-    static void testGetTimeZoneName() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            String result = EventBooking_Sch.getTimeZoneName();
-            Test.stopTest();
+    static void shouldReturnPrimaryEventSeating() {
+        Event__c evt = newOpenEvent('Seating Test Event');
+        Event_Seating_Plan__c plan = newPlan(evt.Id, null);
+        plan.Is_Primary__c = true;
+        insert as user plan;
+        Registration_SCH__c reg = newRegistration(evt.Id, 'seated@test.com');
+        reg.Booked_Seats__c = 'seat-1, seat-2';
+        insert as user reg;
 
-            System.assertNotEquals(null, result, 'Timezone should not be null');
-        }
-    }
-
-    @IsTest
-    static void testReadXMLResponse() {
-        System.runAs(testUser()) {
-            String xmlString = '<root><test>TestValue</test></root>';
-            XmlStreamReader reader = new XmlStreamReader(xmlString);
-
-            Test.startTest();
-            String result = EventBooking_Sch.readXMLResponse(reader, 'test');
-            Test.stopTest();
-
-            System.assertEquals('TestValue', result, 'Should read the XML value correctly');
-        }
-    }
-
-    @IsTest
-    static void testCreateEventBookingsWithExistingContact() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> parentRegs = new List<Registration_SCH__c>();
-            Registration_SCH__c parentReg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Expert_Location__c = loc.Id,
-                Customer_Name__c = 'Test',
-                Customer_Lastname__c = 'Contact',
-                Customer_Email__c = 'test@test.com',
-                Customer_Contact__c = '1234567890',
-                Status__c = 'Booked'
-            );
-            parentRegs.add(parentReg);
-
-            EventBooking_Sch.BookingGroup newBg=new EventBooking_Sch.BookingGroup();
-            newBg.parent=parentReg;
-            newBg.children=new List<Registration_SCH__c>();
-            String paramJSON = JSON.serialize(newBg);
-
-            Test.startTest();
-            EventBooking_Sch.ResultWrapper result = EventBooking_Sch.createEventBookings(paramJSON);//(parentJSON, childJSON);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-            //System.assertNotEquals(null, result.parentRegs[0].Contact__c, 'Contact should be assigned');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateAccountAndContacts() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id, Customer_Name__c, Customer_Lastname__c, Customer_Email__c, Customer_Contact__c, Event__c FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> regList = new List<Registration_SCH__c>{reg};
-            String regJSON = JSON.serialize(regList);
-
-            Test.startTest();
-            String result = EventBooking_Sch.getCreateAccountAndContacts(regJSON);
-            Test.stopTest();
-
-            // Method returns null on success
-            System.assertEquals(null, result, 'Should return null on success');
-
-            // Verify contact was created/updated
-            Registration_SCH__c updatedReg = [SELECT Id, Contact__c FROM Registration_SCH__c WHERE Id = :reg.Id WITH USER_MODE LIMIT 1];
-            System.assertNotEquals(null, updatedReg.Contact__c, 'Contact should be assigned');
-        }
-    }
-
-    @IsTest
-    static void testBookingEvents() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
-            // Create Event Allocation for testing
-            Id allocRecordTypeId = Schema.SObjectType.Event_Allocation__c.getRecordTypeInfosByDeveloperName().get('Event').getRecordTypeId();
-            Event_Zone__c zone = [SELECT Id FROM Event_Zone__c WITH USER_MODE LIMIT 1];
-
-            Event_Allocation__c alloc = new Event_Allocation__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Location__c = loc.Id,
-                RecordTypeId = allocRecordTypeId,
-                Active__c = true
-            );
-            insert alloc;
-
-            Test.startTest();
-            Event_Allocation__c result = EventBooking_Sch.bookingEvents(evt.Id, loc.Id, alloc.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Event allocation should not be null');
-            System.assertEquals(alloc.Id, result.Id, 'Allocation ID should match');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateRecord() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> personList = new List<Registration_SCH__c>();
-            Registration_SCH__c person = new Registration_SCH__c(
-                Customer_Name__c = 'TestPerson',
-                Customer_Lastname__c = 'TestLast',
-                Customer_Email__c = 'testperson@test.com',
-                Customer_Contact__c = '9999999999',
-                Status__c = 'Booked'
-            );
-            personList.add(person);
-
-            String personJSON = JSON.serialize(personList);
-
-            Test.startTest();
-            Registration_SCH__c result = EventBooking_Sch.getCreateRecord(personJSON, reg.Id, 'Event', true, null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Registration should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateRecordNonIndividual() {
-        System.runAs(testUser()) {
-            Registration_SCH__c reg = [SELECT Id FROM Registration_SCH__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> personList = new List<Registration_SCH__c>();
-            Registration_SCH__c person = new Registration_SCH__c(
-                Customer_Name__c = 'TestPerson2',
-                Customer_Lastname__c = 'TestLast2',
-                Customer_Email__c = 'testperson2@test.com',
-                Customer_Contact__c = '8888888888',
-                Status__c = 'Booked'
-            );
-            personList.add(person);
-
-            String personJSON = JSON.serialize(personList);
-
-            Test.startTest();
-            Registration_SCH__c result = EventBooking_Sch.getCreateRecord(personJSON, reg.Id, 'Event', false, null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Registration should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateContact() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> regList = new List<Registration_SCH__c>();
-            Registration_SCH__c newReg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Expert_Location__c = loc.Id,
-                Customer_Name__c = 'NewContact',
-                Customer_Lastname__c = 'NewLast',
-                Customer_Email__c = 'newcontact@test.com',
-                Customer_Contact__c = '7777777777',
-                Status__c = 'Booked',
-                Registration_Type__c = 'Online'
-            );
-            insert newReg;
-            regList.add(newReg);
-
-            String regJSON = JSON.serialize(regList);
-
-            Test.startTest();
-            String result = EventBooking_Sch.getCreateContact(regJSON, null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Should return registration ID');
-
-            // Verify contact was created
-            Registration_SCH__c updatedReg = [SELECT Id, Contact__c FROM Registration_SCH__c WHERE Id = :newReg.Id WITH USER_MODE LIMIT 1];
-            System.assertNotEquals(null, updatedReg.Contact__c, 'Contact should be created');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateContactWithExisting() {
-        System.runAs(testUser()) {
-            Contact existingContact = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1];
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
-            List<Registration_SCH__c> regList = new List<Registration_SCH__c>();
-            Registration_SCH__c newReg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Expert_Location__c = loc.Id,
-                Customer_Name__c = 'Test',
-                Customer_Lastname__c = 'Contact',
-                Customer_Email__c = 'test@test.com',
-                Customer_Contact__c = '1234567890',
-                Status__c = 'Booked',
-                Registration_Type__c = 'Online'
-            );
-            insert newReg;
-            regList.add(newReg);
-
-            String regJSON = JSON.serialize(regList);
-
-            Test.startTest();
-            String result = EventBooking_Sch.getCreateContact(regJSON, existingContact.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Should return registration ID');
-        }
-    }
-
-    @IsTest
-    static void testGetSearchRecords() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<EventBooking_Sch.RecordWrp> result = EventBooking_Sch.getSearchRecords('Test');
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null');
-        }
-    }
-
-    @IsTest
-    static void testCreateReg() {
-        System.runAs(testUser()) {
-            Event__c evt = [SELECT Id FROM Event__c WITH USER_MODE LIMIT 1];
-            Expert_Location__c loc = [SELECT Id FROM Expert_Location__c WITH USER_MODE LIMIT 1];
-
-            Test.startTest();
-            Registration_SCH__c result = EventBooking_Sch.createReg('NewFirst', 'NewLast', 'new@test.com', '5555555555', loc.Id, evt.Id);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Registration should be created');
-            System.assertNotEquals(null, result.Id, 'Registration ID should not be null');
-        }
-    }
-
-    @IsTest
-    static void testGetDayNameOfDate() {
-        System.runAs(testUser()) {
-            Date testDate = Date.newInstance(2026, 2, 25);
-
-            Test.startTest();
-            String result = EventBooking_Sch.getDayNameOfDate(testDate);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Day name should not be null');
-            System.assertEquals(3, result.length(), 'Day name should be 3 characters');
-        }
-    }
-
-    @IsTest
-    static void testRecordWrpConstructor() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBooking_Sch.RecordWrp wrp = new EventBooking_Sch.RecordWrp();
-            Test.stopTest();
-
-            System.assertEquals('', wrp.Id, 'Id should be empty string');
-            System.assertEquals('', wrp.Name, 'Name should be empty string');
-            System.assertEquals('', wrp.Email, 'Email should be empty string');
-            System.assertEquals('', wrp.Phone, 'Phone should be empty string');
-        }
-    }
-
-    @IsTest
-    static void testEAllocpbEntryWrapperConstructor() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBooking_Sch.EAllocPbEntryWrapper wrp = new EventBooking_Sch.EAllocPbEntryWrapper();
-            Test.stopTest();
-
-            System.assertEquals(false, wrp.isMember, 'isMember should be false');
-            System.assertEquals(false, wrp.Selected, 'Selected should be false');
-            System.assertNotEquals(null, wrp.eventAlloc, 'eventAlloc should be initialized');
-            System.assertEquals(0, wrp.NumberOfDelegates, 'NumberOfDelegates should be 0');
-        }
-    }
-
-    @IsTest
-    static void testGetEventDetailWithException() {
-        System.runAs(testUser()) {
-            // Test with invalid IDs to trigger exception path
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.getEventDetail('invalidId', null, null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result, 'Result should not be null even on error');
-        }
-    }
-
-    @IsTest
-    static void testGetAllocationsWithNull() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBooking_Sch result = EventBooking_Sch.getAllocations(null);
-            Test.stopTest();
-
-            // May return null if no allocations found
-            System.assert(result == null || result.allocationList != null, 'Should handle null parameter');
-        }
-    }
-    @IsTest
-    static void testGetEventSeatingDetailsEventLevel() {
-        System.runAs(testUser()) {
-            Event__c evt = new Event__c(
-                Name = 'Seating Test Event',
-                Event_Status__c = 'Active',
-                Event_Type__c = 'Event',
-                Start_Date__c = Date.today().addDays(300),
-                End_Date__c = Date.today().addDays(302)
-            );
-            insert evt;
-
-            Event_Seating_Plan__c plan = new Event_Seating_Plan__c(
-                Event__c = evt.Id,
-                Layout_JSON__c = '[{"id":"row-1","cells":[{"id":"seat-1"}]}]',
-                Is_Primary__c = true,
-                Active__c = true,
-                Name = 'Primary Plan'
-            );
-            insert plan;
-
-            Registration_SCH__c reg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Customer_Name__c = 'Seated Customer',
-                Customer_Email__c = 'seated@test.com',
-                Status__c = 'Confirmed',
-                Booked_Seats__c = 'seat-1, seat-2'
-            );
-            insert reg;
-
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
             EventBooking_Sch.SeatingDetails details = EventBooking_Sch.getEventSeatingDetails(evt.Id, null);
             Test.stopTest();
 
-            System.assertEquals(plan.Layout_JSON__c, details.layoutJson, 'The primary plan should be returned');
-            System.assertEquals(2, details.bookedSeats.size(), 'Both booked seats should be reported');
+            Assert.areEqual(plan.Layout_JSON__c, details.layoutJson, 'The primary plan should be returned');
+            Assert.isTrue(details.isPrimary, 'The event plan applies to all zones');
+            Assert.areEqual(new Set<String>{ 'seat-1', 'seat-2' }, new Set<String>(details.bookedSeats), 'Both booked seats should be reported');
         }
     }
+
     @IsTest
-    static void testGetEventSeatingDetailsZoneLevel() {
-        System.runAs(testUser()) {
-            Event__c evt = new Event__c(
-                Name = 'Zone Seating Event',
-                Event_Status__c = 'Active',
-                Event_Type__c = 'Event',
-                Start_Date__c = Date.today().addDays(400),
-                End_Date__c = Date.today().addDays(402)
-            );
-            insert evt;
+    static void shouldReturnZoneSeating() {
+        Event__c evt = newOpenEvent('Zone Seating Event');
+        Event_Zone__c zone = new Event_Zone__c(Name = 'VIP Zone', Event__c = evt.Id);
+        insert as user zone;
+        Event_Seating_Plan__c zonePlan = newPlan(evt.Id, zone.Id);
+        insert as user zonePlan;
+        Registration_SCH__c inZone = newRegistration(evt.Id, 'vip@test.com');
+        inZone.Event_Zone__c = zone.Id;
+        inZone.Booked_Seats__c = 'seat-A1';
+        Registration_SCH__c outsideZone = newRegistration(evt.Id, 'other@test.com');
+        outsideZone.Booked_Seats__c = 'seat-B1';
+        insert as user new List<Registration_SCH__c>{ inZone, outsideZone };
 
-            Event_Zone__c zone = new Event_Zone__c(
-                Name = 'VIP Zone',
-                Event__c = evt.Id
-            );
-            insert zone;
-
-            Event_Seating_Plan__c zonePlan = new Event_Seating_Plan__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Layout_JSON__c = '[{"id":"row-1"}]',
-                Is_Primary__c = false,
-                Active__c = true,
-                Name = 'Zone Plan'
-            );
-            insert zonePlan;
-
-            Registration_SCH__c reg = new Registration_SCH__c(
-                Event__c = evt.Id,
-                Event_Zone__c = zone.Id,
-                Customer_Name__c = 'VIP Customer',
-                Customer_Email__c = 'vip@test.com',
-                Status__c = 'Confirmed',
-                Booked_Seats__c = 'seat-A1'
-            );
-            insert reg;
-
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
             EventBooking_Sch.SeatingDetails details = EventBooking_Sch.getEventSeatingDetails(evt.Id, zone.Id);
             Test.stopTest();
 
-            System.assertEquals(zonePlan.Layout_JSON__c, details.layoutJson, 'The zone plan should be returned');
-            System.assertEquals(1, details.bookedSeats.size(), 'The booked seat should be reported');
+            Assert.areEqual(zonePlan.Layout_JSON__c, details.layoutJson, 'The zone plan should be returned');
+            Assert.isFalse(details.isPrimary, 'A zone plan is not primary');
+            Assert.areEqual(new List<String>{ 'seat-A1' }, details.bookedSeats, 'Only seats of the zone should be reported');
         }
     }
+
     @IsTest
-    static void testGetEventSeatingDetailsFallbackAndNull() {
-        System.runAs(testUser()) {
-            Event__c evt = new Event__c(
-                Name = 'Fallback Event',
-                Event_Status__c = 'Active',
-                Event_Type__c = 'Event',
-                Start_Date__c = Date.today().addDays(500),
-                End_Date__c = Date.today().addDays(502)
-            );
-            insert evt;
+    static void shouldFallBackToEventSeating() {
+        Event__c evt = newOpenEvent('Fallback Event');
+        Event_Seating_Plan__c plan = newPlan(evt.Id, null);
+        insert as user plan;
 
-            Event_Seating_Plan__c plan = new Event_Seating_Plan__c(
-                Event__c = evt.Id,
-                Layout_JSON__c = '[{"id":"row-1"}]',
-                Is_Primary__c = false,
-                Active__c = true,
-                Name = 'Fallback Plan'
-            );
-            insert plan;
-
+        System.runAs(SchedulerStaffTestData.getUser(SchedulerStaffTestData.ADMIN_ALIAS)) {
             Test.startTest();
             EventBooking_Sch.SeatingDetails fallbackDetails = EventBooking_Sch.getEventSeatingDetails(evt.Id, null);
             EventBooking_Sch.SeatingDetails nullDetails = EventBooking_Sch.getEventSeatingDetails(null, null);
             Test.stopTest();
 
-            System.assertEquals(plan.Layout_JSON__c, fallbackDetails.layoutJson, 'Any active plan should be used as a fallback');
-            System.assert(String.isBlank(nullDetails.layoutJson), 'No event means no layout');
+            Assert.areEqual(plan.Layout_JSON__c, fallbackDetails.layoutJson, 'The event plan should be used without a zone');
+            Assert.isTrue(String.isBlank(nullDetails.layoutJson), 'No event means no layout');
         }
     }
 
-    @IsTest
-    static void testGetParentAndChildContacts() {
-        System.runAs(testUser()) {
-            Contact parentCon = new Contact(
-                FirstName = 'Parent',
-                LastName = 'Contact',
-                Email = 'parentcon@test.com'
-            );
-            insert parentCon;
-
-            Contact childCon = new Contact(
-                FirstName = 'Child',
-                LastName = 'Contact',
-                Email = 'childcon@test.com',
-                ReportsToId = parentCon.Id
-            );
-            insert childCon;
-
-            Test.startTest();
-            List<EventBooking_Sch.RecordWrp> results = EventBooking_Sch.getParentAndChildContacts(parentCon.Id);
-            List<EventBooking_Sch.RecordWrp> emptyResults = EventBooking_Sch.getParentAndChildContacts('');
-            Test.stopTest();
-
-            System.assertEquals(2, results.size(), 'The parent and the child should be returned');
-            System.assert(emptyResults.isEmpty(), 'A blank id should return nothing');
+    private static Integer tryBooking(Registration_SCH__c reg) {
+        EventBooking_Sch.BookingGroup bookingGroup = new EventBooking_Sch.BookingGroup();
+        bookingGroup.parent = reg;
+        bookingGroup.children = new List<Registration_SCH__c>();
+        try {
+            EventBooking_Sch.createEventBookings(JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ bookingGroup }));
+            return 0;
+        } catch (AuraHandledException error) {
+            return 1;
         }
     }
 
-    @IsTest
-    static void testValidateNoBookingConflictsDuplicateAndOverlap() {
-        System.runAs(testUser()) {
-            Event__c evt1 = new Event__c(
-                Name = 'Event One',
-                Event_Status__c = 'Active',
-                Event_Type__c = 'Event',
-                Start_Date__c = Date.today().addDays(600),
-                End_Date__c = Date.today().addDays(605)
-            );
-            insert evt1;
-
-            Event__c evt2 = new Event__c(
-                Name = 'Event Two',
-                Event_Status__c = 'Active',
-                Event_Type__c = 'Event',
-                Start_Date__c = Date.today().addDays(600),
-                End_Date__c = Date.today().addDays(605)
-            );
-            insert evt2;
-
-            Contact attendee = new Contact(FirstName = 'Conflict', LastName = 'User', Email = 'conflictuser@test.com');
-            insert attendee;
-
-            DateTime nowDt = System.now().addDays(601);
-            DateTime endDt = nowDt.addHours(2);
-
-            Registration_SCH__c existingReg = new Registration_SCH__c(
-                Event__c = evt1.Id,
-                Contact__c = attendee.Id,
-                Customer_Name__c = 'Conflict',
-                Customer_Lastname__c = 'User',
-                Customer_Email__c = 'conflictuser@test.com',
-                Status__c = 'Booked',
-                Registration_Time__c = nowDt,
-                End_Time__c = endDt
-            );
-            insert existingReg;
-
-            Registration_SCH__c dupReg = new Registration_SCH__c(
-                Event__c = evt1.Id,
-                Contact__c = attendee.Id,
-                Customer_Name__c = 'Conflict',
-                Customer_Lastname__c = 'User',
-                Customer_Email__c = 'conflictuser@test.com',
-                Status__c = 'Booked'
-            );
-
-            EventBooking_Sch.BookingGroup dupBg = new EventBooking_Sch.BookingGroup();
-            dupBg.parent = dupReg;
-            dupBg.children = new List<Registration_SCH__c>();
-
-            Registration_SCH__c overlapReg = new Registration_SCH__c(
-                Event__c = evt2.Id,
-                Contact__c = attendee.Id,
-                Customer_Name__c = 'Conflict',
-                Customer_Lastname__c = 'User',
-                Customer_Email__c = 'conflictuser@test.com',
-                Status__c = 'Booked',
-                Registration_Time__c = nowDt.addMinutes(30),
-                End_Time__c = endDt.addMinutes(30)
-            );
-
-            EventBooking_Sch.BookingGroup overlapBg = new EventBooking_Sch.BookingGroup();
-            overlapBg.parent = overlapReg;
-            overlapBg.children = new List<Registration_SCH__c>();
-
-            Test.startTest();
-            EventBooking_Sch.createEventBookings(JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ dupBg }));
-            EventBooking_Sch.createEventBookings(JSON.serialize(new List<EventBooking_Sch.BookingGroup>{ overlapBg }));
-            Test.stopTest();
-
-            System.assertEquals(1, [SELECT COUNT() FROM Registration_SCH__c WHERE Contact__c = :attendee.Id WITH USER_MODE],
-                'Duplicate and overlapping bookings should be rejected');
-        }
+    private static Event__c newOpenEvent(String name) {
+        Event__c evt = new Event__c(
+            Name = name,
+            Event_Status__c = 'Active',
+            Event_Type__c = 'Event',
+            Start_Date__c = System.now().addDays(1),
+            End_Date__c = System.now().addDays(2),
+            Registration_Start_Date__c = System.now().addDays(-5),
+            Registration_End_Date__c = System.now().addDays(5),
+            Maximum_Registrations__c = 20,
+            Week_Days__c = ALL_WEEK_DAYS,
+            Active__c = true
+        );
+        insert as user evt;
+        return evt;
     }
 
-    private static User testUser() {
-        return [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
+    private static Registration_SCH__c newRegistration(Id eventId, String email) {
+        return new Registration_SCH__c(
+            Event__c = eventId,
+            Customer_Name__c = 'Guest',
+            Customer_Lastname__c = email.substringBefore('@'),
+            Customer_Email__c = email,
+            Status__c = 'Booked',
+            Registration_Time__c = System.now().addDays(1),
+            End_Time__c = System.now().addDays(1).addHours(2)
+        );
+    }
+
+    private static Event_Seating_Plan__c newPlan(Id eventId, Id zoneId) {
+        return new Event_Seating_Plan__c(
+            Name = 'Plan',
+            Event__c = eventId,
+            Event_Zone__c = zoneId,
+            Layout_JSON__c = '[{"id":"row-1","cells":[{"id":"seat-1"}]}]',
+            Is_Primary__c = false,
+            Active__c = true
+        );
     }
 }

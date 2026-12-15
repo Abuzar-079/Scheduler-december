@@ -49,7 +49,10 @@ import {
     buildCsvContent,
     buildBookingIcsContent,
     triggerTextDownload,
-    startTimer
+    startTimer,
+    runOrRecover,
+    toContactRow,
+    toFormClient
 } from './eventBookingUtils';
 import { createEventBookingAxo } from './eventBookingAxo';
 
@@ -211,23 +214,23 @@ export default class EventBookingNextGen extends LightningElement {
     }
 
     loadSavedIdsFromStorage() {
-        try {
-            const raw = window.localStorage.getItem(SAVED_EVENTS_STORAGE_KEY);
-            const parsed = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(parsed)) {
-                this.savedEventIds = parsed;
+        runOrRecover(
+            () => {
+                const raw = window.localStorage.getItem(SAVED_EVENTS_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(parsed)) {
+                    this.savedEventIds = parsed;
+                }
+            },
+            () => {
+                this.savedEventIds = [];
             }
-        } catch {
-            this.savedEventIds = [];
-        }
+        );
     }
 
     persistSavedIds() {
-        try {
-            window.localStorage.setItem(SAVED_EVENTS_STORAGE_KEY, JSON.stringify(this.savedEventIds));
-        } catch {
-            // Ignored cleanly
-        }
+        // Saving favourites is optional: browsers that block storage still let the user book.
+        runOrRecover(() => window.localStorage.setItem(SAVED_EVENTS_STORAGE_KEY, JSON.stringify(this.savedEventIds)));
     }
 
     /* ================= CATALOG & BOOKING LOGIC ================= */
@@ -241,7 +244,7 @@ export default class EventBookingNextGen extends LightningElement {
                 eventLocation: this.filterLocation || '',
                 eventType: this.filterType || ''
             });
-            this.allEvents = res?.EvtList || [];
+            this.allEvents = res?.evtList || [];
             this.todaysEventsList = res?.todaysEvtList || [];
             this.thisWeeksEventsList = res?.thisWeeksEvtList || [];
             this.nextWeeksEventsList = res?.nextWeeksEvtList || [];
@@ -273,9 +276,9 @@ export default class EventBookingNextGen extends LightningElement {
                 getAllDaysCon({ eventId, regId: '' }),
                 getEventDetail({ eventId, zoneId: '', locId: '' })
             ]);
-            this.selectedEventRecord = daysRes?.Event || this.findCatalogEventById(eventId) || {};
+            this.selectedEventRecord = daysRes?.event || this.findCatalogEventById(eventId) || {};
             this.scheduleErrMsg = daysRes?.errMsg || '';
-            this.scheduleSlots = (daysRes?.DateColumnList || []).map((dc, idx) => this.decorateScheduleSlot(dc, idx));
+            this.scheduleSlots = (daysRes?.dateColumnList || []).map((dc, idx) => this.decorateScheduleSlot(dc, idx));
             this.agendaList = (detailRes?.agendaList || []).map((ag) => ({
                 ...ag,
                 SpeakerName: ag.Speaker__r?.Name || '',
@@ -290,7 +293,7 @@ export default class EventBookingNextGen extends LightningElement {
                 sponsorName: s.Sponsor_Account__r?.Name || s.Name || 'Sponsor'
             }));
             this.faqList = detailRes?.faqList || [];
-            this.venueLocation = detailRes?.Location || null;
+            this.venueLocation = detailRes?.location || null;
         } catch (err) {
             this.bannerError = extractErrorMessage(err);
         } finally {
@@ -299,24 +302,24 @@ export default class EventBookingNextGen extends LightningElement {
     }
 
     findCatalogEventById(id) {
-        const found = (this.allEvents || []).find((w) => (w.EVT?.Id || w.Id) === id);
-        return found ? found.EVT || found : null;
+        const found = (this.allEvents || []).find((w) => (w.evt?.Id || w.Id) === id);
+        return found ? found.evt || found : null;
     }
 
     decorateScheduleSlot(dc, idx) {
-        const zoneId = dc.Zone?.Id || 'primary';
-        const avail = Number(dc.AvailableQuantity || 0);
-        const allowWaitlist = Boolean(dc.Zone?.Allow_Waiting_List__c || this.selectedEventRecord?.Allow_Waiting_List__c);
+        const zoneId = dc.zone?.Id || 'primary';
+        const avail = Number(dc.availableQuantity || 0);
+        const allowWaitlist = Boolean(dc.zone?.Allow_Waiting_List__c || this.selectedEventRecord?.Allow_Waiting_List__c);
         return {
             key: `${zoneId}-${dc.availableDate || idx}-${idx}`,
             raw: dc,
             selected: false,
-            zoneId: dc.Zone?.Id || null,
-            zoneName: dc.Zone?.Name || '',
-            locationId: dc.Zone?.Event_Zone_Location__c || dc.Event?.Event_Location__c || '',
-            locationName: dc.Zone?.Event_Zone_Location__r?.Name || dc.Event?.Event_Location__r?.Name || '',
+            zoneId: dc.zone?.Id || null,
+            zoneName: dc.zone?.Name || '',
+            locationId: dc.zone?.Event_Zone_Location__c || dc.event?.Event_Location__c || '',
+            locationName: dc.zone?.Event_Zone_Location__r?.Name || dc.event?.Event_Location__r?.Name || '',
             dateLabel: dc.duration1 || formatDateDisplay(dc.availableDate),
-            timeLabel: dc.duration2 || `${formatTimeDisplay(dc.AvailableDate1)} – ${formatTimeDisplay(dc.AvailableDate3)}`,
+            timeLabel: dc.duration2 || `${formatTimeDisplay(dc.availableDate1)} – ${formatTimeDisplay(dc.availableDate3)}`,
             availableQty: avail,
             allowWaitlist,
             availLabel: avail > 0 ? `${avail} spots left` : allowWaitlist ? 'Waitlist' : 'Full',
@@ -503,13 +506,13 @@ export default class EventBookingNextGen extends LightningElement {
         return (this.allEvents || []).length;
     }
     get totalOpenSpots() {
-        return (this.allEvents || []).reduce((sum, w) => sum + Number(w.EVT?.Available_Registrations__c || 0), 0);
+        return (this.allEvents || []).reduce((sum, w) => sum + Number(w.evt?.Available_Registrations__c || 0), 0);
     }
     get openEventsCount() {
-        return (this.allEvents || []).filter((w) => Number(w.EVT?.Available_Registrations__c || 0) > 0).length;
+        return (this.allEvents || []).filter((w) => Number(w.evt?.Available_Registrations__c || 0) > 0).length;
     }
     get waitlistEnabledCount() {
-        return (this.allEvents || []).filter((w) => Boolean(w.EVT?.Allow_Waiting_List__c)).length;
+        return (this.allEvents || []).filter((w) => Boolean(w.evt?.Allow_Waiting_List__c)).length;
     }
 
     get deskBookedCount() {
@@ -618,7 +621,7 @@ export default class EventBookingNextGen extends LightningElement {
     get locationOptions() {
         const seen = new Map();
         (this.allEvents || []).forEach((w) => {
-            const loc = w.EVT?.Event_Location__r;
+            const loc = w.evt?.Event_Location__r;
             if (loc?.Id && loc?.Name && !seen.has(loc.Id)) {
                 seen.set(loc.Id, { value: loc.Id, label: loc.Name, selected: loc.Id === this.filterLocation });
             }
@@ -629,8 +632,8 @@ export default class EventBookingNextGen extends LightningElement {
     get eventTypeOptions() {
         const seen = new Set();
         (this.allEvents || []).forEach((w) => {
-            if (w.EVT?.Event_Type__c) {
-                seen.add(w.EVT.Event_Type__c);
+            if (w.evt?.Event_Type__c) {
+                seen.add(w.evt.Event_Type__c);
             }
         });
         return [...seen].map((t) => ({ value: t, label: t, selected: t === this.filterType }));
@@ -676,7 +679,7 @@ export default class EventBookingNextGen extends LightningElement {
         const q = (this.filterName || '').trim().toLowerCase();
         const savedSet = new Set(this.savedEventIds);
         return (this.basePeriodList || []).filter((item) => {
-            const evt = item.EVT || item;
+            const evt = item.evt || item;
             if (!evt || !evt.Id) {
                 return false;
             }
@@ -708,7 +711,7 @@ export default class EventBookingNextGen extends LightningElement {
     get decoratedEvents() {
         const savedSet = new Set(this.savedEventIds);
         return this.filteredRawEvents.map((item) => {
-            const evt = item.EVT || item;
+            const evt = item.evt || item;
             const initials = getEventInitials(evt.Name);
             const avail = Number(evt.Available_Registrations__c || 0);
             const booked = Number(evt.Booked_Registrations__c || 0);
@@ -1119,7 +1122,7 @@ export default class EventBookingNextGen extends LightningElement {
             if (this.deskSelectedEventId) {
                 const res = await fetchEventandRegs({ evtId: this.deskSelectedEventId });
                 this.deskSelectedEvent = res?.evt || {};
-                this.deskAllWraps = res?.Regs || [];
+                this.deskAllWraps = res?.regs || [];
                 this.deskSelectedIds = [];
             }
         } catch (err) {
@@ -1152,11 +1155,8 @@ export default class EventBookingNextGen extends LightningElement {
                 return;
             }
             if (val.trim().length >= 2) {
-                try {
-                    this.deskAllWraps = (await fetchSearchRegs({ regName: val.trim(), evtId: this.deskSelectedEventId })) || [];
-                } catch {
-                    this.deskAllWraps = [];
-                }
+                this.deskAllWraps =
+                    (await fetchSearchRegs({ regName: val.trim(), evtId: this.deskSelectedEventId }).catch(() => null)) || [];
             } else if (!val.trim()) {
                 this.loadDeskData();
             }
@@ -1178,7 +1178,7 @@ export default class EventBookingNextGen extends LightningElement {
         this.isLoading = true;
         try {
             const res = await saveCheckInRegs({ regsList: JSON.stringify(rows.map((r) => ({ ...r.rawWrap, checked: true }))) });
-            this.deskAllWraps = res?.Regs || this.deskAllWraps;
+            this.deskAllWraps = res?.regs || this.deskAllWraps;
             this.deskSelectedIds = [];
             this.toast('Checked In', `${rows.length} attendee(s) checked in.`, 'success');
         } catch (err) {
@@ -1194,7 +1194,7 @@ export default class EventBookingNextGen extends LightningElement {
         this.isLoading = true;
         try {
             const res = await saveCheckOutRegs({ regsList: JSON.stringify(rows.map((r) => ({ ...r.rawWrap, checked: true }))) });
-            this.deskAllWraps = res?.Regs || this.deskAllWraps;
+            this.deskAllWraps = res?.regs || this.deskAllWraps;
             this.deskSelectedIds = [];
             this.toast('Checked Out', `${rows.length} attendee(s) checked out.`, 'success');
         } catch (err) {
@@ -1381,43 +1381,45 @@ export default class EventBookingNextGen extends LightningElement {
         if (!this.attSelectedEventId || !this.attDashWeekStart) {
             return;
         }
-        try {
-            const summary = await getWeeklyAttendanceSummary({
-                eventId: this.attSelectedEventId,
-                weekStart: toIsoDate(this.attDashWeekStart)
-            });
-            const totals = { present: 0, late: 0, absent: 0, unmarked: 0 };
-            const todayIso = toIsoDate(new Date());
-            this.attDashboardDays = DAY_NAMES.map((name, i) => {
-                const d = new Date(this.attDashWeekStart);
-                d.setDate(d.getDate() + i);
-                const key = toIsoDate(d);
-                const c = (summary && summary[key]) || { Present: 0, Late: 0, Absent: 0, Unmarked: 0 };
-                const p = c.Present || 0;
-                const l = c.Late || 0;
-                const a = c.Absent || 0;
-                totals.present += p;
-                totals.late += l;
-                totals.absent += a;
-                totals.unmarked += c.Unmarked || 0;
-                const sum = Math.max(1, p + l + a + (c.Unmarked || 0));
-                return {
-                    key,
-                    dayName: name,
-                    shortDate: key.slice(5),
-                    present: p,
-                    late: l,
-                    absent: a,
-                    presentStyle: `width:${Math.round((p / sum) * 100)}%`,
-                    lateStyle: `width:${Math.round((l / sum) * 100)}%`,
-                    absentStyle: `width:${Math.round((a / sum) * 100)}%`,
-                    cardClass: `dash-day${key === todayIso ? ' today' : ''}`
-                };
-            });
-            this.attWeekTotals = totals;
-        } catch {
-            // Optional weekly breakdown
-        }
+        // The weekly breakdown is optional: when it cannot load, the current view stays as it is.
+        await getWeeklyAttendanceSummary({
+            eventId: this.attSelectedEventId,
+            weekStart: toIsoDate(this.attDashWeekStart)
+        })
+            .then((summary) => this.applyWeeklySummary(summary))
+            .catch(() => null);
+    }
+
+    applyWeeklySummary(summary) {
+        const totals = { present: 0, late: 0, absent: 0, unmarked: 0 };
+        const todayIso = toIsoDate(new Date());
+        this.attDashboardDays = DAY_NAMES.map((name, i) => {
+            const d = new Date(this.attDashWeekStart);
+            d.setDate(d.getDate() + i);
+            const key = toIsoDate(d);
+            const c = (summary && summary[key]) || { Present: 0, Late: 0, Absent: 0, Unmarked: 0 };
+            const p = c.Present || 0;
+            const l = c.Late || 0;
+            const a = c.Absent || 0;
+            totals.present += p;
+            totals.late += l;
+            totals.absent += a;
+            totals.unmarked += c.Unmarked || 0;
+            const sum = Math.max(1, p + l + a + (c.Unmarked || 0));
+            return {
+                key,
+                dayName: name,
+                shortDate: key.slice(5),
+                present: p,
+                late: l,
+                absent: a,
+                presentStyle: `width:${Math.round((p / sum) * 100)}%`,
+                lateStyle: `width:${Math.round((l / sum) * 100)}%`,
+                absentStyle: `width:${Math.round((a / sum) * 100)}%`,
+                cardClass: `dash-day${key === todayIso ? ' today' : ''}`
+            };
+        });
+        this.attWeekTotals = totals;
     }
 
     getMondayOf(d) {
@@ -1551,10 +1553,10 @@ export default class EventBookingNextGen extends LightningElement {
         }
         try {
             const [initRes, consentRes] = await Promise.all([getAllInitDetails(), getConsentSettings()]);
-            this.intakeRelOptions = (initRes?.Relationships || []).map((o) => ({ label: o.label, value: o.value }));
-            this.intakeDayOptions = (initRes?.Days || []).map((o) => ({ label: o.label, value: o.value }));
-            this.intakeMonthOptions = (initRes?.Months || []).map((o) => ({ label: o.label, value: o.value }));
-            this.intakeYearOptions = (initRes?.Years || []).map((o) => ({ label: o.label, value: o.value }));
+            this.intakeRelOptions = (initRes?.relationships || []).map((o) => ({ label: o.label, value: o.value }));
+            this.intakeDayOptions = (initRes?.days || []).map((o) => ({ label: o.label, value: o.value }));
+            this.intakeMonthOptions = (initRes?.months || []).map((o) => ({ label: o.label, value: o.value }));
+            this.intakeYearOptions = (initRes?.years || []).map((o) => ({ label: o.label, value: o.value }));
             this.intakeRequireConsent = Boolean(consentRes?.requireConsent);
             this.intakeConsentMessage = consentRes?.consentMessage || 'Standard participation & waiver agreement.';
             this._intakeInitLoaded = true;
@@ -1605,8 +1607,8 @@ export default class EventBookingNextGen extends LightningElement {
             return;
         }
         try {
-            const res = await getSearchRecordEO({ searchString: val.trim(), isChild: false, family: '' });
-            this.intakeSearchResults = (res || []).map((r, i) => ({
+            const res = await getSearchRecordEO({ searchString: val.trim() });
+            this.intakeSearchResults = (res || []).map(toContactRow).map((r, i) => ({
                 ...r,
                 initials: getEventInitials(r.Name),
                 rowKey: r.recId || `${r.Id}-${i}`
@@ -1630,14 +1632,15 @@ export default class EventBookingNextGen extends LightningElement {
         this.isLoading = true;
         try {
             const res = await getAllContactDetailsEO({ conId: rec.Id });
+            const loaded = toFormClient(res?.parentClient);
             this.intakeParent = {
                 ...emptyClient(),
-                ...(res?.ParentClient || {}),
-                Account: { Name: '', ...(res?.ParentClient?.Account || {}) },
-                Contact: { ...emptyClient().Contact, ...(res?.ParentClient?.Contact || {}) }
+                ...loaded,
+                Account: { Name: '', ...(loaded.Account || {}) },
+                Contact: { ...emptyClient().Contact, ...(loaded.Contact || {}) }
             };
-            this.intakeConsentAccepted = Boolean(res?.ParentClient?.hasSignedConsent);
-            this.intakeChildren = (res?.ChildContacts || []).map((con) => {
+            this.intakeConsentAccepted = Boolean(loaded.hasSignedConsent);
+            this.intakeChildren = (res?.childContacts || []).map((con) => {
                 const w = newIntakeChild();
                 w.contactId = con.Id;
                 w.data = { ...emptyClient(), Contact: { ...emptyClient().Contact, ...con }, isNew: false };
@@ -1709,16 +1712,19 @@ export default class EventBookingNextGen extends LightningElement {
         this.bannerError = '';
         try {
             const res = await SaveRecordsEO({
-                parentClient: JSON.stringify(this.intakeParent),
-                childClientsJson: this.intakeChildren.map((c) => JSON.stringify(c.data)),
-                consentGiven: this.intakeRequireConsent ? this.intakeConsentAccepted : false,
-                consentMessage: this.intakeConsentMessage
+                request: {
+                    parentClient: JSON.stringify(this.intakeParent),
+                    childClients: this.intakeChildren.map((c) => JSON.stringify(c.data)),
+                    consentGiven: this.intakeRequireConsent ? this.intakeConsentAccepted : false,
+                    consentMessage: this.intakeConsentMessage
+                }
             });
             if (res?.errMsg) {
                 this.bannerError = res.errMsg;
                 return;
             }
-            const saved = res?.ParentClient?.Contact || this.intakeParent.Contact;
+            const savedClient = res?.parentClient ? toFormClient(res.parentClient) : null;
+            const saved = savedClient?.Contact || this.intakeParent.Contact;
             const fullName = `${saved.FirstName || ''} ${saved.LastName || ''}`.trim();
             this.toast('Client Saved', `${fullName} saved to Salesforce.`, 'success');
 
@@ -1734,8 +1740,8 @@ export default class EventBookingNextGen extends LightningElement {
             }
             if (resetAfter) {
                 this.handleIntakeReset();
-            } else if (res?.ParentClient) {
-                this.intakeParent = { ...emptyClient(), ...res.ParentClient };
+            } else if (savedClient) {
+                this.intakeParent = { ...emptyClient(), ...savedClient };
                 this.intakeParentId = saved.Id || '';
             }
         } catch (err) {
@@ -1957,7 +1963,7 @@ export default class EventBookingNextGen extends LightningElement {
         this._searchDebounce = startTimer(async () => {
             try {
                 const list = await getSearchRecords({ searchString: val.trim() });
-                this.clientSearchResults = (list || []).map((w) => ({ ...w, initials: getEventInitials(w.Name) }));
+                this.clientSearchResults = (list || []).map(toContactRow).map((w) => ({ ...w, initials: getEventInitials(w.Name) }));
                 this.showSearchDropdown = this.clientSearchResults.length > 0;
             } catch (err) {
                 this.toast('Search Error', extractErrorMessage(err), 'error');
@@ -1975,16 +1981,17 @@ export default class EventBookingNextGen extends LightningElement {
         this.showSearchDropdown = false;
         this.searchClientString = picked.Name;
         this.isLoading = true;
-        try {
-            const family = await getParentAndChildContacts({ parentContactId: picked.Id });
-            const list = family && family.length > 0 ? family : [picked];
+        const family = await getParentAndChildContacts({ parentContactId: picked.Id })
+            .then((rows) => (rows || []).map(toContactRow))
+            .catch(() => null);
+        if (family) {
+            const list = family.length > 0 ? family : [picked];
             this.selectedContactList = list.map((c, i) => ({ ...c, isSelected: i === 0 }));
             this.syncAdditionalAttendeeRows();
-        } catch {
+        } else {
             this.selectedContactList = [{ ...picked, isSelected: true }];
-        } finally {
-            this.isLoading = false;
         }
+        this.isLoading = false;
     }
     handleToggleFamilyMember(event) {
         const idx = Number(event.currentTarget.dataset.index);
@@ -2096,8 +2103,8 @@ export default class EventBookingNextGen extends LightningElement {
             Event__c: this.activeBookingEventId,
             Event_Zone__c: slot.zoneId || null,
             Expert_Location__c: slot.locationId || this.selectedEventRecord?.Event_Location__c || null,
-            Registration_Time__c: slot.raw.AvailableDate1 || null,
-            End_Time__c: slot.raw.AvailableDate3 || null,
+            Registration_Time__c: slot.raw.availableDate1 || null,
+            End_Time__c: slot.raw.availableDate3 || null,
             Registration_DateD__c: slot.raw.availableDate || null,
             Status__c: regStatus,
             Customer_Status__c: 'Registered'

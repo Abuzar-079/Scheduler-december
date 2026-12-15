@@ -1,8 +1,8 @@
-// global is required: subscriber orgs add these invocable actions to their own Agentforce agents and flows. Code-style metrics are accepted. No security rule is suppressed.
 /**
  * @description Agent action that books attendees into an event slot.
+ * It is global because Agentforce runs an Apex action of a managed package only when its class,
+ * method and variables are global ("Design Managed Apex for Agentforce"). The work is done in public classes.
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
 global with sharing class CreateBookingAction {
     /**
      * @description One attendee to register.
@@ -66,84 +66,12 @@ global with sharing class CreateBookingAction {
      */
     @InvocableMethod(label='Create Booking' description='Books one or more attendees into an event slot. Only call this after the user has explicitly confirmed all details — never call it speculatively.')
     global static List<BookingResult> createBooking(List<BookingRequest> requests) {
-        BookingResult result = new BookingResult();
-        result.confirmations = new List<BookingConfirmation>();
-        result.success = false;
-        result.hasError = false;
-
-        BookingRequest req = requests[0];
-
-        if (req.confirmed != true) {
-            result.hasError = true;
-            result.errorMessage = 'Booking was not confirmed by the user.';
-            return new List<BookingResult>{ result };
-                }
-
+        BookingResult result;
         try {
-            List<EventBooking_Sch.BookingGroup> groups = new List<EventBooking_Sch.BookingGroup>();
-            EventBooking_Sch.BookingGroup grp = new EventBooking_Sch.BookingGroup();
-
-            List<Registration_SCH__c> regs = new List<Registration_SCH__c>();
-            for (Integer i = 0; i < req.attendees.size(); i++) {
-                AttendeeInput a = req.attendees[i];
-                Registration_SCH__c r = new Registration_SCH__c();
-                r.Event__c = req.eventId;
-                r.Contact__c = a.contactId;
-                r.Customer_Name__c = a.firstName;
-                r.Customer_Lastname__c = a.lastName;
-                r.Customer_Email__c = a.email;
-                r.Customer_Contact__c = a.phone;
-                r.Registration_Type__c = 'Online';
-                r.Status__c = 'Booked';
-                r.Customer_Status__c = 'Not Attended';
-                r.Registration_Time__c = DateTime.valueOf(req.startDateTime.replace('T', ' '));
-                r.End_Time__c = DateTime.valueOf(req.endDateTime.replace('T', ' '));
-                r.Expert_Location__c = req.locationId;
-                if (String.isNotBlank(req.zoneId)) {
-                    r.Event_Zone__c = req.zoneId;
-                }
-                regs.add(r);
-            }
-
-            grp.parent = regs.remove(0);
-            grp.children = regs;
-            groups.add(grp);
-            EventBooking_Sch.ResultWrapper wrapperResult = EventBooking_Sch.createEventBookings(JSON.serialize(groups));
-
-            Set<Id> allRegIds = new Set<Id>();
-            if (wrapperResult.parentRegs != null) {
-                for (Registration_SCH__c r : wrapperResult.parentRegs) {
-                    if (r.Id != null) {
-                        allRegIds.add(r.Id);
-                    }
-                }
-            }
-            if (wrapperResult.childRegs != null) {
-                for (Registration_SCH__c r : wrapperResult.childRegs) {
-                    if (r.Id != null) {
-                        allRegIds.add(r.Id);
-                    }
-                }
-            }
-
-            if (!allRegIds.isEmpty()) {
-                List<Registration_SCH__c> allInserted = [SELECT Id, Name, Customer_Name__c, Customer_Lastname__c FROM Registration_SCH__c WHERE Id IN :allRegIds WITH USER_MODE];
-                result.success = true;
-                for (Registration_SCH__c reg : allInserted) {
-                    BookingConfirmation c = new BookingConfirmation();
-                    c.registrationNumber = reg.Name;
-                    c.attendeeName = (reg.Customer_Name__c + ' ' + reg.Customer_Lastname__c).trim();
-                    result.confirmations.add(c);
-                }
-            } else {
-                result.hasError = true;
-                result.errorMessage = 'Booking could not be completed.';
-            }
+            result = AgentBookingService.book(requests[0]);
         } catch (Exception e) {
-            result.hasError = true;
-            result.errorMessage = 'An error occurred while booking. Please try again.';
+            result = AgentBookingService.failed('An error occurred while booking. Please try again.');
         }
-
         return new List<BookingResult>{ result };
-            }
+    }
 }

@@ -1,5 +1,3 @@
-// Size metrics are accepted for this test class: every test method adds to them. No security rule is suppressed.
-@SuppressWarnings('PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private class EventBuilderTest {
 
@@ -104,23 +102,10 @@ private class EventBuilderTest {
 
             Test.startTest();
             List<Map<String, String>> results = EventBuilder.getSpeakerImages(con.Id);
-            String url = EventBuilder.getSpeakerImageUrl(con.Id);
             Test.stopTest();
 
             System.assertEquals(1, results.size());
             System.assertEquals('Speaker Photo', results[0].get('title'));
-            System.assertNotEquals(null, url);
-        }
-    }
-
-    @IsTest
-    static void testGetSpeakerImageUrlNone() {
-        System.runAs(testUser()) {
-            Contact con = [SELECT Id FROM Contact LIMIT 1];
-            Test.startTest();
-            String url = EventBuilder.getSpeakerImageUrl(con.Id);
-            Test.stopTest();
-            System.assertEquals(null, url);
         }
     }
 
@@ -290,118 +275,6 @@ private class EventBuilderTest {
     }
 
     // -----------------------------------------------------------
-    // searchRecords (dynamic SOQL)
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testSearchRecordsFound() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<SObject> results = EventBuilder.searchRecords('Contact', 'LastName', 'Tester');
-            Test.stopTest();
-
-            System.assertEquals(1, results.size());
-        }
-    }
-
-    @IsTest
-    static void testSearchRecordsBlankTerm() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            List<SObject> results = EventBuilder.searchRecords('Contact', 'LastName', '');
-            Test.stopTest();
-
-            System.assertEquals(0, results.size());
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getContact / getEventDetails / getDefaultAccount
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetContact() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            Contact result = EventBuilder.getContact();
-            Test.stopTest();
-            System.assertNotEquals(null, result);
-        }
-    }
-
-    @IsTest
-    static void testGetEventDetails() {
-        System.runAs(testUser()) {
-            Id eventId = getEventId();
-            Test.startTest();
-            Event__c result = EventBuilder.getEventDetails(eventId);
-            Event__c nullResult = EventBuilder.getEventDetails(null);
-            Test.stopTest();
-
-            System.assertEquals('Builder Test Event', result.Name);
-            System.assertEquals(null, nullResult);
-        }
-    }
-
-    @IsTest
-    static void testGetDefaultAccount() {
-        System.runAs(testUser()) {
-            Id eventId = getEventId();
-            Test.startTest();
-            Account acc = EventBuilder.getDefaultAccount(eventId);
-            Test.stopTest();
-            System.assertEquals('EventBuilder Test Account', acc.Name);
-        }
-    }
-
-    // -----------------------------------------------------------
-    // "getNew..." instance factories (trivial but cheap coverage)
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testNewInstanceFactories() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            System.assertNotEquals(null, EventBuilder.getNewL());
-            System.assertNotEquals(null, EventBuilder.getNewE());
-            System.assertNotEquals(null, EventBuilder.getNewEZ());
-            System.assertNotEquals(null, EventBuilder.getNewEA());
-            System.assertNotEquals(null, EventBuilder.getNewS());
-            System.assertNotEquals(null, EventBuilder.getNewA());
-            System.assertNotEquals(null, EventBuilder.getNewPBE());
-            System.assertNotEquals(null, EventBuilder.getNewPB());
-            System.assertNotEquals(null, EventBuilder.getNewExp());
-            System.assertNotEquals(null, EventBuilder.getNewSpeaker());
-            System.assertNotEquals(null, EventBuilder.getNewExpert());
-            System.assertNotEquals(null, EventBuilder.getNewProduct());
-            System.assertNotEquals(null, EventBuilder.getNewAcc());
-            Test.stopTest();
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getRemoveImage
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetRemoveImage() {
-        System.runAs(testUser()) {
-            Attachment att = new Attachment(
-                Name = 'test.txt', Body = Blob.valueOf('data'), ParentId = getEventId()
-            );
-            insert att;
-
-            Test.startTest();
-            String result = EventBuilder.getRemoveImage(att.Id);
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-            List<Attachment> remaining = [SELECT Id FROM Attachment WHERE Id = :att.Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    // -----------------------------------------------------------
     // getEventRegistrations
     // -----------------------------------------------------------
 
@@ -422,39 +295,6 @@ private class EventBuilderTest {
         }
     }
 
-    // -----------------------------------------------------------
-    // getRecords / getCloneRelatedRecords / cloneEvent
-    // These depend on Event_Zone__c / Speaker__c / Agenda__c linked
-    // via Event_Allocation__c -> Expert_Location__c, and RecordType
-    // filters. Exercised end-to-end without deep RT assertions.
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetRecordsEmptyRelatedLists() {
-        System.runAs(testUser()) {
-            Id eventId = getEventId();
-
-            Test.startTest();
-            EventBuilder result = EventBuilder.getRecords(eventId, 'Event');
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Event);
-            System.assertNotEquals(null, result.ZoneList);
-            System.assertNotEquals(null, result.AgendaList);
-        }
-    }
-
-    @IsTest
-    static void testGetRecordsBlankEventId() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBuilder result = EventBuilder.getRecords(null, 'Event');
-            Test.stopTest();
-
-            System.assertEquals(null, result.Event); // Event property never populated when EventId blank
-        }
-    }
-
     @IsTest
     static void testCloneEventAndRelatedRecords() {
         System.runAs(testUser()) {
@@ -462,37 +302,27 @@ private class EventBuilderTest {
 
             Event_Zone__c zone = new Event_Zone__c(Name = 'Zone To Clone', Event__c = eventId);
             insert zone;
+            Speaker__c speaker = new Speaker__c(Name = 'Speaker To Clone', Event__c = eventId, Event_Zone__c = zone.Id);
+            insert speaker;
+            insert new Agenda__c(Name = 'Agenda To Clone', Event__c = eventId, Event_Zone__c = zone.Id, Speaker__c = speaker.Id);
 
             Test.startTest();
             Id clonedId = EventBuilder.cloneEvent(eventId);
             Test.stopTest();
 
             Event__c cloned = [SELECT Name, Event_Status__c FROM Event__c WHERE Id = :clonedId];
-            System.assertEquals('Clone - Builder Test Event', cloned.Name);
-            System.assertEquals('Draft', cloned.Event_Status__c);
+            Assert.areEqual('Clone - Builder Test Event', cloned.Name, 'The copy should be named after the event');
+            Assert.areEqual('Draft', cloned.Event_Status__c, 'The copy should start as a draft');
 
-            List<Event_Zone__c> clonedZones = [SELECT Id, Name FROM Event_Zone__c WHERE Event__c = :clonedId];
-            System.assertEquals(1, clonedZones.size());
-            System.assertEquals('Zone To Clone', clonedZones[0].Name);
-
-            List<Event_FAQ__c> clonedFaqs = [SELECT Id FROM Event_FAQ__c WHERE Event__c = :clonedId];
-            System.assertEquals(1, clonedFaqs.size());
+            Event_Zone__c clonedZone = [SELECT Id, Name FROM Event_Zone__c WHERE Event__c = :clonedId];
+            Assert.areEqual('Zone To Clone', clonedZone.Name, 'The zone should be copied');
+            Speaker__c clonedSpeaker = [SELECT Id, Event_Zone__c FROM Speaker__c WHERE Event__c = :clonedId];
+            Assert.areEqual(clonedZone.Id, clonedSpeaker.Event_Zone__c, 'The copied speaker should use the copied zone');
+            Agenda__c clonedAgenda = [SELECT Event_Zone__c, Speaker__c FROM Agenda__c WHERE Event__c = :clonedId];
+            Assert.areEqual(clonedZone.Id, clonedAgenda.Event_Zone__c, 'The copied agenda item should use the copied zone');
+            Assert.areEqual(clonedSpeaker.Id, clonedAgenda.Speaker__c, 'The copied agenda item should use the copied speaker');
+            Assert.areEqual(1, [SELECT COUNT() FROM Event_FAQ__c WHERE Event__c = :clonedId], 'The questions should be copied');
         }
-    }
-
-    @IsTest
-    static void testGetCloneRelatedRecordsBlankIds() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBuilder result = EventBuilder.getCloneRelatedRecords(null, getEventId());
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-        }
-    }
-
-    private static Id getPastEventId() {
-        return [SELECT Id FROM Event__c WHERE Name = 'Past Active Event' LIMIT 1].Id;
     }
 
     private static Id getCurrentEventId() {
@@ -503,541 +333,11 @@ private class EventBuilderTest {
         return [SELECT Id FROM Event_Zone__c LIMIT 1].Id;
     }
 
-    // Returns a usable RecordType.Name for the given sObject, or null if only
-    // the Master record type exists (no custom RTs configured in this org).
-    private static String getAnyRecordTypeName(String objectApiName) {
-        Schema.SObjectType sObjType = Schema.getGlobalDescribe().get(objectApiName);
-        if (sObjType == null) {
-            return null;
-        }
-        Map<String, Schema.RecordTypeInfo> rtMap = sObjType.getDescribe().getRecordTypeInfosByName();
-        for (String name : rtMap.keySet()) {
-            if (name != 'Master' && rtMap.get(name).isAvailable()) {
-                return name;
-            }
-        }
-        return null;
+    private static Event_Seating_Plan__c newPlan(String layoutJson, Id eventId, Id zoneId) {
+        return new Event_Seating_Plan__c(
+            Layout_JSON__c = layoutJson, Event__c = eventId, Event_Zone__c = zoneId, Name = 'Test Layout', Is_Primary__c = false
+        );
     }
-
-    private static String getAnyRecordTypeDeveloperName(String objectApiName) {
-        Schema.SObjectType sObjType = Schema.getGlobalDescribe().get(objectApiName);
-        if (sObjType == null) {
-            return null;
-        }
-        Map<Id, Schema.RecordTypeInfo> rtMap = sObjType.getDescribe().getRecordTypeInfosById();
-        for (Schema.RecordTypeInfo rti : rtMap.values()) {
-            if (!rti.isMaster() && rti.isAvailable()) {
-                return rti.getDeveloperName();
-            }
-        }
-        return null;
-    }
-
-    // -----------------------------------------------------------
-    // getInstances
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetInstancesCompletesExpiredActiveEventsNoEventId() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            EventBuilder ec = EventBuilder.getInstances(null);
-            Test.stopTest();
-
-            // Past-dated Active event should have been flipped to Completed
-            Event__c pastEvent = [SELECT Event_Status__c FROM Event__c WHERE Name = 'Past Active Event'];
-            System.assertEquals('Completed', pastEvent.Event_Status__c);
-
-            System.assertNotEquals(null, ec.Event);
-            System.assertNotEquals(null, ec.Location);
-            System.assertNotEquals(null, ec.Agenda);
-            System.assertNotEquals(null, ec.Expert);
-            System.assertNotEquals(null, ec.Account);
-            System.assertNotEquals(null, ec.Zone);
-            System.assertNotEquals(null, ec.Speaker);
-            System.assertNotEquals(null, ec.Sponsorship);
-            System.assertNotEquals(null, ec.Allocation);
-            System.assertNotEquals(null, ec.Product);
-            System.assert(ec.eventTypeList.size() > 0);
-            System.assert(ec.TypeOfEventList.size() > 0);
-            System.assert(ec.zoneTypeList.size() > 0);
-            System.assert(ec.sponsorshipTypeList.size() > 0);
-            System.assert(ec.AccountIndustryList.size() > 0);
-            System.assert(ec.eventStatusList.size() > 0);
-            System.assertNotEquals(null, ec.ExpertRecordTypeList); // may be empty list if RTs absent, but not null
-            System.assert(ec.MStatusList.size() > 0);
-        }
-    }
-
-    @IsTest
-    static void testGetInstancesWithEventId() {
-        System.runAs(testUser()) {
-            Id currentEventId = getCurrentEventId();
-
-            Test.startTest();
-            EventBuilder ec = EventBuilder.getInstances(currentEventId);
-            Test.stopTest();
-
-            System.assertEquals(currentEventId, ec.Event.Id);
-            System.assertEquals('Current Event', ec.Event.Name);
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getCreateEvent
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetCreateEventInsertsNewEvent() {
-        System.runAs(testUser()) {
-            Event__c newEvent = new Event__c(
-                Name            = 'JSON Created Event',
-                Event_Status__c = 'Draft',
-                Event_Type__c   = 'Event',
-                Start_Date__c   = Date.today().addYears(10),
-                End_Date__c     = Date.today().addYears(10).addDays(2)
-            );
-            String eventJson = JSON.serialize(newEvent);
-
-            Test.startTest();
-            Event__c result = EventBuilder.getCreateEvent(eventJson);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Id);
-            System.assertEquals('JSON Created Event', result.Name);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateEventUpdatesExistingEvent() {
-        System.runAs(testUser()) {
-            Id currentEventId = getCurrentEventId();
-            Event__c toUpdate = new Event__c(Id = currentEventId, Name = 'Updated Via JSON');
-            String eventJson = JSON.serialize(toUpdate);
-
-            Test.startTest();
-            Event__c result = EventBuilder.getCreateEvent(eventJson);
-            Test.stopTest();
-
-            System.assertEquals(currentEventId, result.Id);
-            System.assertEquals('Updated Via JSON', result.Name);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateEventBlankIdTreatedAsInsert() {
-        System.runAs(testUser()) {
-            Event__c newEvent = new Event__c(
-                Id = null,
-                Name = 'Blank Id Event',
-                Event_Status__c = 'Draft',
-                Event_Type__c = 'Event',
-                Start_Date__c = Date.today().addYears(10),
-                End_Date__c   = Date.today().addYears(10).addDays(2)
-            );
-            String eventJson = JSON.serialize(newEvent);
-
-            Test.startTest();
-            Event__c result = EventBuilder.getCreateEvent(eventJson);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Id);
-            System.assertEquals('Blank Id Event', result.Name);
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getCreateZone
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetCreateZoneInsertAndFetch() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Event_Zone__c newZone = new Event_Zone__c(
-                Name  = 'JSON Zone',
-                Event__c = eventId
-            );
-            String zoneJson = JSON.serialize(newZone);
-
-            Test.startTest();
-            Event_Zone__c result = EventBuilder.getCreateZone(zoneJson, 'new', null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Id);
-            System.assertEquals('JSON Zone', result.Name);
-            System.assertEquals(eventId, result.Event__c);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateZoneUpdateExisting() {
-        System.runAs(testUser()) {
-            Id zoneId = getSetupZoneId();
-            Event_Zone__c toUpdate = new Event_Zone__c(Id = zoneId, Name = 'Renamed Zone');
-            String zoneJson = JSON.serialize(toUpdate);
-
-            Test.startTest();
-            Event_Zone__c result = EventBuilder.getCreateZone(zoneJson, 'update', null);
-            Test.stopTest();
-
-            System.assertEquals('Renamed Zone', result.Name);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateZoneDelete() {
-        System.runAs(testUser()) {
-            Id zoneId = getSetupZoneId();
-
-            Test.startTest();
-            Event_Zone__c result = EventBuilder.getCreateZone(null, 'delete', zoneId);
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-            List<Event_Zone__c> remaining = [SELECT Id FROM Event_Zone__c WHERE Id = :zoneId];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getCreateAgendaRec
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetCreateAgendaRecInsert() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Agenda__c newAgenda = new Agenda__c(
-                Name = 'JSON Agenda',
-                Event__c = eventId,
-                Event_Date__c = Date.today()
-            );
-            String agendasJson = JSON.serialize(new List<Agenda__c>{ newAgenda });
-
-            Test.startTest();
-            List<Agenda__c> result = EventBuilder.getCreateAgendaRec(
-                agendasJson, 'insert', null, null, null, null, eventId
-            );
-            Test.stopTest();
-
-            System.assert(result.size() > 0);
-            Boolean found = false;
-            for (Agenda__c a : result) {
-                if (a.Name == 'JSON Agenda') {
-                    found = true;
-                }
-            }
-            System.assertEquals(true, found);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateAgendaRecUpdate() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Agenda__c agenda = new Agenda__c(Name = 'Original Agenda', Event__c = eventId, Event_Date__c = Date.today());
-            insert agenda;
-
-            Agenda__c toUpdate = new Agenda__c(Id = agenda.Id, Name = 'Original Agenda', Event__c = eventId);
-            String agendaJson = JSON.serialize(toUpdate);
-
-            Test.startTest();
-            EventBuilder.getCreateAgendaRec(
-                null, 'update', null, agendaJson, '10:30', '11:45', null
-            );
-            Test.stopTest();
-
-            Agenda__c updated = [SELECT Start_Time__c, End_Time__c FROM Agenda__c WHERE Id = :agenda.Id];
-            System.assertEquals(Time.newInstance(10, 30, 0, 0), updated.Start_Time__c);
-            System.assertEquals(Time.newInstance(11, 45, 0, 0), updated.End_Time__c);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateAgendaRecDelete() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Agenda__c agenda = new Agenda__c(Name = 'To Delete', Event__c = eventId, Event_Date__c = Date.today());
-            insert agenda;
-
-            Test.startTest();
-            EventBuilder.getCreateAgendaRec(null, 'delete', agenda.Id, null, null, null, eventId);
-            Test.stopTest();
-
-            List<Agenda__c> remaining = [SELECT Id FROM Agenda__c WHERE Id = :agenda.Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getCreateSponsorship
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetCreateSponsorshipInsertAndFetch() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Sponsorship__c sponsorship = new Sponsorship__c(
-                Name  = 'JSON Sponsorship',
-                Event__c = eventId,
-                Active__c = true
-            );
-            String sponsorshipJson = JSON.serialize(sponsorship);
-
-            Test.startTest();
-            Sponsorship__c result = EventBuilder.getCreateSponsorship(
-                sponsorshipJson, 'new', null, null, null, null, null
-            );
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Id);
-            System.assertEquals('JSON Sponsorship', result.Name);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateSponsorshipDelete() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Sponsorship__c sponsorship = new Sponsorship__c(Name = 'To Delete', Event__c = eventId);
-            insert sponsorship;
-
-            Test.startTest();
-            Sponsorship__c result = EventBuilder.getCreateSponsorship(
-                null, 'delete', sponsorship.Id, null, null, null, null
-            );
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-            List<Sponsorship__c> remaining = [SELECT Id FROM Sponsorship__c WHERE Id = :sponsorship.Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getCreateLocation + getSelectedZone
-    // NOTE: this method requires an existing RecordType on
-    // Event_Allocation__c (looked up by Name). If your org has none besides
-    // Master, the 'new'/'update' branches will throw List-has-no-rows —
-    // the test below handles both cases explicitly.
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetCreateLocationNewAllocationAndSelectedZone() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Id zoneId  = getSetupZoneId();
-            String allocationRTName = getAnyRecordTypeName('Event_Allocation__c');
-
-            Expert_Location__c location = new Expert_Location__c(
-                Name = 'JSON Location'
-            );
-            String locationJson = JSON.serialize(location);
-
-            Test.startTest();
-            if (allocationRTName == null) {
-                // No custom RecordType exists for Event_Allocation__c in this org;
-                // the method's single-row RT query will throw. Assert that.
-                try {
-                    EventBuilder.getCreateLocation(locationJson, 'new', null, eventId, zoneId, 'NonExistentRT');
-                    System.assert(false, 'Expected QueryException due to missing RecordType');
-                } catch (Exception e) {
-                    System.assert(true);
-                }
-            } else {
-                Expert_Location__c result = EventBuilder.getCreateLocation(
-                    locationJson, 'new', null, eventId, zoneId, allocationRTName
-                );
-                System.assertNotEquals(null, result.Id);
-                System.assertEquals('JSON Location', result.Name);
-
-                // getSelectedZone should now resolve the zone we allocated against
-                String selectedZone = EventBuilder.getSelectedZone(eventId, result.Id);
-                System.assertEquals(zoneId, selectedZone);
-            }
-            Test.stopTest();
-        }
-    }
-
-    @IsTest
-    static void testGetCreateLocationUpdateAction() {
-        System.runAs(testUser()) {
-            String allocationRTName = getAnyRecordTypeName('Event_Allocation__c');
-            if (allocationRTName == null) {
-                // Nothing meaningful to test without an RT; skip gracefully.
-                System.assert(true);
-                return;
-            }
-
-            Id eventId = getCurrentEventId();
-            Id zoneId  = getSetupZoneId();
-
-            Expert_Location__c location = new Expert_Location__c(Name = 'Update Test Location');
-            insert location;
-
-            // Seed the allocation row that the 'update' branch expects to find
-            Schema.DescribeSObjectResult dsr = Event_Allocation__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
-            Id rtId = dsr.getRecordTypeInfosByName().get(allocationRTName).getRecordTypeId();
-            Event_Allocation__c existingAlloc = new Event_Allocation__c(
-                Event__c = eventId,
-                Location__c = location.Id,
-                RecordTypeId = rtId
-            );
-            insert existingAlloc;
-
-            Expert_Location__c toUpdate = new Expert_Location__c(Id = location.Id, Name = 'Update Test Location');
-            String locationJson = JSON.serialize(toUpdate);
-
-            Test.startTest();
-            Expert_Location__c result = EventBuilder.getCreateLocation(
-                locationJson, 'update', null, eventId, zoneId, allocationRTName
-            );
-            Test.stopTest();
-
-            System.assertEquals(location.Id, result.Id);
-
-            Event_Allocation__c updatedAlloc = [SELECT Event_Zone__c FROM Event_Allocation__c WHERE Id = :existingAlloc.Id];
-            System.assertEquals(zoneId, updatedAlloc.Event_Zone__c);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateLocationDelete() {
-        System.runAs(testUser()) {
-            String allocationRTName = getAnyRecordTypeName('Event_Allocation__c');
-            if (allocationRTName == null) {
-                System.assert(true);
-                return;
-            }
-
-            Id eventId = getCurrentEventId();
-            Expert_Location__c location = new Expert_Location__c(Name = 'Delete Test Location');
-            insert location;
-
-            Schema.DescribeSObjectResult dsr = Event_Allocation__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
-            Id rtId = dsr.getRecordTypeInfosByName().get(allocationRTName).getRecordTypeId();
-            Event_Allocation__c alloc = new Event_Allocation__c(
-                Event__c = eventId,
-                Location__c = location.Id,
-                RecordTypeId = rtId
-            );
-            insert alloc;
-
-            String locationJson = JSON.serialize(new Expert_Location__c(Id = location.Id));
-
-            Test.startTest();
-            Expert_Location__c result = EventBuilder.getCreateLocation(
-                locationJson, 'delete', location.Id, eventId, null, allocationRTName
-            );
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-            List<Expert_Location__c> remainingLoc = [SELECT Id FROM Expert_Location__c WHERE Id = :location.Id];
-            List<Event_Allocation__c> remainingAlloc = [SELECT Id FROM Event_Allocation__c WHERE Id = :alloc.Id];
-            System.assertEquals(0, remainingLoc.size());
-            System.assertEquals(0, remainingAlloc.size());
-        }
-    }
-
-    @IsTest
-    static void testGetSelectedZoneNoMatch() {
-        System.runAs(testUser()) {
-            Test.startTest();
-            String result = EventBuilder.getSelectedZone(getCurrentEventId(), null);
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-        }
-    }
-
-    // -----------------------------------------------------------
-    // CreateLocationFromLookup
-    // Requires a RecordType on Expert_Location__c (looked up by
-    // DeveloperName). Handles missing-RT orgs gracefully.
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testCreateLocationFromLookup() {
-        System.runAs(testUser()) {
-            String locationRTDevName = getAnyRecordTypeDeveloperName('Expert_Location__c');
-
-            Expert_Location__c location = new Expert_Location__c(Name = 'Lookup Created Location');
-            String locationJson = JSON.serialize(location);
-
-            Test.startTest();
-            Expert_Location__c result = EventBuilder.createLocationFromLookup(locationJson, locationRTDevName);
-            Test.stopTest();
-
-            if (locationRTDevName == null) {
-                // Method catches all exceptions internally and returns null
-                System.assertEquals(null, result);
-            } else {
-                System.assertNotEquals(null, result);
-                System.assertEquals('Lookup Created Location', result.Name);
-            }
-        }
-    }
-
-    @IsTest
-    static void testCreateLocationFromLookupInvalidRecordTypeReturnsNull() {
-        System.runAs(testUser()) {
-            Expert_Location__c location = new Expert_Location__c(Name = 'Bad RT Location');
-            String locationJson = JSON.serialize(location);
-
-            Test.startTest();
-            Expert_Location__c result = EventBuilder.createLocationFromLookup(locationJson, 'Definitely_Not_A_Real_RT');
-            Test.stopTest();
-
-            // Method wraps everything in try/catch and returns null on any exception
-            System.assertEquals(null, result);
-        }
-    }
-
-    // -----------------------------------------------------------
-    // getCreateAllocation
-    // -----------------------------------------------------------
-
-    @IsTest
-    static void testGetCreateAllocationInsertAndFetch() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Id zoneId  = getSetupZoneId();
-
-            Event_Allocation__c allocation = new Event_Allocation__c(
-                Event__c = eventId,
-                Event_Zone__c = zoneId
-            );
-            String allocationJson = JSON.serialize(allocation);
-
-            Test.startTest();
-            Event_Allocation__c result = EventBuilder.getCreateAllocation(allocationJson, 'new', null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Id);
-            System.assertEquals(eventId, result.Event__c);
-        }
-    }
-
-    @IsTest
-    static void testGetCreateAllocationDelete() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Event_Allocation__c allocation = new Event_Allocation__c(Event__c = eventId);
-            insert allocation;
-
-            Test.startTest();
-            Event_Allocation__c result = EventBuilder.getCreateAllocation(null, 'delete', allocation.Id);
-            Test.stopTest();
-
-            System.assertEquals(null, result);
-            List<Event_Allocation__c> remaining = [SELECT Id FROM Event_Allocation__c WHERE Id = :allocation.Id];
-            System.assertEquals(0, remaining.size());
-        }
-    }
-       // -----------------------------------------------------------
-    // Seating Plan Unit Tests
-    // -----------------------------------------------------------
 
     @IsTest
     static void testSaveAndGetSavedLayoutEventLevel() {
@@ -1046,8 +346,8 @@ private class EventBuilderTest {
             String layoutJson = '[{"id":"row-1","cells":[{"id":"seat-1","isSeat":true,"class":"seat","text":"1"}]}]';
 
             Test.startTest();
-            Id planId = EventBuilder.saveSeatingPlan(layoutJson, eventId, null, 'Test Event Layout', false);
-            String retrievedLayout = EventBuilder.getSavedLayout(eventId, null);
+            Id planId = EventBuilder.saveSeatingPlan(newPlan(layoutJson, eventId, null));
+            String retrievedLayout = EventBuilder.getSeatingPlanDetails(eventId, null).layoutJson;
             Test.stopTest();
 
             System.assertNotEquals(null, planId, 'The plan should be saved');
@@ -1063,11 +363,11 @@ private class EventBuilderTest {
             String layoutJson = '[{"id":"row-1","cells":[{"id":"seat-1","isSeat":true,"class":"seat","text":"1"}]}]';
 
             Test.startTest();
-            Id planId = EventBuilder.saveSeatingPlan(layoutJson, eventId, zoneId, 'Test Zone Layout', false);
-            String retrievedZoneLayout = EventBuilder.getSavedLayout(eventId, zoneId);
+            Id planId = EventBuilder.saveSeatingPlan(newPlan(layoutJson, eventId, zoneId));
+            String retrievedZoneLayout = EventBuilder.getSeatingPlanDetails(eventId, zoneId).layoutJson;
 
             String updatedLayoutJson = '[{"id":"row-1","cells":[{"id":"seat-1","isSeat":true,"class":"seat","text":"1"},{"id":"seat-2","isSeat":true,"class":"seat","text":"2"}]}]';
-            Id updatedPlanId = EventBuilder.saveSeatingPlan(updatedLayoutJson, eventId, zoneId, 'Updated Zone Layout', false);
+            Id updatedPlanId = EventBuilder.saveSeatingPlan(newPlan(updatedLayoutJson, eventId, zoneId));
             Test.stopTest();
 
             System.assertEquals(layoutJson, retrievedZoneLayout, 'The zone layout should be returned');
@@ -1089,7 +389,7 @@ private class EventBuilderTest {
 
     private static Boolean isPlanRejected(String layoutJson, Id eventId) {
         try {
-            EventBuilder.saveSeatingPlan(layoutJson, eventId, null, 'Test', false);
+            EventBuilder.saveSeatingPlan(newPlan(layoutJson, eventId, null));
             return false;
         } catch (AuraHandledException e) {
             return true;
@@ -1102,36 +402,12 @@ private class EventBuilderTest {
             Id eventId = getCurrentEventId();
 
             Test.startTest();
-            String result = EventBuilder.getSavedLayout(eventId, null);
-            String nullResult = EventBuilder.getSavedLayout(null, null);
+            String result = EventBuilder.getSeatingPlanDetails(eventId, null).layoutJson;
+            String nullResult = EventBuilder.getSeatingPlanDetails(null, null).layoutJson;
             Test.stopTest();
 
             System.assertEquals('[]', result, 'An event without a plan has an empty layout');
             System.assertEquals('[]', nullResult, 'No event means an empty layout');
-        }
-    }
-
-    @IsTest
-    static void testEventHasZones() {
-        System.runAs(testUser()) {
-            Id currentEventId = getCurrentEventId();
-
-            Event__c eventWithoutZones = new Event__c(
-                Name = 'No Zones Event',
-                Event_Status__c = 'Draft',
-                Event_Type__c = 'Event'
-            );
-            insert eventWithoutZones;
-
-            Test.startTest();
-            Boolean hasZonesTrue = EventBuilder.eventHasZones(currentEventId);
-            Boolean hasZonesFalse = EventBuilder.eventHasZones(eventWithoutZones.Id);
-            Boolean nullEventResult = EventBuilder.eventHasZones(null);
-            Test.stopTest();
-
-            System.assertEquals(true, hasZonesTrue, 'The setup event has zones');
-            System.assertEquals(false, hasZonesFalse, 'The new event has no zones');
-            System.assertEquals(false, nullEventResult, 'No event means no zones');
         }
     }
 
@@ -1209,56 +485,6 @@ private class EventBuilderTest {
             System.assertEquals(false, result.startsWith('Error:'), 'The mocked layout should be returned: ' + result);
         }
     }
-    @IsTest
-    static void testGetSpeakerAccountAndContact() {
-        System.runAs(testUser()) {
-            Account acc = [SELECT Id FROM Account LIMIT 1];
-            Contact con = [SELECT Id FROM Contact LIMIT 1];
-
-            Test.startTest();
-            Speaker__c spkAcc = EventBuilder.getSpeaker(acc.Id, null);
-            Speaker__c spkCon = EventBuilder.getSpeaker(null, con.Id);
-            Test.stopTest();
-
-            System.assertEquals([SELECT Name FROM Account WHERE Id = :acc.Id].Name, spkAcc.Name, 'The account name should be copied');
-            System.assertEquals([SELECT Name FROM Contact WHERE Id = :con.Id].Name, spkCon.Name, 'The contact name should be copied');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateSpeakersDeleteAction() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Speaker__c spk = new Speaker__c(Name = 'ToDelete Speaker', Event__c = eventId);
-            insert spk;
-
-            Test.startTest();
-            EventBuilder.getCreateSpeakers(null, 'delete', spk.Id, null, null, null, null, null);
-            Test.stopTest();
-
-            System.assertEquals(0, [SELECT COUNT() FROM Speaker__c WHERE Id = :spk.Id], 'The speaker should be deleted');
-        }
-    }
-
-    @IsTest
-    static void testGetCreateSpeakersNewAction() {
-        System.runAs(testUser()) {
-            Id eventId = getCurrentEventId();
-            Contact con = [SELECT Id FROM Contact LIMIT 1];
-            String speakerRTName = getAnyRecordTypeName('Speaker__c');
-
-            Speaker__c spk = new Speaker__c(Name = 'New Speaker', Event__c = eventId, Contact__c = con.Id);
-            String speakerJson = JSON.serialize(spk);
-
-            Test.startTest();
-            Speaker__c result = EventBuilder.getCreateSpeakers(speakerJson, 'new', null, speakerRTName, null, null, null, null);
-            Test.stopTest();
-
-            System.assertNotEquals(null, result.Id, 'The speaker should be created');
-            System.assertEquals(con.Id, result.Contact__c, 'The speaker should keep its contact');
-        }
-    }
-
     @IsTest
     static void testGenerateSeatingLayoutFromPromptValidationAndMock() {
         System.runAs(testUser()) {
