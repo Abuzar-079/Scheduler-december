@@ -7,7 +7,12 @@ import saveCheckInRegs from '@salesforce/apex/SelfCheckInAndCheckOut.saveCheckIn
 import saveCheckOutRegs from '@salesforce/apex/SelfCheckInAndCheckOut.saveCheckOutRegs';
 import fetchObjTypes from '@salesforce/apex/SelfCheckInAndCheckOut.fetchObjTypes';
 import { createQrDataUrl } from 'c/qrCodeSch';
-import { startTimer } from 'c/schedulerUtilsSch';
+import { SearchRunner } from 'c/schedulerUtilsSch';
+
+// A scanner types a code far faster than a person, so a pause this long between two keys starts a new code.
+const SCAN_PAUSE_MS = 250;
+const MIN_CODE_LENGTH = 4;
+const RECORD_ID_LENGTH = 18;
 
 const STATUS_CLASS_MAP = { Booked: 'booked', 'Checked In': 'checked-in', 'Checked Out': 'checked-out' };
 
@@ -43,8 +48,9 @@ export default class SelfCheckInCheckOut extends LightningElement {
     objectPrefixes = {};
 
     scanBuffer = '';
-    scanTimer;
-    _searchDebounce;
+    isScanHandled = false;
+    lastScanKeyTime = 0;
+    _regSearch = new SearchRunner();
 
     // QR images by registration id, so that each code is drawn only once.
     _qrImages = new Map();
@@ -62,8 +68,7 @@ export default class SelfCheckInCheckOut extends LightningElement {
 
     disconnectedCallback() {
         window.removeEventListener('keypress', this.handleScanKeypress);
-        clearTimeout(this.scanTimer);
-        clearTimeout(this._searchDebounce);
+        this._regSearch.cancel();
     }
 
     // ---------- derived getters ----------
@@ -279,18 +284,20 @@ get disableCheckOut() {
 
     handleRegSearchChange(event) {
         this.regSearchStr = event.target.value;
-        clearTimeout(this._searchDebounce);
-        this._searchDebounce = startTimer(() => {
-            this.isLoading = true;
-            fetchSearchRegs({ regName: this.regSearchStr, evtId: this.eventId })
-                .then((result) => {
-                    this.allRegistrations = result || [];
-                    this.applyCounts(this.allRegistrations);
-                    this.applyStatusFilter();
-                })
-                .catch((error) => this.showError(error))
-                .finally(() => (this.isLoading = false));
-        }, 300);
+        this.isLoading = true;
+        this._regSearch.run(
+            () => fetchSearchRegs({ regName: this.regSearchStr, evtId: this.eventId }),
+            (result) => {
+                this.isLoading = false;
+                this.allRegistrations = result || [];
+                this.applyCounts(this.allRegistrations);
+                this.applyStatusFilter();
+            },
+            (error) => {
+                this.isLoading = false;
+                this.showError(error);
+            }
+        );
     }
 
     handleChangeRegStatus(event) {
@@ -367,22 +374,46 @@ get disableCheckOut() {
     handleScanKeypress = (event) => {
         const tag = event.target?.tagName?.toLowerCase();
         if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
-        this.scanBuffer += String.fromCharCode(event.which);
-        if (this.scanTimer) clearTimeout(this.scanTimer);
-        this.scanTimer = startTimer(() => {
-            const code = this.scanBuffer.trim();
-            this.scanBuffer = '';
-            if (code.length >= 4) {
-                this.processScannedCode(code);
-            }
-        }, 250);
+        if (event.timeStamp - this.lastScanKeyTime > SCAN_PAUSE_MS) {
+            this.startNewScan();
+        }
+        this.lastScanKeyTime = event.timeStamp;
+
+        const character = String.fromCharCode(event.which);
+        const isEndOfCode = character === '\r' || character === '\n';
+        if (!isEndOfCode) {
+            this.scanBuffer += character;
+        }
+        const code = this.scanBuffer.trim();
+        if (!this.isScanHandled && code.length >= MIN_CODE_LENGTH && (isEndOfCode || this.isWholeCode(code))) {
+            // The rest of the code, such as the registration name after the id, is not needed.
+            this.isScanHandled = true;
+            this.processScannedCode(code);
+        }
+        if (isEndOfCode) {
+            this.startNewScan();
+        }
     };
+
+    startNewScan() {
+        this.scanBuffer = '';
+        this.isScanHandled = false;
+    }
+
+    /** An event or registration code is whole once its record id is; any other code is known to be foreign by its start. */
+    isWholeCode(code) {
+        const isRecordCode = Object.values(this.objectPrefixes).some((prefix) => prefix && code.startsWith(prefix));
+        return !isRecordCode || code.includes('|') || code.length >= RECORD_ID_LENGTH;
+    }
 
     flashRow(regId) {
         this.flashRegId = regId;
-        startTimer(() => {
-            if (this.flashRegId === regId) this.flashRegId = '';
-        }, 700);
+    }
+
+    handleRowAnimationEnd(event) {
+        if (event.target === event.currentTarget && event.currentTarget.dataset.regId === this.flashRegId) {
+            this.flashRegId = '';
+        }
     }
 
     processScannedCode(scannedText) {
@@ -444,7 +475,7 @@ get disableCheckOut() {
     // ---------- print ----------
 
     handlePrint() {
-        startTimer(() => window.print(), 300);
+        window.print();
     }
 
     // ---------- toasts ----------

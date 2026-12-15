@@ -1,6 +1,6 @@
 import { LightningElement, api, track } from 'lwc';
 import { loadScript } from 'lightning/platformResourceLoader';
-import { runOrRecover, startTimer } from 'c/schedulerUtilsSch';
+import { runOrRecover } from 'c/schedulerUtilsSch';
 import getGatewayConfiguration from '@salesforce/apex/RegistrationPaymentController.getGatewayConfiguration';
 import createPayPalOrder from '@salesforce/apex/RegistrationPaymentController.createPayPalOrder';
 
@@ -266,14 +266,12 @@ disconnectedCallback() {
                 if (config.publishableKey) this.resolvedPublishableKey = config.publishableKey || config.apiLoginId || '';
                 this.resolvedGatewayId = config.gatewayId || queryId;
 
+                // Lightning draws the fields of the gateway before this line continues.
+                await Promise.resolve();
                 if (this.isStripe && this.isNotUsingSavedProfile) {
-                    startTimer(() => {
-                        this.initStripeElements();
-                    }, 100);
+                    this.initStripeElements();
                 } else if (this.isPayPal && this.isNotUsingSavedProfile) {
-                    startTimer(() => {
-                        this.handleIframeLoaded();
-                    }, 100);
+                    this.handleIframeLoaded();
                 } /*else if (this.isAuthorizeNet && this.isNotUsingSavedProfile) {
                     setTimeout(() => { this.initAuthorizeNetHosted(); }, 100);
                 }*/
@@ -426,33 +424,37 @@ disconnectedCallback() {
                     this.stripeCardElement = null;
                 }
 
-                startTimer(() => {
-                    const container = this.template.querySelector('.stripe-element-wrapper');
-                    if (container) {
-                        while (container.firstChild) {
-                            container.removeChild(container.firstChild);
-                        }
-                        this.stripeCardElement = this.stripeElementsInstance.create('card', {
-                            style: {
-                                base: {
-                                    color: '#0f172a',
-                                    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-                                    fontSize: '15px',
-                                    '::placeholder': { color: '#94a3b8' }
-                                }
-                            }
-                        });
-                        this.stripeCardElement.mount(container);
-                    }
-                    this.isMountingStripe = false;
-                }, 150);
-            } else {
-                this.isMountingStripe = false;
+                // Lightning draws the container before this line continues.
+                await Promise.resolve();
+                this.mountStripeCard();
             }
         } catch (e) {
             console.error('>> [pciCardFields] Stripe Elements Init Notice:', e);
+        } finally {
             this.isMountingStripe = false;
         }
+    }
+
+    mountStripeCard() {
+        const container = this.template.querySelector('.stripe-element-wrapper');
+        // The instance is gone when the user switched to another gateway in the meantime.
+        if (!container || !this.stripeElementsInstance) {
+            return;
+        }
+        while (container.firstChild) {
+            container.removeChild(container.firstChild);
+        }
+        this.stripeCardElement = this.stripeElementsInstance.create('card', {
+            style: {
+                base: {
+                    color: '#0f172a',
+                    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                    fontSize: '15px',
+                    '::placeholder': { color: '#94a3b8' }
+                }
+            }
+        });
+        this.stripeCardElement.mount(container);
     }
 
     paypalIframeWindow = null;
@@ -503,11 +505,10 @@ disconnectedCallback() {
     }
 
     handleIframeMouseDown(event) {
-        const iframe = event.target;
-        if (iframe) {
-            // Focus is a convenience only; the field still works when the browser refuses it.
-            startTimer(() => runOrRecover(() => iframe.focus()), 0);
-        }
+        // Without this the browser moves the focus after the event and takes it away from the frame.
+        event.preventDefault();
+        // Focus is a convenience only; the field still works when the browser refuses it.
+        runOrRecover(() => event.target.focus());
     }
 
     async handlePayPalMessage(event) {

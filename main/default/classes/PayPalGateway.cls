@@ -45,14 +45,11 @@ public with sharing class PayPalGateway {
      * @return Answer of PayPal; status 200 holds the access token.
      */
     public static HttpResponse requestToken(String baseUrl, CredentialsSCH__c gateway) {
-        HttpRequest tokenRequest = new HttpRequest();
-        tokenRequest.setEndpoint(baseUrl + '/v1/oauth2/token');
-        tokenRequest.setMethod('POST');
-        tokenRequest.setHeader(
-            'Authorization',
-            'Basic ' + EncodingUtil.base64Encode(Blob.valueOf(gateway.Username_Login__c + ':' + gateway.Password_Transkey__c))
+        HttpRequest tokenRequest = GatewayCallout.newPost(
+            baseUrl + '/v1/oauth2/token',
+            'Basic ' + EncodingUtil.base64Encode(Blob.valueOf(gateway.Username_Login__c + ':' + gateway.Password_Transkey__c)),
+            'application/x-www-form-urlencoded'
         );
-        tokenRequest.setHeader('Content-Type', 'application/x-www-form-urlencoded');
         tokenRequest.setBody('grant_type=client_credentials');
         return new Http().send(tokenRequest);
     }
@@ -65,12 +62,7 @@ public with sharing class PayPalGateway {
      */
     public static HttpRequest newRequest(String endpoint, HttpResponse tokenResponse) {
         String accessToken = (String) ((Map<String, Object>) JSON.deserializeUntyped(tokenResponse.getBody())).get('access_token');
-        HttpRequest request = new HttpRequest();
-        request.setEndpoint(endpoint);
-        request.setMethod('POST');
-        request.setHeader('Authorization', 'Bearer ' + accessToken);
-        request.setHeader('Content-Type', 'application/json');
-        return request;
+        return GatewayCallout.newPost(endpoint, 'Bearer ' + accessToken, 'application/json');
     }
 
     private static String findCaptureId(Map<String, Object> order) {

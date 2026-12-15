@@ -22,11 +22,7 @@ public with sharing class ChaseGateway {
             }
             String accessToken = (String) ((Map<String, Object>) JSON.deserializeUntyped(tokenResponse.getBody())).get('access_token');
             String body = JSON.serialize(getPayload(payment, req));
-            HttpRequest paymentRequest = new HttpRequest();
-            paymentRequest.setEndpoint(gateway.URL__c);
-            paymentRequest.setMethod('POST');
-            paymentRequest.setHeader('Authorization', 'Bearer ' + accessToken);
-            paymentRequest.setHeader('Content-Type', 'application/json');
+            HttpRequest paymentRequest = GatewayCallout.newPost(gateway.URL__c, 'Bearer ' + accessToken, 'application/json');
             paymentRequest.setHeader('Accept', 'application/json');
             paymentRequest.setHeader('merchant-id', gateway.Encrypted_Key__c);
             paymentRequest.setHeader('request-id', UUID.randomUUID().toString());

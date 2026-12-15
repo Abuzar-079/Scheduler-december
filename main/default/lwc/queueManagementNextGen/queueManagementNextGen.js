@@ -29,7 +29,7 @@ import {
     decorateBookedRegistrations,
     buildQueueCsvContent,
     openRecordInNewTab,
-    startTimer
+    SearchRunner
 } from './queueManagementUtils';
 
 const LOOKUP_CONFIG = {
@@ -40,9 +40,6 @@ const LOOKUP_CONFIG = {
     formService: { objectName: 'Product2', searchField: 'Name' },
     formUser: { objectName: 'User', searchField: 'Name' }
 };
-
-const LOOKUP_DEBOUNCE_MS = 220;
-const LOOKUP_BLUR_DELAY_MS = 150;
 
 export default class QueueManagementNextGen extends NavigationMixin(LightningElement) {
     @api recordId;
@@ -94,8 +91,7 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
     @track activeDropdown = '';
     @track isLookupLoading = false;
     _lookupSeq = 0;
-    _lookupTimer = null;
-    _blurTimer = null;
+    _lookupSearch = new SearchRunner();
     _lookupCache = new Map();
     _inflightLookups = new Map();
 
@@ -136,8 +132,7 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
     }
 
     disconnectedCallback() {
-        clearTimeout(this._lookupTimer);
-        clearTimeout(this._blurTimer);
+        this._lookupSearch.cancel();
     }
 
     async loadInitialWorkspace() {
@@ -563,8 +558,7 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
 
     handleLookupFocus(event) {
         const key = event.currentTarget.dataset.lookup;
-        clearTimeout(this._blurTimer);
-        clearTimeout(this._lookupTimer);
+        this._lookupSearch.cancel();
         this.activeDropdown = key;
         this.runLookupSearch(key, this.getLookupSearchTerm(key));
     }
@@ -572,13 +566,12 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
     handleLookupInput(event) {
         const key = event.currentTarget.dataset.lookup;
         const val = event.target.value;
-        clearTimeout(this._blurTimer);
-        clearTimeout(this._lookupTimer);
         this.setLookupSearchTerm(key, val);
         this.activeDropdown = key;
 
         const cached = this.getCachedLookupResults(key, val);
         if (cached !== null) {
+            this._lookupSearch.cancel();
             this._lookupSeq += 1;
             this.setLookupResults(key, cached);
             this.isLookupLoading = false;
@@ -587,23 +580,18 @@ export default class QueueManagementNextGen extends NavigationMixin(LightningEle
 
         this._lookupSeq += 1;
         this.isLookupLoading = true;
-        this._lookupTimer = startTimer(() => {
-            this.runLookupSearch(key, val);
-        }, LOOKUP_DEBOUNCE_MS);
+        this._lookupSearch.run(() => this.runLookupSearch(key, val));
     }
 
     handleLookupBlur() {
-        clearTimeout(this._lookupTimer);
-        clearTimeout(this._blurTimer);
-        this._blurTimer = startTimer(() => {
-            this.activeDropdown = '';
-        }, LOOKUP_BLUR_DELAY_MS);
+        // An option is chosen on mouse down, before the field loses the focus, so the list can close at once.
+        this._lookupSearch.cancel();
+        this.activeDropdown = '';
     }
 
     async handleLookupSelect(event) {
         event.preventDefault();
-        clearTimeout(this._lookupTimer);
-        clearTimeout(this._blurTimer);
+        this._lookupSearch.cancel();
         const key = event.currentTarget.dataset.lookup;
         const recordId = event.currentTarget.dataset.id;
         const recordName = event.currentTarget.dataset.name;

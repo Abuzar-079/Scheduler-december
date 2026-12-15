@@ -20,11 +20,7 @@ public with sharing class StripeGateway {
         if (String.isBlank(secretKey)) {
             return 'Stripe secret key is not configured for this gateway.';
         }
-        HttpRequest intentRequest = new HttpRequest();
-        intentRequest.setEndpoint(PAYMENT_INTENTS_URL);
-        intentRequest.setMethod('POST');
-        intentRequest.setHeader('Authorization', 'Bearer ' + secretKey);
-        intentRequest.setHeader('Content-Type', 'application/x-www-form-urlencoded');
+        HttpRequest intentRequest = GatewayCallout.newPost(PAYMENT_INTENTS_URL, 'Bearer ' + secretKey, 'application/x-www-form-urlencoded');
         intentRequest.setBody(String.join(getIntentParameters(req), '&'));
         HttpResponse response = new Http().send(intentRequest);
         Map<String, Object> intent = (Map<String, Object>) JSON.deserializeUntyped(response.getBody());

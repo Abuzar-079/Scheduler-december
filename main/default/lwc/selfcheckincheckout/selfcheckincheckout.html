@@ -80,7 +80,8 @@
                 <template if:true={hasRegistrations}>
                     <div class={listContainerClass}>
                         <template for:each={tableData} for:item="reg">
-                            <div key={reg.key} class={reg.rowClass} data-reg-id={reg.regId} onclick={handleRowClick}>
+                            <div key={reg.key} class={reg.rowClass} data-reg-id={reg.regId} onclick={handleRowClick}
+                                onanimationend={handleRowAnimationEnd}>
                                 <div class="reg-check">
                                     <template if:true={reg.isSelected}>
                                         <lightning-icon icon-name="utility:check" size="xx-small" variant="inverse">
