@@ -313,7 +313,7 @@ private class SchedulerStaffAccessTest {
     private static CredentialsSCH__c newGateway() {
         return new CredentialsSCH__c(
             Name = 'Stripe Live', Active__c = true, Type__c = 'Payment', Priority__c = 1,
-            Encrypted_Key__c = 'test-key', URL__c = 'https://api.stripe.com'
+            Named_Credential__c = 'Axolt_Stripe', URL__c = 'https://api.stripe.com'
         );
     }
 

@@ -6,6 +6,9 @@
 @IsTest
 private class PaymentAndCredentialsControllerTest {
     private static final String MOCK_ORDER_ID = 'ORDER-MOCK-1';
+    private static final Map<String, String> NAMED_CREDENTIALS = new Map<String, String>{
+        'stripe' => 'Axolt_Stripe', 'paypal' => 'Axolt_PayPal_Sandbox', 'chase' => 'Axolt_Chase'
+    };
 
     // =========================================================================
     // Shared test data helpers
@@ -13,6 +16,7 @@ private class PaymentAndCredentialsControllerTest {
 
     private static CredentialsSCH__c buildCredential(String gatewayLabelInName, String url) {
         return new CredentialsSCH__c(
+            Named_Credential__c  = NAMED_CREDENTIALS.get(GatewayConnection.getKind(gatewayLabelInName)),
             Name                 = gatewayLabelInName,
             Active__c            = true,
             Type__c              = 'Payment',
@@ -90,13 +94,8 @@ private class PaymentAndCredentialsControllerTest {
             res.setHeader('Content-Type', 'application/json');
             String endpoint = req.getEndpoint();
 
-            // ---- PayPal: OAuth token ----
-            if (endpoint.contains('paypal') && endpoint.contains('oauth2/token')) {
-                res.setStatusCode(200);
-                res.setBody('{"access_token":"ppToken123"}');
-            }
             // ---- PayPal: create order (capture) ----
-            else if (endpoint.contains('v2/checkout/orders')) {
+            if (endpoint.contains('v2/checkout/orders')) {
                 res.setStatusCode(201);
                 res.setBody('{"id":"' + MOCK_ORDER_ID + '","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"CAP123"}]}}]}');
             }
@@ -105,23 +104,13 @@ private class PaymentAndCredentialsControllerTest {
                 res.setStatusCode(200);
                 res.setBody('{"messages":{"resultCode":"Ok"},"transactionResponse":{"transId":"AUTH123","responseCode":"1"}}');
             }
-            // ---- Stripe: create payment method ----
-            else if (endpoint == 'https://api.stripe.com/v1/payment_methods') {
-                res.setStatusCode(200);
-                res.setBody('{"id":"pm_123"}');
-            }
             // ---- Stripe: create/confirm payment intent ----
-            else if (endpoint == 'https://api.stripe.com/v1/payment_intents') {
+            else if (endpoint.endsWith('Axolt_Stripe/v1/payment_intents')) {
                 res.setStatusCode(200);
                 res.setBody('{"id":"pi_123","status":"succeeded"}');
             }
-            // ---- Chase: OAuth token ----
-            else if (endpoint.contains('oauth2/alpha/access_token')) {
-                res.setStatusCode(200);
-                res.setBody('{"access_token":"chaseToken123"}');
-            }
-            // ---- Chase: payment (default mock endpoint used when URL__c is blank) ----
-            else if (endpoint.contains('api-mock.payments.jpmorgan.com')) {
+            // ---- Chase: payment ----
+            else if (endpoint.endsWith('Axolt_Chase/api/v2/payments')) {
                 res.setStatusCode(200);
                 res.setBody('{"responseStatus":"SUCCESS","responseCode":"APPROVED","transactionId":"CHASE123"}');
             }
@@ -339,13 +328,8 @@ private class PaymentAndCredentialsControllerTest {
         public HttpResponse respond(HttpRequest req) {
             HttpResponse res = new HttpResponse();
             res.setHeader('Content-Type', 'application/json');
-            if (req.getEndpoint().contains('oauth2/token')) {
-                res.setStatusCode(200);
-                res.setBody('{"access_token":"ppToken123"}');
-            } else {
-                res.setStatusCode(201);
-                res.setBody('{"status":"DECLINED","purchase_units":[]}');
-            }
+            res.setStatusCode(201);
+            res.setBody('{"status":"DECLINED","purchase_units":[]}');
             return res;
         }
     }
@@ -435,9 +419,10 @@ private class PaymentAndCredentialsControllerTest {
             Test.stopTest();
 
             CredentialsSCH__c listed = wr.allCredentials[0];
-            System.assertEquals(null, listed.Password_Transkey__c, 'The password must not reach the browser');
-            System.assertEquals(null, listed.Encrypted_Key__c, 'The secret key must not reach the browser');
-            System.assertEquals(null, listed.Parent_Password__c, 'The parent password must not reach the browser');
+            Set<String> sentFields = listed.getPopulatedFieldsAsMap().keySet();
+            for (String secretField : CredentialService.MASKED_FIELDS) {
+                System.assert(!sentFields.contains(secretField), 'A secret must not reach the browser: ' + secretField);
+            }
             System.assertEquals('pk_test_1', listed.Parent_Key__c, 'The publishable key is not a secret');
             System.assertEquals('secret-1', [SELECT Password_Transkey__c FROM CredentialsSCH__c WHERE Name = 'ListCred'].Password_Transkey__c, 'The stored value is unchanged');
         }
@@ -654,7 +639,7 @@ private class PaymentAndCredentialsControllerTest {
                 RegistrationPaymentController.createPayPalOrder(orderRequest(25, cred.Id, 'USD'));
                 System.assert(false, 'Expected AuraHandledException on OAuth failure');
             } catch (AuraHandledException ex) {
-                System.assertNotEquals(null, ex.getMessage(), 'A handled error should be returned');
+                System.assert(ex.getMessage().startsWith('Failed to authenticate with PayPal'), 'A failed sign-in should be reported');
             }
             Test.stopTest();
         }

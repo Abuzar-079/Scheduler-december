@@ -1,7 +1,7 @@
 /**
  * @description Server side of the registration payment screen and of the card fields of the payment gateways. Cards are
  *              charged by CardPaymentService and PayPal orders are created by PayPalOrderService. Gateway settings are read
- *              from the protected custom setting CredentialsSCH__c; their secrets never leave the server.
+ *              from the protected custom setting CredentialsSCH__c; no secret is sent to the browser.
  */
 public with sharing class RegistrationPaymentController {
 

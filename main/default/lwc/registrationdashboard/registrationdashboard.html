@@ -54,43 +54,12 @@
 
                     <!-- Post-event survey: always available once registered -->
                     <div class="rd-survey-block">
-                        <template if:true={reg.showSurvey}>
-                            <p class="rd-survey-title">How was {reg.eventName}?</p>
-                            <div class="rd-stars">
-                                <template for:each={reg.stars} for:item="star">
-                                    <span
-                                        key={star.key}
-                                        class={star.cssClass}
-                                        data-regid={reg.registrationId}
-                                        data-rating={star.value}
-                                        onclick={handleStarClick}
-                                    >★</span>
-                                </template>
-                            </div>
-                            <textarea
-                                class="rd-survey-textarea"
-                                data-regid={reg.registrationId}
-                                placeholder="Any comments? (optional)"
-                            ></textarea>
-                            <template if:true={reg.surveyError}>
-                                <p class="rd-survey-error">{reg.surveyError}</p>
-                            </template>
-                            <button
-                                class="rd-survey-submit"
-                                data-regid={reg.registrationId}
-                                onclick={handleSubmitFeedback}
-                                disabled={reg.isSubmittingFeedback}
-                            >
-                                <template if:false={reg.isSubmittingFeedback}>Submit feedback</template>
-                                <template if:true={reg.isSubmittingFeedback}>Submitting...</template>
-                            </button>
-                        </template>
-                        <template if:false={reg.showSurvey}>
-                            <div class="rd-survey-done">
-                                <span class="rd-survey-done-label">✓ Thanks for your feedback</span>
-                                <span class="rd-survey-done-rating">{reg.existingRating}/5</span>
-                            </div>
-                        </template>
+                        <c-registration-feedback
+                            registration-id={reg.registrationId}
+                            event-name={reg.eventName}
+                            already-given={reg.feedbackSubmitted}
+                            given-rating={reg.existingRating}
+                        ></c-registration-feedback>
                     </div>
                 </div>
             </template>
