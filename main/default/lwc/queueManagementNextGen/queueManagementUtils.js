@@ -5,7 +5,7 @@
 
 import { getBadgeStyle, getInitials } from 'c/schedulerUtilsSch';
 
-export { extractErrorMessage, openRecordInNewTab, saveRecord, splitIsoToDateAndTime, startTimer } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, openRecordInNewTab, saveRecord, SearchRunner, splitIsoToDateAndTime } from 'c/schedulerUtilsSch';
 
 const EMAIL_REGEX = /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})|(([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}))$/;
 const PHONE_REGEX = /^((\+[1-9]{1,4}[ -]*)|(\([0-9]{2,3}\)[ -]*)|([0-9]{2,4}[ -]*))*[0-9]{3,4}[ -]*[0-9]{3,4}$/;

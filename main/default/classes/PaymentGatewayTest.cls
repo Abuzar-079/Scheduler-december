@@ -242,6 +242,44 @@ private class PaymentGatewayTest {
         Assert.areEqual('PayPal order creation failed: {"name":"INTERNAL_SERVER_ERROR"}', message, 'The failure should be reported');
     }
 
+    @IsTest
+    static void shouldSignEveryGatewayRequest() {
+        RegistrationPaymentController.PaymentRequest stripeRequest = newRequest(insertGateway('Stripe Live', STRIPE_URL));
+        RegistrationPaymentController.PaymentRequest chaseRequest = newRequest(insertGateway('Chase Merchant', CHASE_URL));
+        RegistrationPaymentController.PaymentRequest payPalRequest = newRequest(insertGateway('PayPal Sandbox', PAYPAL_URL));
+        ScriptedGateway stripe = new ScriptedGateway().answer('payment_intents', 402, '{"error":{"message":"Declined"}}');
+        ScriptedGateway chase = new ScriptedGateway().answer('access_token', 200, '{"access_token":"t1"}').answer('jpmorgan.com/api', 500, '{}');
+        ScriptedGateway payPal = new ScriptedGateway().answer('oauth2/token', 200, '{"access_token":"t2"}').answer('/capture', 422, '{}');
+        System.runAs(currentUser()) {
+            Test.startTest();
+            pay(stripeRequest, stripe);
+            pay(chaseRequest, chase);
+            pay(payPalRequest, payPal);
+            Test.stopTest();
+        }
+        String form = 'application/x-www-form-urlencoded';
+        Assert.areEqual('POST|https://api.stripe.com/v1/payment_intents|Bearer sk_test_1|' + form, describe(stripe.received[0]), 'Stripe should receive its secret key');
+        Assert.areEqual('POST|' + CHASE_URL + '|Bearer t1|application/json', describe(chase.received[1]), 'Chase should receive the access token');
+        Assert.areEqual('sk_test_1', chase.received[1].getHeader('merchant-id'), 'Chase should receive the merchant');
+        Assert.areEqual(
+            'POST|' + PAYPAL_URL + '/v1/oauth2/token|Basic ' + EncodingUtil.base64Encode(Blob.valueOf('client:secret')) + '|' + form,
+            describe(payPal.received[0]),
+            'PayPal should receive the client ID and secret at sign-in'
+        );
+        Assert.areEqual(
+            'POST|' + PAYPAL_URL + '/v2/checkout/orders/pm_card/capture|Bearer t2|application/json',
+            describe(payPal.received[1]),
+            'The capture should use the access token'
+        );
+    }
+
+    private static String describe(HttpRequest request) {
+        return String.join(
+            new List<String>{ request.getMethod(), request.getEndpoint(), request.getHeader('Authorization'), request.getHeader('Content-Type') },
+            '|'
+        );
+    }
+
     private static String pay(RegistrationPaymentController.PaymentRequest request, ScriptedGateway answers) {
         Test.setMock(HttpCalloutMock.class, answers);
         return RegistrationPaymentController.createCardPayment(JSON.serialize(request));

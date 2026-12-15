@@ -1,6 +1,5 @@
 import { LightningElement, api } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
-import { startTimer } from 'c/schedulerUtilsSch';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import fetchInitialCardDetails from '@salesforce/apex/RegistrationPaymentController.fetchInitialCardDetails';
 import getRegistrationForPayment from '@salesforce/apex/RegistrationPaymentController.getRegistrationForPayment';
@@ -309,11 +308,9 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
         }
     }
 
+    // The message stays until the next payment attempt, so that the user has time to read it.
     showError(message) {
         this.paymentError = message;
-        startTimer(() => {
-            this.paymentError = '';
-        }, 6000);
     }
 
     reduceError(error) {

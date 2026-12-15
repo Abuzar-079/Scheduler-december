@@ -49,8 +49,8 @@ import {
     buildCsvContent,
     buildBookingIcsContent,
     triggerTextDownload,
-    startTimer,
     runOrRecover,
+    SearchRunner,
     toContactRow,
     toFormClient
 } from './eventBookingUtils';
@@ -182,8 +182,8 @@ export default class EventBookingNextGen extends LightningElement {
     @track intakeConsentAccepted = false;
     _intakeInitLoaded = false;
 
-    _searchDebounce;
-    _deskSearchTimer;
+    _clientSearch = new SearchRunner();
+    _deskSearch = new SearchRunner();
     _axoEngineInstance;
     @track showAssistantDrawer = false;
     @track assistantPrompt = '';
@@ -199,8 +199,8 @@ export default class EventBookingNextGen extends LightningElement {
     }
 
     disconnectedCallback() {
-        clearTimeout(this._searchDebounce);
-        clearTimeout(this._deskSearchTimer);
+        this._clientSearch.cancel();
+        this._deskSearch.cancel();
     }
 
     @wire(getAttendanceEvents)
@@ -1149,18 +1149,23 @@ export default class EventBookingNextGen extends LightningElement {
     handleDeskSearchInput(event) {
         const val = event.target.value;
         this.deskSearchText = val;
-        clearTimeout(this._deskSearchTimer);
-        this._deskSearchTimer = startTimer(async () => {
-            if (!this.deskSelectedEventId) {
-                return;
-            }
-            if (val.trim().length >= 2) {
-                this.deskAllWraps =
-                    (await fetchSearchRegs({ regName: val.trim(), evtId: this.deskSelectedEventId }).catch(() => null)) || [];
-            } else if (!val.trim()) {
-                this.loadDeskData();
-            }
-        }, 300);
+        const term = val.trim();
+        if (this.deskSelectedEventId && term.length >= 2) {
+            this._deskSearch.run(
+                () => fetchSearchRegs({ regName: term, evtId: this.deskSelectedEventId }),
+                (wraps) => {
+                    this.deskAllWraps = wraps || [];
+                },
+                () => {
+                    this.deskAllWraps = [];
+                }
+            );
+            return;
+        }
+        this._deskSearch.cancel();
+        if (this.deskSelectedEventId && !term) {
+            this.loadDeskData();
+        }
     }
     handleDeskSelectAll(event) {
         this.deskSelectedIds = event.target.checked ? this.deskVisibleRows.map((r) => r.id) : [];
@@ -1954,23 +1959,23 @@ export default class EventBookingNextGen extends LightningElement {
     handleClientSearch(event) {
         const val = event.target.value;
         this.searchClientString = val;
-        clearTimeout(this._searchDebounce);
         if (!val || val.trim().length < 2) {
+            this._clientSearch.cancel();
             this.clientSearchResults = [];
             this.showSearchDropdown = false;
             return;
         }
-        this._searchDebounce = startTimer(async () => {
-            try {
-                const list = await getSearchRecords({ searchString: val.trim() });
+        this._clientSearch.run(
+            () => getSearchRecords({ searchString: val.trim() }),
+            (list) => {
                 this.clientSearchResults = (list || []).map(toContactRow).map((w) => ({ ...w, initials: getEventInitials(w.Name) }));
                 this.showSearchDropdown = this.clientSearchResults.length > 0;
-            } catch (err) {
-                this.toast('Search Error', extractErrorMessage(err), 'error');
-            }
-        }, 250);
+            },
+            (err) => this.toast('Search Error', extractErrorMessage(err), 'error')
+        );
     }
     closeClientDropdown() {
+        this._clientSearch.cancel();
         this.showSearchDropdown = false;
     }
     async handlePickSearchContact(event) {
@@ -1978,6 +1983,7 @@ export default class EventBookingNextGen extends LightningElement {
         if (!picked) {
             return;
         }
+        this._clientSearch.cancel();
         this.showSearchDropdown = false;
         this.searchClientString = picked.Name;
         this.isLoading = true;

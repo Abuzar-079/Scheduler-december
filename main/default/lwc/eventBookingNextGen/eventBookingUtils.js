@@ -6,7 +6,7 @@
 import { getEventBadgeStyle, getEventBadgeTheme, getNameInitials, normalizeWeekDays, runOrRecover } from 'c/schedulerUtilsSch';
 import { createQrDataUrl } from 'c/qrCodeSch';
 
-export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, runOrRecover, saveRecord, startTimer } from 'c/schedulerUtilsSch';
+export { extractErrorMessage, getEventBadgeStyle, normalizeWeekDays, runOrRecover, saveRecord, SearchRunner } from 'c/schedulerUtilsSch';
 
 /**
  * Converts a contact row returned by Apex (EventBooking_Sch.RecordWrp) to the shape used by the screen.

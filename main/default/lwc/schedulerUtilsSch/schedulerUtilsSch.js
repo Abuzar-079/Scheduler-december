@@ -28,14 +28,52 @@ const QUEUE_PALETTE = toPalette(BADGE_COLORS.filter(({ bg }) => bg !== RED), 0.2
 const UNEXPECTED_ERROR = 'An unexpected error occurred.';
 
 /**
- * Starts a one-shot timer for debouncing input or hiding a message after a delay.
- * Cancel it with clearTimeout, for example in disconnectedCallback.
- * @param {Function} callback Work to run after the delay.
- * @param {number} delayMs Delay in milliseconds.
- * @returns {number} Timer id for clearTimeout.
+ * Runs the searches of one input field, one at a time. A search requested while another is running waits for it, and
+ * only the newest one is kept. Fast typing therefore does not send a request for every key, and the answer to an older
+ * text never replaces the answer to a newer one.
  */
-export function startTimer(callback, delayMs) {
-    return setTimeout(callback, delayMs);
+export class SearchRunner {
+    current = null;
+    waiting = null;
+
+    /**
+     * Runs a search, or keeps it as the next one while another is running.
+     * @param {Function} search Starts the search and returns its promise.
+     * @param {Function} [onResult] Receives the result, unless a newer search is waiting or the search was cancelled.
+     * @param {Function} [onError] Receives the error under the same conditions.
+     */
+    run(search, onResult, onError) {
+        this.waiting = { search, onResult, onError };
+        if (!this.current) {
+            this.startNext();
+        }
+    }
+
+    /** Drops the waiting search and ignores the answer of the running one. */
+    cancel() {
+        this.waiting = null;
+        this.current = null;
+    }
+
+    startNext() {
+        const job = this.waiting;
+        this.current = job;
+        this.waiting = null;
+        if (!job) {
+            return;
+        }
+        const isNewest = () => this.current === job && !this.waiting;
+        new Promise((resolve) => resolve(job.search()))
+            .then(
+                (result) => (isNewest() && job.onResult ? job.onResult(result) : undefined),
+                (error) => (isNewest() && job.onError ? job.onError(error) : undefined)
+            )
+            .finally(() => {
+                if (this.current === job) {
+                    this.startNext();
+                }
+            });
+    }
 }
 
 /**

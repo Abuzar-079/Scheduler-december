@@ -19,8 +19,8 @@ import searchBuilderRecords from '@salesforce/apex/EventBuilder.searchBuilderRec
 import {
     WEEKDAY_LIST,
     getEventInitials,
-    startTimer,
     runOrRecover,
+    SearchRunner,
     extractErrorMessage,
     saveRecord,
     isoToLocalInput,
@@ -216,8 +216,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
     @track voiceStatusNote = '';
     @track voiceLastReply = null;
 
-    _lookupTimers = {};
-    _blurTimers = {};
+    _lookupSearch = new SearchRunner();
     _axoEngineInstance = null;
     _voiceRecognition = null;
     _chatRecognition = null;
@@ -236,8 +235,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
     }
 
     disconnectedCallback() {
-        Object.values(this._lookupTimers).forEach((t) => clearTimeout(t));
-        Object.values(this._blurTimers).forEach((t) => clearTimeout(t));
+        this._lookupSearch.cancel();
         this.stopVoiceRecognition();
         this.stopChatDictation();
         stopSpeaking();
@@ -627,7 +625,6 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
 
     handleLookupFocus(event) {
         const type = event.target.dataset.lookup;
-        clearTimeout(this._blurTimers[type]);
         this.runLookup(type, event.target.value || '');
     }
 
@@ -635,18 +632,13 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const type = event.target.dataset.lookup;
         const val = event.target.value || '';
         this.setLookupSearchTerm(type, val);
-        clearTimeout(this._lookupTimers[type]);
-        this._lookupTimers[type] = startTimer(() => {
-            this.runLookup(type, val);
-        }, 220);
+        this.runLookup(type, val);
     }
 
     handleLookupBlur(event) {
-        const type = event.target.dataset.lookup;
-        clearTimeout(this._blurTimers[type]);
-        this._blurTimers[type] = startTimer(() => {
-            this.setDropdownVisible(type, false);
-        }, 180);
+        // An option is chosen on mouse down, before the field loses the focus, so the list can close at once.
+        this._lookupSearch.cancel();
+        this.setDropdownVisible(event.target.dataset.lookup, false);
     }
 
     setLookupSearchTerm(type, val) {
@@ -665,7 +657,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         else if (type === 'speakerContact') this.showContactDropdown = visible;
     }
 
-    async runLookup(type, term) {
+    runLookup(type, term) {
         const objectMap = {
             event: 'Event__c',
             user: 'User',
@@ -675,16 +667,18 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         };
         const objName = objectMap[type];
         if (!objName) return;
-        await this.findLookupRows(type, objName, term)
-            .then((rows) => {
+        this._lookupSearch.run(
+            () => this.findLookupRows(type, objName, term),
+            (rows) => {
                 if (type === 'event') this.eventLookupResults = rows;
                 else if (type === 'user') this.userLookupResults = rows;
                 else if (type === 'eventLocation') this.eventLocLookupResults = rows;
                 else if (type === 'zoneLocation') this.zoneLocLookupResults = rows;
                 else if (type === 'speakerContact') this.contactLookupResults = rows;
                 this.setDropdownVisible(type, true);
-            })
-            .catch(() => this.setDropdownVisible(type, false));
+            },
+            () => this.setDropdownVisible(type, false)
+        );
     }
 
     async findLookupRows(type, objName, term) {
@@ -704,6 +698,7 @@ export default class EventBuilderNextGen extends NavigationMixin(LightningElemen
         const type = event.currentTarget.dataset.lookup;
         const id = event.currentTarget.dataset.id;
         const name = event.currentTarget.dataset.name;
+        this._lookupSearch.cancel();
         this.setDropdownVisible(type, false);
         this.setLookupSearchTerm(type, '');
 
