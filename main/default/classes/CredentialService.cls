@@ -1,7 +1,7 @@
 /**
  * @description Stores the payment credentials. The settings are kept in a protected custom setting, which only Apex of
- *              this package can read and write. The secrets of Stripe, PayPal and Chase are moved to the external
- *              credentials of this package (see GatewayKeyMover).
+ *              this package can read and write. The client secret of Chase is moved to the external credential of
+ *              this package (see GatewayKeyMover).
  */
 public with sharing class CredentialService {
 
@@ -25,7 +25,7 @@ public with sharing class CredentialService {
         }
         List<CredentialsSCH__c> found = [
             SELECT Id, Name, Active__c, Type__c, Priority__c, URL__c, Username_Login__c, Password_Transkey__c, Encrypted_Key__c,
-                Parent_Key__c, Parent_Password__c, Signature__c, Stripe_Location_ID__c, Named_Credential__c
+                Parent_Key__c, Parent_Password__c, Signature__c, Named_Credential__c
             FROM CredentialsSCH__c
             WHERE Id = :credentialId AND Type__c = :PAYMENT_TYPE
             WITH USER_MODE
@@ -40,7 +40,7 @@ public with sharing class CredentialService {
      */
     public static List<CredentialsSCH__c> getPaymentCredentials() {
         return [
-            SELECT Id, Name, Active__c, Type__c, Priority__c, URL__c, Username_Login__c, Parent_Key__c, Stripe_Location_ID__c
+            SELECT Id, Name, Active__c, Type__c, Priority__c, URL__c, Username_Login__c, Parent_Key__c
             FROM CredentialsSCH__c
             WHERE Type__c = :PAYMENT_TYPE
             WITH USER_MODE
@@ -94,27 +94,9 @@ public with sharing class CredentialService {
         }
     }
 
-    /**
-     * @description Returns a stored secret as it was entered. Settings saved by older versions hold the secret
-     *              encrypted with the AES key in Encrypted_Key__c; settings saved without encryption hold plain text, so
-     *              a value that cannot be decrypted is returned unchanged.
-     * @param secret Stored secret.
-     * @param keyHex Hexadecimal AES key saved with the secret.
-     * @return Secret as it was entered.
-     */
-    public static String readSecret(String secret, String keyHex) {
-        if (String.isBlank(secret) || String.isBlank(keyHex)) {
-            return secret;
-        }
-        try {
-            return Crypto.decryptWithManagedIV('AES256', EncodingUtil.convertFromHex(keyHex), EncodingUtil.convertFromHex(secret)).toString();
-        } catch (Exception e) {
-            return secret;
-        }
-    }
-
+    // A secret belongs to one kind of gateway, so none is kept when a setting is changed to another kind.
     private static void keepSavedSecrets(CredentialsSCH__c incoming, CredentialsSCH__c stored) {
-        if (stored == null) {
+        if (stored == null || GatewayConnection.getKind(incoming.Name) != GatewayConnection.getKind(stored.Name)) {
             return;
         }
         for (String field : MASKED_FIELDS) {

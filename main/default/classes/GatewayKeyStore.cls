@@ -53,24 +53,13 @@ public with sharing class GatewayKeyStore {
     }
 
     /**
-     * @description Returns the full name of a named or external credential of this package.
+     * @description Returns the full name of a component of this package, such as a named credential or a tab.
      * @param name Name without a namespace.
      * @return Name with the namespace of this package, when it has one.
      */
     public static String getFullName(String name) {
         Schema.DescribeSObjectResult setting = Schema.SObjectType.CredentialsSCH__c;
         return setting.getName().removeEnd(setting.getLocalName()) + name;
-    }
-
-    /**
-     * @description Returns the keys of a gateway that expects its secret key with every request.
-     * @param secretKey Secret key.
-     * @return Keys to save.
-     */
-    public static ConnectApi.CredentialInput newSecretKey(String secretKey) {
-        ConnectApi.CredentialInput keys = newKeys(ConnectApi.CredentialAuthenticationProtocol.Custom);
-        keys.credentials.put('SecretKey', newValue(secretKey, true));
-        return keys;
     }
 
     /**
@@ -83,8 +72,10 @@ public with sharing class GatewayKeyStore {
     public static ConnectApi.CredentialInput newClient(
         ConnectApi.CredentialAuthenticationProtocolVariant variant, String clientId, String clientSecret
     ) {
-        ConnectApi.CredentialInput keys = newKeys(ConnectApi.CredentialAuthenticationProtocol.OAuth);
+        ConnectApi.CredentialInput keys = new ConnectApi.CredentialInput();
+        keys.authenticationProtocol = ConnectApi.CredentialAuthenticationProtocol.OAuth;
         keys.authenticationProtocolVariant = variant;
+        keys.credentials = new Map<String, ConnectApi.CredentialValueInput>();
         keys.credentials.put('clientId', newValue(clientId, false));
         keys.credentials.put('clientSecret', newValue(clientSecret, true));
         return keys;
@@ -93,7 +84,7 @@ public with sharing class GatewayKeyStore {
     /**
      * @description Saves the keys of a gateway, in place of any keys saved before.
      * @param name External credential, without a namespace.
-     * @param keys Keys from newSecretKey or newClient.
+     * @param keys Keys from newClient.
      */
     public static void save(String name, ConnectApi.CredentialInput keys) {
         keys.externalCredential = getFullName(name);
@@ -115,13 +106,6 @@ public with sharing class GatewayKeyStore {
         if (storage.hasKeys(fullName)) {
             storage.remove(fullName);
         }
-    }
-
-    private static ConnectApi.CredentialInput newKeys(ConnectApi.CredentialAuthenticationProtocol protocol) {
-        ConnectApi.CredentialInput keys = new ConnectApi.CredentialInput();
-        keys.authenticationProtocol = protocol;
-        keys.credentials = new Map<String, ConnectApi.CredentialValueInput>();
-        return keys;
     }
 
     private static ConnectApi.CredentialValueInput newValue(String value, Boolean isSecret) {

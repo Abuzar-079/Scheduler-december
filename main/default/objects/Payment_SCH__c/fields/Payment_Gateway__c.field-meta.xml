@@ -23,11 +23,13 @@
             <value>
                 <fullName>PayPal</fullName>
                 <default>false</default>
+                <isActive>false</isActive>
                 <label>PayPal</label>
             </value>
             <value>
                 <fullName>Stripe</fullName>
                 <default>false</default>
+                <isActive>false</isActive>
                 <label>Stripe</label>
             </value>
         </valueSetDefinition>

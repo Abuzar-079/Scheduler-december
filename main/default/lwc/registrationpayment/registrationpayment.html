@@ -43,7 +43,7 @@
                             <lightning-combobox label="Payment Gateway" value={selectedGateway} placeholder="Select payment gateway..." options={paymentGateway} onchange={handlePaymentGateway} required></lightning-combobox>
                         </div>
 
-                        <template if:true={isChase}>
+                        <template if:true={selectedGateway}>
                             <div class="payment-section">
                                 <h3>Card details</h3>
                                 <div class="slds-grid slds-wrap slds-gutters_small">
@@ -57,20 +57,10 @@
                             </div>
                         </template>
 
-                        <template if:false={isChase}>
-                            <template if:true={selectedGateway}>
-                                <div class="payment-section">
-                                    <h3>Card details</h3>
-                                    <lightning-input label="Card Holder Name" value={cardHolderName} onchange={handleCardHolderName} required></lightning-input>
-                                    <div class="secure-card-fields"><c-pci-card-fields-sch gateway-id={selectedGateway} gateway-name={selectedGatewayLabel} amount={amount} currency="USD" disabled={isLoading}></c-pci-card-fields-sch></div>
-                                </div>
-                            </template>
-                        </template>
-
                         <div class="payment-section">
                             <h3>Contact and amount</h3>
                             <div class="slds-grid slds-wrap slds-gutters_small">
-                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Payment Amount" type="number" step="0.01" value={amount} onchange={handleAmount} required></lightning-input></div>
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Payment Amount" type="number" step="0.01" value={amount} read-only></lightning-input></div>
                                 <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2"><lightning-input label="Email" type="email" value={email} onchange={handleEmail}></lightning-input></div>
                             </div>
                         </div>
@@ -97,7 +87,7 @@
                         <div class="payment-summary-body">
                             <div class="summary-row"><span>Registration</span><strong>{registrationDisplayName}</strong></div>
                             <div class="summary-row"><span>Attendees</span><strong>{attendeeCount}</strong></div>
-                            <div class="summary-total"><span>Total due</span><lightning-formatted-number value={amount} format-style="currency" currency-code="USD"></lightning-formatted-number></div>
+                            <div class="summary-total"><span>Total due</span><lightning-formatted-number value={amount} format-style="currency" currency-code={registrationCurrency}></lightning-formatted-number></div>
                             <p class="secure-payment-note"><lightning-icon icon-name="utility:lock" size="xx-small" alternative-text="Secure"></lightning-icon>Your payment details are processed securely.</p>
                         </div>
                     </section>

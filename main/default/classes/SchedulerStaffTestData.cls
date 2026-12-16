@@ -65,6 +65,19 @@ public class SchedulerStaffTestData {
     }
 
     /**
+     * @description Gives the staff member the permission set that shows all clients of the org.
+     */
+    public static void showAllClients() {
+        User admin = [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
+        System.runAs(admin) {
+            insert new PermissionSetAssignment(
+                AssigneeId = getUser(STAFF_ALIAS).Id,
+                PermissionSetId = [SELECT Id FROM PermissionSet WHERE Name = 'Axolt_Scheduler_All_Clients_PS' WITH USER_MODE LIMIT 1].Id
+            );
+        }
+    }
+
+    /**
      * @description Creates a test user with an administrator profile (one that can modify all data) and
      *              the Axolt Scheduler permission set, which gives access to the fields of the app.
      */

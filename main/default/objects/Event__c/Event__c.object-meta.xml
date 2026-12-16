@@ -167,7 +167,6 @@
         <customTabListAdditionalFields>Maximum_Registrations__c</customTabListAdditionalFields>
         <customTabListAdditionalFields>Available_Registrations__c</customTabListAdditionalFields>
         <customTabListAdditionalFields>Active__c</customTabListAdditionalFields>
-        <listViewButtons>New_Custom</listViewButtons>
         <searchFilterFields>NAME</searchFilterFields>
         <searchFilterFields>Event_Type__c</searchFilterFields>
         <searchFilterFields>Event_Status__c</searchFilterFields>
@@ -175,7 +174,6 @@
         <searchResultsAdditionalFields>Start_Date__c</searchResultsAdditionalFields>
         <searchResultsAdditionalFields>End_Date__c</searchResultsAdditionalFields>
         <searchResultsAdditionalFields>Event_Status__c</searchResultsAdditionalFields>
-        <searchResultsCustomButtons>New_Custom</searchResultsCustomButtons>
     </searchLayouts>
     <sharingModel>ReadWrite</sharingModel>
     <visibility>Public</visibility>

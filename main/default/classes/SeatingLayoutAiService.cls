@@ -50,7 +50,7 @@ public with sharing class SeatingLayoutAiService {
     private static String askGemini(List<Object> parts, String emptyAnswer) {
         HttpResponse response;
         try {
-            response = send(getEndpoint(), parts);
+            response = send(getCredential(), parts);
         } catch (LayoutException e) {
             return e.getMessage();
         } catch (CalloutException e) {
@@ -66,22 +66,24 @@ public with sharing class SeatingLayoutAiService {
         }
     }
 
-    private static String getEndpoint() {
+    private static CredentialsSCH__c getCredential() {
         CredentialsSCH__c credential = CredentialsSCH__c.getAll().get('Gemini');
         if (credential == null || String.isBlank(credential.URL__c) || String.isBlank(credential.Encrypted_Key__c)) {
             throw new LayoutException(NOT_SET_UP);
         }
-        return credential.URL__c + '?key=' + credential.Encrypted_Key__c;
+        return credential;
     }
 
-    private static HttpResponse send(String endpoint, List<Object> parts) {
+    // The key is sent in a header, because addresses end up in logs.
+    private static HttpResponse send(CredentialsSCH__c credential, List<Object> parts) {
         Map<String, Object> body = new Map<String, Object>{
             'contents' => new List<Object>{ new Map<String, Object>{ 'parts' => parts } }
         };
         HttpRequest request = new HttpRequest();
-        request.setEndpoint(endpoint);
+        request.setEndpoint(credential.URL__c);
         request.setMethod('POST');
         request.setHeader('Content-Type', 'application/json');
+        request.setHeader('x-goog-api-key', credential.Encrypted_Key__c);
         request.setBody(JSON.serialize(body));
         request.setTimeout(120000);
         return new Http().send(request);

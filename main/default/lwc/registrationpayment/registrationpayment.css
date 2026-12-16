@@ -75,7 +75,6 @@
 .payment-section-last { border-bottom: 0; }
 .payment-section h3 { margin: 0 0 var(--sch-size-14px); color: var(--payment-text); font-size: var(--sch-font-0-88rem); font-weight: var(--sch-weight-700); }
 .payment-section h3 span { margin-left: var(--sch-size-5px); color: var(--payment-muted); font-size: var(--sch-font-0-7rem); font-weight: var(--sch-weight-500); }
-.secure-card-fields { margin-top: var(--sch-size-14px); }
 .payment-summary-column { position: sticky; top: var(--sch-size-16px); }
 .payment-summary-body { padding: var(--sch-size-18px) var(--sch-size-20px) var(--sch-size-20px); }
 .summary-row { padding: var(--sch-size-9px) 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; color: var(--payment-muted); font-size: var(--sch-font-0-8rem); }

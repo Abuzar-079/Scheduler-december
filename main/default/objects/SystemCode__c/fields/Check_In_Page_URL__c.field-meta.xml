@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Check_In_Page_URL__c</fullName>
+    <description>Address of the page that the attendance QR codes open, for attendees who sign in to an Experience Cloud site. Without a value the codes open the Self Check-In tab of this org.</description>
+    <externalId>false</externalId>
+    <inlineHelpText>Example: https://example.my.site.com/portal/check-in. The address must start with https:// and the page must contain the selfCheckin component.</inlineHelpText>
+    <label>Check-In Page URL</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Url</type>
+</CustomField>

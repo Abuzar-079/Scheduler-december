@@ -31,15 +31,6 @@
                 </tr>
             </table>
 
-            <!-- Conditional example: only show link if Id is present
-            <apex:outputPanel rendered="{!NOT(ISNULL(relatedTo.Id))}">
-                <p style="margin-top: 10px;">
-                    <a href="https://YOUR_INSTANCE.salesforce.com/{!relatedTo.Id}" target="_blank">
-                        View this registration in Salesforce
-                    </a>
-                </p>
-            </apex:outputPanel> -->
-
             <p>Regards,<br/>
             Axolt</p>
         </body>

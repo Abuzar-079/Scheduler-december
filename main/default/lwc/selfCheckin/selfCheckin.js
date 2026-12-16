@@ -17,7 +17,8 @@ export default class SelfCheckin extends LightningElement {
     @wire(CurrentPageReference)
     async handlePageRef(ref) {
         if (!ref) return;
-        this.token = ref.state?.token || '';
+        // Lightning pages only pass on parameters with a prefix; sites also pass on the plain name.
+        this.token = ref.state?.c__token || ref.state?.token || '';
         if (!this.token) { this.step = 'invalid'; this.message = 'No check-in token found.'; return; }
 
         try {

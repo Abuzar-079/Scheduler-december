@@ -1,6 +1,7 @@
 /**
  * @description Runs the booking, check-in, queue and calendar flows as a staff member who holds only the
  *              Axolt Scheduler permission set, so that access enforcement never blocks the people who use the app.
+ *              Flows that look up clients added by colleagues also use the All Clients permission set.
  */
 @IsTest
 private class SchedulerStaffAccessTest {
@@ -93,6 +94,7 @@ private class SchedulerStaffAccessTest {
 
     @IsTest
     static void shouldReuseContactAndRefuseDoubleBooking() {
+        SchedulerStaffTestData.showAllClients();
         Event__c evt = getEvent();
         Registration_SCH__c known = newRegistration(evt, getZoneId(), 'Test');
         known.Customer_Email__c = 'test@test.com';
@@ -149,6 +151,7 @@ private class SchedulerStaffAccessTest {
 
     @IsTest
     static void shouldSearchContacts() {
+        SchedulerStaffTestData.showAllClients();
         Id contactId = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1].Id;
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
@@ -246,13 +249,30 @@ private class SchedulerStaffAccessTest {
             Test.startTest();
             String address = ClientRegistration.getCheckinPageUrl();
             Test.stopTest();
-            Assert.isTrue(address.startsWith('https://') && address.endsWith('/lightning/n/SelfCheckIn'), 'The address should open the page: ' + address);
+            Assert.isTrue(
+                address.startsWith('https://') && address.endsWith('/lightning/n/' + GatewayKeyStore.getFullName('SelfCheckIn')),
+                'The address should open the tab of this org: ' + address
+            );
+        }
+    }
+
+    @IsTest
+    static void shouldReturnCheckinPageOfSite() {
+        insert new List<SystemCode__c>{
+            new SystemCode__c(Name = 'Insecure', Check_In_Page_URL__c = 'http://example.com/check-in'),
+            new SystemCode__c(Name = 'Scheduler', Check_In_Page_URL__c = 'https://example.com/check-in')
+        };
+        System.runAs(getUser(STAFF_ALIAS)) {
+            Test.startTest();
+            String address = ClientRegistration.getCheckinPageUrl();
+            Test.stopTest();
+            Assert.areEqual('https://example.com/check-in', address, 'The secure page of the administrator should be used');
         }
     }
 
     // ---- Payments ----
 
-    private class ApprovedStripeMock implements HttpCalloutMock {
+    private class ApprovedPaymentMock implements HttpCalloutMock {
         /**
          * @description Approves the payment.
          * @param req HTTP request.
@@ -261,7 +281,7 @@ private class SchedulerStaffAccessTest {
         public HttpResponse respond(HttpRequest req) {
             HttpResponse res = new HttpResponse();
             res.setStatusCode(200);
-            res.setBody('{"id":"pi_1","status":"succeeded"}');
+            res.setBody('{"messages":{"resultCode":"Ok"},"transactionResponse":{"transId":"AN1","responseCode":"1"}}');
             return res;
         }
     }
@@ -270,25 +290,25 @@ private class SchedulerStaffAccessTest {
     static void shouldTakePayment() {
         CredentialsSCH__c gateway = newGateway();
         insert gateway;
+        update new Event__c(Id = getEvent().Id, Entry_Fee__c = 25);
         Id regId = getRegistrationId();
         String result;
         System.runAs(getUser(STAFF_ALIAS)) {
-            Test.setMock(HttpCalloutMock.class, new ApprovedStripeMock());
+            Test.setMock(HttpCalloutMock.class, new ApprovedPaymentMock());
             Test.startTest();
             RegistrationPaymentController.CardDetails options = RegistrationPaymentController.fetchInitialCardDetails();
-            RegistrationPaymentController.GatewayConfigWrapper config = RegistrationPaymentController.getGatewayConfiguration(gateway.Id, null);
             RegistrationPaymentController.RegistrationPaymentWrapper opened = RegistrationPaymentController.getRegistrationForPayment(regId);
             result = RegistrationPaymentController.createCardPayment(JSON.serialize(newPayment(regId, gateway.Id)));
             Test.stopTest();
             Assert.areEqual(1, options.paymentGateways.size(), 'The gateway should be offered');
-            Assert.areEqual('Stripe Live', config.gatewayName, 'The gateway settings should load');
+            Assert.areEqual(25, opened.amountDue, 'The entry fee should be due');
             Assert.areEqual('Test Event', opened.registration.Event__r.Name, 'The event should be loaded');
         }
         Assert.areEqual('Payment Created Successfully', result, 'Staff should be able to take a payment');
         Payment_SCH__c saved = [SELECT Amount__c, Status__c, Transaction_ID__c FROM Payment_SCH__c WHERE Registration__c = :regId WITH USER_MODE];
         Assert.areEqual(25, saved.Amount__c, 'The amount should be stored');
         Assert.areEqual('Paid', saved.Status__c, 'The payment should be marked as paid');
-        Assert.areEqual('pi_1', saved.Transaction_ID__c, 'The transaction should be stored');
+        Assert.areEqual('AN1', saved.Transaction_ID__c, 'The transaction should be stored');
     }
 
     @IsTest
@@ -299,7 +319,7 @@ private class SchedulerStaffAccessTest {
         String result;
         Integer callouts;
         System.runAs(getUser(OWNER_ALIAS)) {
-            Test.setMock(HttpCalloutMock.class, new ApprovedStripeMock());
+            Test.setMock(HttpCalloutMock.class, new ApprovedPaymentMock());
             Test.startTest();
             result = RegistrationPaymentController.createCardPayment(JSON.serialize(newPayment(regId, gateway.Id)));
             callouts = Limits.getCallouts();
@@ -312,8 +332,8 @@ private class SchedulerStaffAccessTest {
 
     private static CredentialsSCH__c newGateway() {
         return new CredentialsSCH__c(
-            Name = 'Stripe Live', Active__c = true, Type__c = 'Payment', Priority__c = 1,
-            Named_Credential__c = 'Axolt_Stripe', URL__c = 'https://api.stripe.com'
+            Name = 'Authorize.Net', Active__c = true, Type__c = 'Payment', Priority__c = 1, Username_Login__c = 'login',
+            Password_Transkey__c = 'key', URL__c = 'https://apitest.authorize.net/xml/v1/request.api'
         );
     }
 
@@ -322,7 +342,9 @@ private class SchedulerStaffAccessTest {
         request.registrationId = regId;
         request.selectedGateway = gatewayId;
         request.cardHolderName = 'Ivy Stone';
-        request.paymentToken = 'pm_1';
+        request.cardNumber = '4111111111111111';
+        request.expiryMonth = '12';
+        request.expiryYear = String.valueOf(System.today().year() + 1);
         request.amount = 25;
         request.curr = 'USD';
         request.email = 'ivy@example.com';
@@ -333,6 +355,7 @@ private class SchedulerStaffAccessTest {
 
     @IsTest
     static void shouldMaintainEventRecords() {
+        SchedulerStaffTestData.showAllClients();
         Event__c evt = getEvent();
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();
@@ -382,10 +405,51 @@ private class SchedulerStaffAccessTest {
         Assert.areEqual(0, [SELECT COUNT() FROM Speaker__c WHERE Name = 'Ivy Stone' WITH USER_MODE], 'The speaker should be deleted');
     }
 
+    @IsTest
+    static void shouldDeleteProgrammeOfColleague() {
+        Event__c evt = getEvent();
+        insert new Session_Exception__c(Name = 'Moved', Event__c = evt.Id, Original_Date__c = System.today());
+        System.runAs(getUser(STAFF_ALIAS)) {
+            Test.startTest();
+            // The event builder deletes these records with Lightning Data Service, with the access of the user
+            delete as user [SELECT Id FROM Session_Exception__c WITH USER_MODE];
+            delete as user [SELECT Id FROM Event_FAQ__c WITH USER_MODE];
+            delete as user [SELECT Id FROM Agenda__c WITH USER_MODE];
+            delete as user [SELECT Id FROM Speaker__c WITH USER_MODE];
+            delete as user [SELECT Id FROM Event_Zone__c WITH USER_MODE];
+            Test.stopTest();
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Speaker__c WITH USER_MODE], 'Staff should be able to delete what a colleague added');
+        Assert.areEqual(0, [SELECT COUNT() FROM Event_Zone__c WITH USER_MODE], 'The zone should be deleted');
+    }
+
+    @IsTest
+    static void shouldNotGiveStaffMoreThanTheyNeed() {
+        Map<String, ObjectPermissions> granted = new Map<String, ObjectPermissions>();
+        User currentUser = [SELECT Id FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE];
+        System.runAs(currentUser) {
+            Test.startTest();
+            for (ObjectPermissions permission : [
+                SELECT SobjectType, PermissionsCreate, PermissionsModifyAllRecords, PermissionsViewAllRecords
+                FROM ObjectPermissions
+                WHERE Parent.Name = 'Axolt_Scheduler_PS' AND SobjectType IN ('Account', 'Contact', 'UserExternalCredential')
+            ]) {
+                granted.put(permission.SobjectType, permission);
+            }
+            Test.stopTest();
+        }
+        ObjectPermissions keys = granted.get('UserExternalCredential');
+        Assert.isTrue(keys.PermissionsModifyAllRecords, 'Salesforce renews the access token of a gateway for the person who takes the payment');
+        Assert.isFalse(keys.PermissionsCreate, 'Only administrators may enter keys');
+        Assert.isFalse(granted.get('Account').PermissionsViewAllRecords, 'The sharing of accounts should be respected');
+        Assert.isFalse(granted.get('Contact').PermissionsViewAllRecords, 'The sharing of contacts should be respected');
+    }
+
     // ---- Client registration ----
 
     @IsTest
     static void shouldLoadContact() {
+        SchedulerStaffTestData.showAllClients();
         Id contactId = [SELECT Id FROM Contact WITH USER_MODE LIMIT 1].Id;
         System.runAs(getUser(STAFF_ALIAS)) {
             Test.startTest();

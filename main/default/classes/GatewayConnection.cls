@@ -1,38 +1,26 @@
 /**
- * @description Finds the named credential of this package that belongs to a gateway setting. The kind of gateway comes from
- *              the name of the setting, the environment from its address or, for Stripe, from the key itself.
+ * @description Tells which named credential a gateway setting uses. Chase is the only gateway called through one: the test
+ *              address of J.P. Morgan has a named credential in this package, and a live account uses the one that the
+ *              administrator created, because J.P. Morgan ties it to the certificate of the merchant.
  */
 public with sharing class GatewayConnection {
 
     /**
-     * @description Kind of a Stripe gateway.
-     */
-    public static final String STRIPE = 'stripe';
-    /**
-     * @description Kind of a PayPal gateway.
-     */
-    public static final String PAYPAL = 'paypal';
-    /**
      * @description Kind of a J.P. Morgan Chase gateway.
      */
     public static final String CHASE = 'chase';
+    /**
+     * @description Named credential of this package for the test address of J.P. Morgan, without a namespace.
+     */
+    public static final String CHASE_TEST = 'Axolt_Chase';
 
-    private static final List<String> KINDS = new List<String>{ PAYPAL, 'authorize', STRIPE, CHASE };
-
-    private static final Map<String, Map<String, String>> NAMES_BY_HOST = new Map<String, Map<String, String>>{
-        PAYPAL => new Map<String, String>{
-            'api-m.paypal.com' => 'Axolt_PayPal',
-            'api-m.sandbox.paypal.com' => 'Axolt_PayPal_Sandbox',
-            'api.paypal.com' => 'Axolt_PayPal',
-            'api.sandbox.paypal.com' => 'Axolt_PayPal_Sandbox'
-        },
-        CHASE => new Map<String, String>{ 'api-mock.payments.jpmorgan.com' => 'Axolt_Chase' }
-    };
+    private static final String CHASE_TEST_HOST = 'api-mock.payments.jpmorgan.com';
+    private static final List<String> KINDS = new List<String>{ 'authorize', CHASE };
 
     /**
      * @description Returns the kind of gateway a setting is for. The first kind contained in the name wins.
      * @param gatewayName Name of the gateway setting.
-     * @return paypal, authorize, stripe or chase; null for any other name.
+     * @return authorize or chase; null for any other name.
      */
     public static String getKind(String gatewayName) {
         String lowerName = gatewayName == null ? '' : gatewayName.toLowerCase();
@@ -45,31 +33,21 @@ public with sharing class GatewayConnection {
     }
 
     /**
-     * @description Returns the named credential for a Stripe key. Stripe has one address; the key tells test from live.
-     * @param secretKey Secret or restricted key.
-     * @return Named credential, without a namespace.
+     * @description Tells whether an address is the test address of J.P. Morgan.
+     * @param url Address of a Chase gateway.
+     * @return True for the test address.
      */
-    public static String findByStripeKey(String secretKey) {
-        return secretKey.startsWith('sk_test_') || secretKey.startsWith('rk_test_') ? 'Axolt_Stripe_Test' : 'Axolt_Stripe';
+    public static Boolean isChaseTest(String url) {
+        return withoutScheme(url).toLowerCase().split('[/?#]', 2)[0] == CHASE_TEST_HOST;
     }
 
     /**
-     * @description Returns the named credential for the address of a PayPal or Chase gateway.
-     * @param kind Kind of gateway.
-     * @param url Address of the gateway.
-     * @return Named credential, without a namespace; null when the package has none for the address.
+     * @description Tells whether a named credential belongs to this package.
+     * @param namedCredential Name of the named credential.
+     * @return True when the package contains it; false for one that the administrator created.
      */
-    public static String findByAddress(String kind, String url) {
-        return NAMES_BY_HOST.get(kind).get(withoutScheme(url).toLowerCase().split('[/?#]', 2)[0]);
-    }
-
-    /**
-     * @description Returns the addresses a PayPal or Chase gateway can have.
-     * @param kind Kind of gateway.
-     * @return Addresses, separated by commas.
-     */
-    public static String describeAddresses(String kind) {
-        return 'https://' + String.join(new List<String>(NAMES_BY_HOST.get(kind).keySet()), ', https://');
+    public static Boolean isPackaged(String namedCredential) {
+        return CHASE_TEST.equalsIgnoreCase(namedCredential);
     }
 
     /**

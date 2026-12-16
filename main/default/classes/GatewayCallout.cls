@@ -1,7 +1,7 @@
 /**
- * @description Builds the requests to the payment gateways. They are sent through the named credentials of this package:
- *              Salesforce signs in to the gateway and adds the authorization, so no key passes through Apex when a
- *              payment is taken.
+ * @description Builds the requests to a payment gateway that is called through a named credential, of this package or of
+ *              the administrator: Salesforce signs in to the gateway and adds the authorization, so no key passes
+ *              through Apex when a payment is taken.
  */
 public with sharing class GatewayCallout {
 
@@ -13,8 +13,9 @@ public with sharing class GatewayCallout {
      * @return Request ready for its body.
      */
     public static HttpRequest newPost(CredentialsSCH__c gateway, String path, String contentType) {
+        String name = gateway.Named_Credential__c;
         HttpRequest request = new HttpRequest();
-        request.setEndpoint('callout:' + GatewayKeyStore.getFullName(gateway.Named_Credential__c) + path);
+        request.setEndpoint('callout:' + (GatewayConnection.isPackaged(name) ? GatewayKeyStore.getFullName(name) : name) + path);
         request.setMethod('POST');
         request.setHeader('Content-Type', contentType);
         return request;

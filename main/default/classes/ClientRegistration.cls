@@ -148,12 +148,12 @@ public with sharing class ClientRegistration {
     }
 
     /**
-     * @description Returns the address of the self check-in page in this org, without a token.
+     * @description Returns the address of the self check-in page for the QR codes, without a token.
      * @return Page address.
      */
     @AuraEnabled(cacheable=true)
     public static String getCheckinPageUrl() {
-        return 'https://' + DomainCreator.getLightningHostname() + '/lightning/n/SelfCheckIn';
+        return CheckinTokenService.getPageUrl();
     }
 
     /**
