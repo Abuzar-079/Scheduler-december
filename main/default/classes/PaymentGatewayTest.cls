@@ -93,28 +93,24 @@ private class PaymentGatewayTest {
 
     @IsTest
     static void shouldRequireSavedKeys() {
-        List<CredentialsSCH__c> withoutKeys = new List<CredentialsSCH__c>{
-            newGateway('Stripe Live', STRIPE_URL), newGateway('PayPal Sandbox', PAYPAL_URL), newGateway('Chase Merchant', CHASE_URL)
-        };
-        for (CredentialsSCH__c gateway : withoutKeys) {
-            gateway.Named_Credential__c = null;
-        }
-        insert withoutKeys;
-        RegistrationPaymentController.PaymentRequest request = newRequest(withoutKeys[0].Id);
-        List<String> results = new List<String>();
+        RegistrationPaymentController.PaymentRequest stripeRequest = newRequest(insertGatewayWithoutKeys('Stripe Live', STRIPE_URL));
+        RegistrationPaymentController.PaymentRequest payPalRequest = newRequest(insertGatewayWithoutKeys('PayPal Sandbox', PAYPAL_URL));
+        RegistrationPaymentController.PaymentRequest chaseRequest = newRequest(insertGatewayWithoutKeys('Chase Merchant', CHASE_URL));
+        String stripeResult;
+        String payPalResult;
+        String chaseResult;
         Integer callouts;
         System.runAs(currentUser()) {
             Test.startTest();
-            for (CredentialsSCH__c gateway : withoutKeys) {
-                request.selectedGateway = gateway.Id;
-                results.add(RegistrationPaymentController.createCardPayment(JSON.serialize(request)));
-            }
+            stripeResult = RegistrationPaymentController.createCardPayment(JSON.serialize(stripeRequest));
+            payPalResult = RegistrationPaymentController.createCardPayment(JSON.serialize(payPalRequest));
+            chaseResult = RegistrationPaymentController.createCardPayment(JSON.serialize(chaseRequest));
             callouts = Limits.getCallouts();
             Test.stopTest();
         }
-        Assert.areEqual('Stripe secret key is not configured for this gateway.', results[0], 'A missing Stripe key should be reported');
-        Assert.areEqual('PayPal client ID and secret are not configured for this gateway.', results[1], 'Missing PayPal keys should be reported');
-        Assert.areEqual('Chase client ID and secret are not configured for this gateway.', results[2], 'Missing Chase keys should be reported');
+        Assert.areEqual('Stripe secret key is not configured for this gateway.', stripeResult, 'A missing Stripe key should be reported');
+        Assert.areEqual('PayPal client ID and secret are not configured for this gateway.', payPalResult, 'Missing PayPal keys should be reported');
+        Assert.areEqual('Chase client ID and secret are not configured for this gateway.', chaseResult, 'Missing Chase keys should be reported');
         Assert.areEqual(0, callouts, 'No gateway should be contacted');
     }
 
@@ -294,6 +290,13 @@ private class PaymentGatewayTest {
 
     private static Id insertGateway(String name, String url) {
         CredentialsSCH__c gateway = newGateway(name, url);
+        insert gateway;
+        return gateway.Id;
+    }
+
+    private static Id insertGatewayWithoutKeys(String name, String url) {
+        CredentialsSCH__c gateway = newGateway(name, url);
+        gateway.Named_Credential__c = null;
         insert gateway;
         return gateway.Id;
     }
