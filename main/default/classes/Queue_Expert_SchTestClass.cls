@@ -72,7 +72,9 @@ public class Queue_Expert_SchTestClass {
             Test.startTest();
             QueueExpertWrapper result = Queue_Expert_Sch.initSetUp();
             Test.stopTest();
-            Integer appointmentFieldCount = Registration_SCH__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).fieldSets.getMap().get('WB_Appointment_Details').getFields().size();
+            // Inside the package the field set key carries the namespace, so this lookup finds nothing, as in QueueExpertSchSupport.
+            Schema.FieldSet appointmentFieldSet = Registration_SCH__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).fieldSets.getMap().get('WB_Appointment_Details');
+            Integer appointmentFieldCount = appointmentFieldSet == null ? 0 : appointmentFieldSet.getFields().size();
             Assert.isNull(result.errmsg, 'The screen should load');
             Assert.areEqual(QueueExpertSchSupport.CHECK_IN_APPOINTMENTS, result.appointmentFiler, 'Checked-in customers should be shown first');
             Assert.areEqual(2, result.records.size(), 'Jane and Charlie are checked in');
