@@ -15,9 +15,8 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
 
     paymentGateway = [];
     selectedGateway = '';
-    selectedGatewayLabel = '';
 
-    // Chase-only options/fields
+    // Card options and fields
     cardTypes = [];
     expiryMonthOptions = [];
     expiryYearOptions = [];
@@ -37,7 +36,7 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
     state = '';
     zip = '';
     country = '';
-    registrationCurrency='';
+    registrationCurrency = 'USD';
 
     get effectiveRegistrationId() {
         return this.registrationId || this.recordId;
@@ -67,26 +66,21 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
 
                 if (this.paymentGateway.length > 0) {
                     this.selectedGateway = this.paymentGateway[0].value;
-                    this.selectedGatewayLabel = this.paymentGateway[0].label || '';
-                }                
-                if (registration) {                    
+                }
+                if (registration) {
                     const reg = registration.registration;
                     this.registrationName = reg.Name;
                     this.email = reg.Customer_Email__c || '';
-                    this.registrationCurrency = registration.currencyIsCode || '';
+                    this.registrationCurrency = registration.currencyIsCode || this.registrationCurrency;
                     this.cardHolderName = [
                         reg.Customer_Name__c,
                         reg.Customer_Lastname__c
                     ]
                         .filter(Boolean)
                         .join(' ');
-                    if (reg.Event__r && reg.Event__r.Entry_Fee__c) {
-                        const entryFee = reg.Event__r.Entry_Fee__c;
-                        const childRegistrations = reg.Registrations_SCH__r || [];
-                        const childCount = childRegistrations.length;
-                        this.childRegistrationCount = childCount;
-                        this.amount = (1 + childCount) * entryFee;
-                    }
+                    this.childRegistrationCount = (reg.Registrations_SCH__r || []).length;
+                    // Worked out by the server, which refuses any other amount.
+                    this.amount = registration.amountDue || 0;
                 }
             })
             .catch((error) => {
@@ -97,32 +91,11 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
             });
     }
 
-    // --------------------------------------------------------------
-    // Gateway type detection - drives which capture UI renders
-    // --------------------------------------------------------------
-    get gatewayLabelLower() {
-        return (this.selectedGatewayLabel || this.selectedGateway || '').toLowerCase();
-    }
-    get isStripe() {
-        return this.gatewayLabelLower.includes('stripe');
-    }
-    get isPayPal() {
-        return this.gatewayLabelLower.includes('paypal');
-    }
-    get isAuthorizeNet() {
-        return this.gatewayLabelLower.includes('authorize');
-    }
-    get isChase() {
-        return !!this.selectedGateway && !this.isStripe && !this.isPayPal;// && !this.isAuthorizeNet;
-    }
-
     handlePaymentGateway(event) {
         this.selectedGateway = event.detail.value;
-        const opt = (this.paymentGateway || []).find((o) => o.value === this.selectedGateway);
-        this.selectedGatewayLabel = opt ? opt.label : '';
     }
 
-    // Chase-only handlers (unchanged)
+    // Card handlers
     handleCardNumber(event) {
         this.cardNumber = (event.target.value || '').replace(/\D/g, '');
     }
@@ -142,9 +115,6 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
     // Common handlers
     handleCardHolderName(event) {
         this.cardHolderName = event.target.value;
-    }
-    handleAmount(event) {
-        this.amount = parseFloat(event.target.value || 0);
     }
     handleEmail(event) {
         this.email = event.target.value;
@@ -181,35 +151,19 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
         }
     }
 
-    validateChase() {
+    validatePayment() {
         if (!this.selectedGateway) return 'Select a payment gateway';
         if (!this.cardHolderName) return "Enter the card holder's name";
         if (!this.cardNumber) return 'Enter the card number';
         if (!this.cardType) return 'Select a card type';
         if (!this.expiryMonth || !this.expiryYear) return 'Enter the card expiry date';
         if (!this.cvv) return 'Enter the CVV';
-        if (!this.amount || this.amount <= 0) return 'Payment amount must be greater than zero';
-        return '';
-    }
-
-    validateGateway() {
-        if (!this.selectedGateway) return 'Select a payment gateway';
-        if (!this.cardHolderName) return "Enter the card holder's name";
-        if (!this.amount || this.amount <= 0) return 'Payment amount must be greater than zero';
+        if (!this.amount) return 'There is nothing to pay for this registration';
         return '';
     }
 
     async handlePay() {
-        if (this.isChase) {
-            await this.handleChasePay();
-        } else {
-            await this.handleTokenizedPay();
-        }
-    }
-
-    // Existing Chase flow - raw card fields straight to Apex (unchanged)
-    async handleChasePay() {
-        const validationError = this.validateChase();
+        const validationError = this.validatePayment();
         if (validationError) {
             this.showError(validationError);
             return;
@@ -228,8 +182,6 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
                 expiryYear: this.expiryYear,
                 cvv: this.cvv,
                 amount: this.amount,
-                //curr: 'USD',
-                curr: this.registrationCurrency,
                 email: this.email,
                 addressLine1: this.addressLine1,
                 city: this.city,
@@ -246,59 +198,9 @@ export default class RegistrationPayment extends NavigationMixin(LightningElemen
         }
     }
 
-    // New flow for Stripe / PayPal / Authorize.Net - tokenize via c-pci-card-fields, then post the token
-    async handleTokenizedPay() {
-        const validationError = this.validateGateway();
-        if (validationError) {
-            this.showError(validationError);
-            return;
-        }
-
-        this.isLoading = true;
-        this.paymentError = '';
-
-        try {
-            const pciField = this.template.querySelector('c-pci-card-fields-sch');//c-pci-card-fields
-            //const tokenResult = await pciField.processPayment();
-            const tokenResult = await pciField.tokenize();
-                    if (!tokenResult || tokenResult.success === false) {
-                        this.showError(tokenResult.error);
-                        //this.dispatchEvent(new ShowToastEvent({ title: 'Error', message: tokenRes?.error || 'Payment Submission Failed', variant: 'error' }));
-                        this.isLoading = false;
-                        return;
-                    }
-              
-            const reqObj = {
-                registrationId: this.effectiveRegistrationId,
-                selectedGateway: this.selectedGateway,
-                cardHolderName: this.cardHolderName,
-                amount: this.amount,
-                curr: this.registrationCurrency,
-                //curr: 'USD',
-                email: this.email,
-                addressLine1: this.addressLine1,
-                city: this.city,
-                state: this.state,
-                zip: this.zip,
-                country: this.country,
-                // New: token-based fields instead of raw card data
-                paymentToken: tokenResult.token,
-                cardType: tokenResult.cardType,
-                last4: tokenResult.last4,
-                expiryMonth: tokenResult.expMonth,
-                expiryYear: tokenResult.expYear
-            };
-            const result = await createCardPayment({ reqJSON: JSON.stringify(reqObj) });
-            this.handlePayResult(result);
-        } catch (error) {
-            this.showError(this.reduceError(error));
-        } finally {
-            this.isLoading = false;
-        }
-    }
-
     handlePayResult(result) {
         if (result && result.includes('Payment Created')) {
+            this.amount = 0;
             this.dispatchEvent(
                 new ShowToastEvent({ title: 'Success', message: result, variant: 'success' })
             );

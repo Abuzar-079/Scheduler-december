@@ -86,7 +86,7 @@ public with sharing class CredentialsSetupController_Sch {
             URL__c = stored.URL__c,
             Username_Login__c = stored.Username_Login__c,
             Parent_Key__c = stored.Parent_Key__c,
-            Stripe_Location_ID__c = stored.Stripe_Location_ID__c
+            Named_Credential__c = GatewayConnection.isPackaged(stored.Named_Credential__c) ? null : stored.Named_Credential__c
         );
     }
 

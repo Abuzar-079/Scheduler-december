@@ -1,20 +1,12 @@
 /**
- * @description Tests how each payment gateway's answer is recorded: payments under review, declines and errors, and
- *              that nothing is saved unless the gateway accepts the payment. The gateway answers are scripted per
+ * @description Tests which amount is charged and how each payment gateway's answer is recorded: payments under review,
+ *              declines and errors, and that nothing is saved unless the gateway accepts the payment. The gateway answers are scripted per
  *              address.
  */
 @IsTest
 private class PaymentGatewayTest {
-    private static final String STRIPE_URL = 'https://api.stripe.com';
     private static final String AUTHORIZE_URL = 'https://apitest.authorize.net/xml/v1/request.api';
     private static final String CHASE_URL = 'https://api-mock.payments.jpmorgan.com/api/v2/payments';
-    private static final String PAYPAL_URL = 'https://api-m.sandbox.paypal.com';
-    private static final Map<String, String> NAMED_CREDENTIALS = new Map<String, String>{
-        STRIPE_URL => 'Axolt_Stripe',
-        CHASE_URL => 'Axolt_Chase',
-        PAYPAL_URL => 'Axolt_PayPal_Sandbox',
-        'https://api-m.paypal.com' => 'Axolt_PayPal'
-    };
 
     private class ScriptedGateway implements HttpCalloutMock {
         private final Map<String, HttpResponse> answers = new Map<String, HttpResponse>();
@@ -59,75 +51,93 @@ private class PaymentGatewayTest {
     }
 
     @IsTest
-    static void shouldRecordStripePaymentUnderReview() {
-        RegistrationPaymentController.PaymentRequest request = newRequest(insertGateway('Stripe Live', STRIPE_URL));
-        ScriptedGateway stripe = new ScriptedGateway().answer('payment_intents', 200, '{"id":"pi_9","status":"requires_action"}');
-        String result;
-        System.runAs(currentUser()) {
-            Test.startTest();
-            result = pay(request, stripe);
-            Test.stopTest();
-        }
-        Payment_SCH__c saved = [SELECT Status__c, Transaction_ID__c FROM Payment_SCH__c];
-        Assert.areEqual(CardPaymentService.PAYMENT_CREATED + ' and is currently under review.', result, 'The review should be reported');
-        Assert.areEqual('In Review', saved.Status__c, 'The payment should wait for review');
-        Assert.areEqual('pi_9', saved.Transaction_ID__c, 'The transaction should be stored');
-        Assert.isTrue(stripe.received[0].getBody().contains('payment_method=pm_card'), 'The token should be sent as payment method');
-    }
-
-    @IsTest
-    static void shouldNotRecordFailedStripePayments() {
-        RegistrationPaymentController.PaymentRequest request = newRequest(insertGateway('Stripe Live', STRIPE_URL));
-        String declined;
-        String cancelled;
-        System.runAs(currentUser()) {
-            Test.startTest();
-            declined = pay(request, new ScriptedGateway().answer('payment_intents', 402, '{"error":{"message":"Your card was declined."}}'));
-            cancelled = pay(request, new ScriptedGateway().answer('payment_intents', 200, '{"id":"pi_8","status":"canceled"}'));
-            Test.stopTest();
-        }
-        Assert.areEqual('Stripe Error: Your card was declined.', declined, 'A decline should be reported');
-        Assert.areEqual('Stripe payment failed with status: canceled', cancelled, 'A failed status should be reported');
-        Assert.areEqual(0, [SELECT COUNT() FROM Payment_SCH__c], 'Nothing should be saved');
-    }
-
-    @IsTest
-    static void shouldRequireSavedKeys() {
-        RegistrationPaymentController.PaymentRequest stripeRequest = newRequest(insertGatewayWithoutKeys('Stripe Live', STRIPE_URL));
-        RegistrationPaymentController.PaymentRequest payPalRequest = newRequest(insertGatewayWithoutKeys('PayPal Sandbox', PAYPAL_URL));
-        RegistrationPaymentController.PaymentRequest chaseRequest = newRequest(insertGatewayWithoutKeys('Chase Merchant', CHASE_URL));
-        String stripeResult;
-        String payPalResult;
-        String chaseResult;
+    static void shouldRequireConnectionAndRequest() {
+        CredentialsSCH__c gateway = newGateway('Chase Merchant', CHASE_URL);
+        gateway.Named_Credential__c = null;
+        insert gateway;
+        RegistrationPaymentController.PaymentRequest request = newRequest(gateway.Id);
+        String missingKeys;
+        String missingRequest;
         Integer callouts;
         System.runAs(currentUser()) {
             Test.startTest();
-            stripeResult = RegistrationPaymentController.createCardPayment(JSON.serialize(stripeRequest));
-            payPalResult = RegistrationPaymentController.createCardPayment(JSON.serialize(payPalRequest));
-            chaseResult = RegistrationPaymentController.createCardPayment(JSON.serialize(chaseRequest));
+            missingKeys = RegistrationPaymentController.createCardPayment(JSON.serialize(request));
+            missingRequest = RegistrationPaymentController.createCardPayment('');
             callouts = Limits.getCallouts();
             Test.stopTest();
         }
-        Assert.areEqual('Stripe secret key is not configured for this gateway.', stripeResult, 'A missing Stripe key should be reported');
-        Assert.areEqual('PayPal client ID and secret are not configured for this gateway.', payPalResult, 'Missing PayPal keys should be reported');
-        Assert.areEqual('Chase client ID and secret are not configured for this gateway.', chaseResult, 'Missing Chase keys should be reported');
+        Assert.areEqual('The connection to Chase is not set up for this gateway.', missingKeys, 'Missing Chase keys should be reported');
+        Assert.areEqual('Payment details are missing.', missingRequest, 'A missing request should be reported');
         Assert.areEqual(0, callouts, 'No gateway should be contacted');
     }
 
+    // ---- Amount ----
+
     @IsTest
-    static void shouldRequireRequestAndToken() {
-        RegistrationPaymentController.PaymentRequest withoutToken = newRequest(insertGateway('Stripe Live', STRIPE_URL));
-        withoutToken.paymentToken = null;
-        String missingToken;
-        String missingRequest;
+    static void shouldChargeTheAmountDueOnly() {
+        RegistrationPaymentController.PaymentRequest request = newRequest(insertGateway('Authorize.Net', AUTHORIZE_URL));
+        addGuests(request.registrationId);
+        ScriptedGateway authorize = approvingAuthorizeNet();
+        String changed;
+        String paid;
+        String again;
+        Decimal shown;
         System.runAs(currentUser()) {
             Test.startTest();
-            missingToken = RegistrationPaymentController.createCardPayment(JSON.serialize(withoutToken));
-            missingRequest = RegistrationPaymentController.createCardPayment('');
+            request.amount = 1;
+            changed = pay(request, authorize);
+            shown = RegistrationPaymentController.getRegistrationForPayment(request.registrationId).amountDue;
+            request.amount = shown;
+            paid = pay(request, authorize);
+            again = pay(request, authorize);
             Test.stopTest();
         }
-        Assert.isTrue(missingToken.startsWith('Card details were not captured.'), 'A missing token should be reported');
-        Assert.areEqual('Payment details are missing.', missingRequest, 'A missing request should be reported');
+        Assert.isTrue(changed.startsWith('The amount due is 80.00.'), 'Another amount should be refused: ' + changed);
+        Assert.areEqual(80, shown, 'The fee is due for the attendee and the guest who has not cancelled');
+        Assert.areEqual(CardPaymentService.PAYMENT_CREATED, paid, 'The amount due should be charged');
+        Assert.isTrue(again.startsWith('There is nothing left to pay'), 'A paid registration should not be charged again: ' + again);
+        Assert.areEqual(1, authorize.received.size(), 'The gateway should only be contacted for the right amount');
+        Assert.areEqual('80.00', getTransaction(authorize).get('amount'), 'The gateway should receive the amount due');
+        Assert.areEqual(80, [SELECT Amount__c FROM Payment_SCH__c].Amount__c, 'The amount due should be recorded');
+    }
+
+    @IsTest
+    static void shouldTakeEarlierPaymentsIntoAccount() {
+        RegistrationPaymentController.PaymentRequest request = newRequest(insertGateway('Authorize.Net', AUTHORIZE_URL));
+        insert new List<Payment_SCH__c>{
+            new Payment_SCH__c(Registration__c = request.registrationId, Amount__c = 30, Status__c = 'Paid', Type__c = 'Debit'),
+            new Payment_SCH__c(Registration__c = request.registrationId, Amount__c = 5, Status__c = 'Paid', Type__c = 'Credit'),
+            new Payment_SCH__c(Registration__c = request.registrationId, Amount__c = 10, Status__c = 'Declined', Type__c = 'Debit')
+        };
+        Decimal rest;
+        Decimal free;
+        System.runAs(currentUser()) {
+            Test.startTest();
+            rest = RegistrationPaymentController.getRegistrationForPayment(request.registrationId).amountDue;
+            update new Event__c(Id = [SELECT Event__c FROM Registration_SCH__c WHERE Id = :request.registrationId].Event__c, Entry_Fee__c = null);
+            free = RegistrationPaymentController.getRegistrationForPayment(request.registrationId).amountDue;
+            Test.stopTest();
+        }
+        Assert.areEqual(15, rest, 'Payments lower the amount due, credits raise it and declined payments do not count');
+        Assert.areEqual(0, free, 'Nothing is due for an event without a fee');
+    }
+
+    @IsTest
+    static void shouldUseTheCurrencyOfTheRegistration() {
+        RegistrationPaymentController.PaymentRequest request = newRequest(insertGateway('Chase Merchant', CHASE_URL));
+        request.curr = 'XXX';
+        ScriptedGateway chase = new ScriptedGateway()
+            .answer('/api/v2/payments', 200, '{"responseStatus":"SUCCESS","responseCode":"APPROVED","transactionId":"C1"}');
+        String expected;
+        System.runAs(currentUser()) {
+            Test.startTest();
+            expected = RegistrationPaymentController.getRegistrationForPayment(request.registrationId).currencyIsCode;
+            pay(request, chase);
+            Test.stopTest();
+        }
+        Map<String, Object> sent = (Map<String, Object>) JSON.deserializeUntyped(chase.received[0].getBody());
+        Assert.areEqual(expected, sent.get('currency'), 'The currency of the browser should be ignored');
+        Assert.areEqual(4000, sent.get('amount'), 'Chase should receive the amount due in cents');
     }
 
     @IsTest
@@ -143,8 +153,7 @@ private class PaymentGatewayTest {
             Test.stopTest();
         }
         Payment_SCH__c saved = [SELECT Status__c, Transaction_ID__c, Transaction_Status__c FROM Payment_SCH__c];
-        Map<String, Object> sent = (Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(authorize.received[0].getBody())).get('createTransactionRequest');
-        Map<String, Object> billTo = (Map<String, Object>) ((Map<String, Object>) sent.get('transactionRequest')).get('billTo');
+        Map<String, Object> billTo = (Map<String, Object>) getTransaction(authorize).get('billTo');
         Assert.areEqual(CardPaymentService.PAYMENT_CREATED + ' and is currently under review.', result, 'The review should be reported');
         Assert.areEqual('Held for Review', saved.Transaction_Status__c, 'The gateway status should be stored');
         Assert.areEqual('AN7', saved.Transaction_ID__c, 'The transaction should be stored');
@@ -186,96 +195,48 @@ private class PaymentGatewayTest {
     }
 
     @IsTest
-    static void shouldReportPayPalCaptureFailures() {
-        RegistrationPaymentController.PaymentRequest request = newRequest(insertGateway('PayPal Sandbox', PAYPAL_URL));
-        ScriptedGateway refused = new ScriptedGateway().answer('/capture', 422, '{}');
-        String noToken;
-        String refusedCapture;
-        System.runAs(currentUser()) {
-            Test.startTest();
-            noToken = pay(request, new ScriptedGateway().answer('/capture', 401, '{}'));
-            refusedCapture = pay(request, refused);
-            Test.stopTest();
-        }
-        Assert.areEqual('Failed to authenticate with PayPal: Refused', noToken, 'A failed login should be reported');
-        Assert.areEqual('PayPal Error: Refused', refusedCapture, 'A refused capture should be reported');
-        Assert.isTrue(refused.received[0].getEndpoint().endsWith('/v2/checkout/orders/pm_card/capture'), 'The approved order should be captured');
-    }
-
-    @IsTest
-    static void shouldCreatePayPalOrderWithSelectedGateway() {
-        Id chosen = insertGateway('PayPal Main', 'https://api-m.paypal.com');
-        insertGateway('PayPal Other', PAYPAL_URL);
-        ScriptedGateway paypal = new ScriptedGateway().answer('/v2/checkout/orders', 201, '{"id":"ORDER-7"}');
-        RegistrationPaymentController.PayPalOrderRequest request = new RegistrationPaymentController.PayPalOrderRequest();
-        request.amount = 12.5;
-        request.gatewayId = chosen;
-        request.currencyCode = 'eur';
-        String orderId;
-        System.runAs(currentUser()) {
-            Test.setMock(HttpCalloutMock.class, paypal);
-            Test.startTest();
-            orderId = RegistrationPaymentController.createPayPalOrder(request);
-            Test.stopTest();
-        }
-        Map<String, Object> unit = (Map<String, Object>) ((List<Object>) ((Map<String, Object>) JSON.deserializeUntyped(paypal.received[0].getBody())).get('purchase_units'))[0];
-        Assert.areEqual('ORDER-7', orderId, 'The order Id should be returned');
-        Assert.areEqual(
-            'POST|callout:' + GatewayKeyStore.getFullName('Axolt_PayPal') + '/v2/checkout/orders|application/json',
-            describe(paypal.received[0]), 'The named credential of the selected gateway should be used'
-        );
-        Assert.areEqual('EUR', ((Map<String, Object>) unit.get('amount')).get('currency_code'), 'The currency should be upper case');
-    }
-
-    @IsTest
-    static void shouldReportPayPalOrderFailure() {
-        insert newGateway('PayPal Sandbox', PAYPAL_URL);
-        ScriptedGateway paypal = new ScriptedGateway().answer('/v2/checkout/orders', 500, '{"name":"INTERNAL_SERVER_ERROR"}');
-        RegistrationPaymentController.PayPalOrderRequest request = new RegistrationPaymentController.PayPalOrderRequest();
-        request.amount = 5;
-        String message;
-        System.runAs(currentUser()) {
-            Test.setMock(HttpCalloutMock.class, paypal);
-            Test.startTest();
-            try {
-                RegistrationPaymentController.createPayPalOrder(request);
-            } catch (AuraHandledException e) {
-                message = e.getMessage();
-            }
-            Test.stopTest();
-        }
-        Assert.areEqual('PayPal order creation failed: {"name":"INTERNAL_SERVER_ERROR"}', message, 'The failure should be reported');
-    }
-
-    @IsTest
-    static void shouldSendEveryRequestThroughItsNamedCredential() {
-        RegistrationPaymentController.PaymentRequest stripeRequest = newRequest(insertGateway('Stripe Live', STRIPE_URL));
-        RegistrationPaymentController.PaymentRequest chaseRequest = newRequest(insertGateway('Chase Merchant', CHASE_URL));
-        RegistrationPaymentController.PaymentRequest payPalRequest = newRequest(insertGateway('PayPal Sandbox', PAYPAL_URL));
-        ScriptedGateway stripe = new ScriptedGateway().answer('payment_intents', 402, '{"error":{"message":"Declined"}}');
+    static void shouldCallChaseThroughItsNamedCredential() {
+        CredentialsSCH__c live = newGateway('Chase Live', 'https://api.payments.jpmorgan.com/api/v2/payments');
+        live.Named_Credential__c = 'JPM_Live';
+        insert live;
+        RegistrationPaymentController.PaymentRequest testRequest = newRequest(insertGateway('Chase Merchant', CHASE_URL));
+        RegistrationPaymentController.PaymentRequest liveRequest = newRequest(live.Id);
         ScriptedGateway chase = new ScriptedGateway().answer('/api/v2/payments', 500, '{}');
-        ScriptedGateway payPal = new ScriptedGateway().answer('/capture', 422, '{}');
         System.runAs(currentUser()) {
             Test.startTest();
-            pay(stripeRequest, stripe);
-            pay(chaseRequest, chase);
-            pay(payPalRequest, payPal);
+            pay(testRequest, chase);
+            pay(liveRequest, chase);
             Test.stopTest();
         }
-        Assert.areEqual(
-            'POST|callout:' + GatewayKeyStore.getFullName('Axolt_Stripe') + '/v1/payment_intents|application/x-www-form-urlencoded',
-            describe(stripe.received[0]), 'Stripe should be called through its named credential'
-        );
         Assert.areEqual(
             'POST|callout:' + GatewayKeyStore.getFullName('Axolt_Chase') + '/api/v2/payments|application/json',
-            describe(chase.received[0]), 'Chase should be called through its named credential'
+            describe(chase.received[0]), 'The test address should be called through the packaged named credential'
+        );
+        Assert.areEqual(
+            'POST|callout:JPM_Live/api/v2/payments|application/json',
+            describe(chase.received[1]), 'A live account should be called through the named credential of the administrator'
         );
         Assert.areEqual('merchant-1', chase.received[0].getHeader('merchant-id'), 'Chase should receive the merchant');
-        Assert.areEqual(
-            'POST|callout:' + GatewayKeyStore.getFullName('Axolt_PayPal_Sandbox') + '/v2/checkout/orders/pm_card/capture|application/json',
-            describe(payPal.received[0]), 'PayPal should be called through its named credential'
+        Assert.areEqual(2, chase.received.size(), 'Apex should not sign in itself');
+    }
+
+    private static void addGuests(Id registrationId) {
+        Id eventId = [SELECT Event__c FROM Registration_SCH__c WHERE Id = :registrationId].Event__c;
+        insert new List<Registration_SCH__c>{
+            new Registration_SCH__c(Customer_Name__c = 'Omar', Event__c = eventId, Registration_SCH__c = registrationId),
+            new Registration_SCH__c(Customer_Name__c = 'Nora', Event__c = eventId, Registration_SCH__c = registrationId, Status__c = 'Cancelled')
+        };
+    }
+
+    private static ScriptedGateway approvingAuthorizeNet() {
+        return new ScriptedGateway().answer(
+            'authorize', 200, '{"messages":{"resultCode":"Ok"},"transactionResponse":{"transId":"AN1","responseCode":"1"}}'
         );
-        Assert.areEqual(3, stripe.received.size() + chase.received.size() + payPal.received.size(), 'Apex should not sign in itself');
+    }
+
+    private static Map<String, Object> getTransaction(ScriptedGateway authorize) {
+        Map<String, Object> body = (Map<String, Object>) JSON.deserializeUntyped(authorize.received[0].getBody());
+        return (Map<String, Object>) ((Map<String, Object>) body.get('createTransactionRequest')).get('transactionRequest');
     }
 
     private static String describe(HttpRequest request) {
@@ -294,19 +255,12 @@ private class PaymentGatewayTest {
         return gateway.Id;
     }
 
-    private static Id insertGatewayWithoutKeys(String name, String url) {
-        CredentialsSCH__c gateway = newGateway(name, url);
-        gateway.Named_Credential__c = null;
-        insert gateway;
-        return gateway.Id;
-    }
-
     private static CredentialsSCH__c newGateway(String name, String url) {
         return new CredentialsSCH__c(
             Name = name, Active__c = true, Type__c = 'Payment', Username_Login__c = 'client', URL__c = url,
             Password_Transkey__c = name.startsWith('Authorize') ? 'transaction-key' : null,
             Encrypted_Key__c = name.startsWith('Chase') ? 'merchant-1' : null,
-            Named_Credential__c = NAMED_CREDENTIALS.get(url)
+            Named_Credential__c = name.startsWith('Chase') ? 'Axolt_Chase' : null
         );
     }
 
@@ -323,7 +277,6 @@ private class PaymentGatewayTest {
         request.expiryMonth = '12';
         request.expiryYear = String.valueOf(System.today().year() + 2);
         request.cvv = '123';
-        request.paymentToken = 'pm_card';
         request.amount = 40;
         request.curr = 'USD';
         request.email = 'ivy@example.com';

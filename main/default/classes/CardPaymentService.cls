@@ -1,8 +1,7 @@
 /**
- * @description Charges a registration by card through the gateway chosen on the payment screen and records the
- *              payment. Stripe and PayPal cards are entered in the gateway's own form, which hands back a token;
- *              Authorize.Net and Chase receive the card details. Nothing is recorded when the gateway declines or
- *              fails, and no gateway is contacted when the user cannot record the payment.
+ * @description Charges a registration by card through the gateway chosen on the payment screen and records the payment.
+ *              The amount and currency come from the registration and never from the browser. Nothing is recorded when
+ *              the gateway declines or fails, and no gateway is contacted when the user cannot record the payment.
  */
 public with sharing class CardPaymentService {
 
@@ -11,6 +10,7 @@ public with sharing class CardPaymentService {
      */
     public static final String PAYMENT_CREATED = 'Payment Created Successfully';
 
+    private static final Set<String> TAKEN_STATUSES = new Set<String>{ 'Paid', 'In Review' };
     private static final List<Schema.SObjectField> PAYMENT_FIELDS = new List<Schema.SObjectField>{
         Payment_SCH__c.Registration__c, Payment_SCH__c.First_Name__c, Payment_SCH__c.Last_Name__c,
         Payment_SCH__c.Email_Address__c, Payment_SCH__c.Address_Line1__c, Payment_SCH__c.City__c,
@@ -33,12 +33,18 @@ public with sharing class CardPaymentService {
             return 'Payment details are missing.';
         }
         try {
-            Registration_SCH__c registration = RegistrationPaymentController.getRegistrationForPayment(req.registrationId).registration;
+            RegistrationPaymentController.RegistrationPaymentWrapper opened = RegistrationPaymentController.getRegistrationForPayment(req.registrationId);
+            String refusal = checkAmount(req.amount, opened.amountDue);
+            if (String.isNotBlank(refusal)) {
+                return refusal;
+            }
+            req.amount = opened.amountDue;
+            req.curr = opened.currencyIsCode;
             CredentialsSCH__c gateway = findGateway(req.selectedGateway);
             if (gateway == null) {
                 return 'Payment credential setup is not completed.';
             }
-            Payment_SCH__c payment = newPayment(registration, req);
+            Payment_SCH__c payment = newPayment(opened.registration, req);
             String failure = sendToGateway(gateway, payment, req);
             if (String.isNotBlank(failure)) {
                 return failure;
@@ -49,6 +55,39 @@ public with sharing class CardPaymentService {
         } catch (Exception ex) {
             return ex instanceof DmlException ? ((DmlException) ex).getDmlMessage(0) : ex.getMessage();
         }
+    }
+
+    /**
+     * @description Returns what is still to be paid for a registration: the entry fee of the event for every attendee who
+     *              has not cancelled, less the payments already taken, plus the credits given back.
+     * @param registration Registration with its event and the registrations of its guests.
+     * @return Amount due; zero when the registration is free or paid.
+     */
+    public static Decimal getAmountDue(Registration_SCH__c registration) {
+        Decimal fee = registration.Event__r?.Entry_Fee__c;
+        Decimal due = fee == null ? 0 : fee * (1 + registration.Registrations_SCH__r.size());
+        AggregateResult taken = [
+            SELECT SUM(Amount__c) total
+            FROM Payment_SCH__c
+            WHERE Registration__c = :registration.Id AND Status__c IN :TAKEN_STATUSES AND Type__c != 'Credit'
+            WITH USER_MODE
+        ];
+        AggregateResult credited = [
+            SELECT SUM(Amount__c) total
+            FROM Payment_SCH__c
+            WHERE Registration__c = :registration.Id AND Status__c IN :TAKEN_STATUSES AND Type__c = 'Credit'
+            WITH USER_MODE
+        ];
+        due = due - ((Decimal) taken.get('total') ?? 0) + ((Decimal) credited.get('total') ?? 0);
+        return due > 0 ? due.setScale(2) : 0;
+    }
+
+    // The screen sends the amount it showed, so that nobody is charged an amount they have not seen.
+    private static String checkAmount(Decimal shown, Decimal due) {
+        if (due <= 0) {
+            return 'There is nothing left to pay for this registration. The card was not charged.';
+        }
+        return shown == due ? '' : 'The amount due is ' + due + '. The card was not charged. Reload the page to see the new amount.';
     }
 
     private static Boolean canRecordPayments() {
@@ -89,21 +128,10 @@ public with sharing class CardPaymentService {
         );
     }
 
-    // Stripe and PayPal cards are captured in the gateway's own form (PCI SAQ A), so a token is required for them.
     private static String sendToGateway(CredentialsSCH__c gateway, Payment_SCH__c payment, RegistrationPaymentController.PaymentRequest req) {
-        String gatewayName = gateway.Name.toLowerCase();
-        if (!gatewayName.contains('chase') && !gatewayName.contains('authorize') && String.isBlank(req.paymentToken)) {
-            return 'Card details were not captured. Please re-enter your card information and try again.';
-        }
-        switch on GatewayConnection.getKind(gatewayName) {
-            when 'paypal' {
-                return PayPalGateway.capture(gateway, payment, req);
-            }
+        switch on GatewayConnection.getKind(gateway.Name) {
             when 'authorize' {
                 return AuthorizeNetGateway.charge(gateway, payment, req);
-            }
-            when 'stripe' {
-                return StripeGateway.charge(gateway, payment, req);
             }
             when 'chase' {
                 return ChaseGateway.charge(gateway, payment, req);

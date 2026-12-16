@@ -7,6 +7,7 @@ import cancelRegistrations from '@salesforce/apex/SelfCheckInAndCheckOut.cancelR
 
 export default class ManageregistrationSch extends LightningElement {
     @api rId;
+    @api recordId;
 
     @track createReg = {
         sobjectType: 'Registration_SCH__c',
@@ -45,7 +46,7 @@ export default class ManageregistrationSch extends LightningElement {
 
     loadRegistration() {
         this.showMainSpin = true;
-        getRegistration({ regId: this.rId })
+        getRegistration({ regId: this.rId || this.recordId })
             .then(result => {
                 this.createReg = result;
             })

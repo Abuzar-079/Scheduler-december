@@ -1,6 +1,6 @@
 /**
- * @description Charges a card through J.P. Morgan Chase payments with the merchant ID of the gateway setting. The client
- *              secret is kept in an external credential of this package, and Salesforce signs in to Chase with it.
+ * @description Charges a card through J.P. Morgan Chase payments with the merchant ID of the gateway setting. Salesforce
+ *              signs in to Chase with the named credential of the setting, so the client secret is never read here.
  */
 public with sharing class ChaseGateway {
 
@@ -14,7 +14,7 @@ public with sharing class ChaseGateway {
     public static String charge(CredentialsSCH__c gateway, Payment_SCH__c payment, RegistrationPaymentController.PaymentRequest req) {
         try {
             if (String.isBlank(gateway.Named_Credential__c)) {
-                return 'Chase client ID and secret are not configured for this gateway.';
+                return 'The connection to Chase is not set up for this gateway.';
             }
             String body = JSON.serialize(getPayload(payment, req));
             HttpRequest paymentRequest = GatewayCallout.newPost(gateway, GatewayConnection.getPath(gateway.URL__c), 'application/json');

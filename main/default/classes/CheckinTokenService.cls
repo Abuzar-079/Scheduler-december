@@ -22,6 +22,20 @@ public with sharing class CheckinTokenService {
     }
 
     /**
+     * @description Returns the page that the QR codes open: the one an administrator entered in Check-In Page URL of the
+     *              System Code settings, or else the Self Check-In tab of this org.
+     * @return Address that starts with https://, without a token.
+     */
+    public static String getPageUrl() {
+        for (SystemCode__c setting : SystemCode__c.getAll().values()) {
+            if (setting.Check_In_Page_URL__c != null && setting.Check_In_Page_URL__c.startsWithIgnoreCase('https://')) {
+                return setting.Check_In_Page_URL__c;
+            }
+        }
+        return 'https://' + DomainCreator.getLightningHostname() + '/lightning/n/' + GatewayKeyStore.getFullName('SelfCheckIn');
+    }
+
+    /**
      * @description Verifies a token's structure, signature and expiry.
      * @param token Token read from the QR code.
      * @return Map holding valid, eventId and reason.

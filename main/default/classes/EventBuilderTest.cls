@@ -448,6 +448,8 @@ private class EventBuilderTest {
          * @return Mocked response.
          */
         public HttpResponse respond(HttpRequest request) {
+            Assert.areEqual('test-api-key', request.getHeader('x-goog-api-key'), 'The key should be sent in a header');
+            Assert.isFalse(request.getEndpoint().contains('test-api-key'), 'The key must not be part of the address');
             HttpResponse response = new HttpResponse();
             response.setStatusCode(200);
             response.setBody('{"candidates":[{"content":{"parts":[{"text":"[[1,1],[1,1]]"}]}}]}');

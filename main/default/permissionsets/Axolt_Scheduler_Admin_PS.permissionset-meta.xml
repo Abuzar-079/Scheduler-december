@@ -11,6 +11,16 @@
     <description>For administrators: the Credential Setup tab, where payment gateway keys are entered. Assign together with Axolt Scheduler PS.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Axolt Scheduler Admin PS</label>
+    <objectPermissions>
+        <allowCreate>true</allowCreate>
+        <allowDelete>true</allowDelete>
+        <allowEdit>true</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>UserExternalCredential</object>
+        <viewAllFields>false</viewAllFields>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
     <tabSettings>
         <tab>Credential_Setup_Sch</tab>
         <visibility>Visible</visibility>

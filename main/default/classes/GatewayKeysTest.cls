@@ -5,7 +5,8 @@
  */
 @IsTest
 private class GatewayKeysTest {
-    private static final String SANDBOX_URL = 'https://api-m.sandbox.paypal.com';
+    private static final String CHASE_URL = 'https://api-mock.payments.jpmorgan.com/api/v2/payments';
+    private static final String LIVE_URL = 'https://api.payments.jpmorgan.com/api/v2/payments';
 
     private class FakeStorage extends GatewayKeyStore.Storage {
         /**
@@ -65,56 +66,28 @@ private class GatewayKeysTest {
     }
 
     @IsTest
-    static void shouldMoveStripeKeyOutOfTheSetting() {
-        FakeStorage storage = useFakeStorage();
-        System.runAs(currentUser()) {
-            Test.startTest();
-            save(new CredentialsSCH__c(Name = 'Stripe', Encrypted_Key__c = 'sk_live_1', URL__c = 'https://api.stripe.com'));
-            save(new CredentialsSCH__c(Name = 'Stripe Trial', Encrypted_Key__c = 'sk_test_1', URL__c = 'https://api.stripe.com'));
-            Test.stopTest();
-        }
-        CredentialsSCH__c live = getSetting('Stripe');
-        ConnectApi.CredentialInput keys = storage.saved.get(GatewayKeyStore.getFullName('Axolt_Stripe'));
-        Assert.areEqual('Axolt_Stripe', live.Named_Credential__c, 'A live key should use the live connection');
-        Assert.isNull(live.Encrypted_Key__c, 'The key must not stay in the setting');
-        Assert.areEqual('Axolt_Stripe_Test', getSetting('Stripe Trial').Named_Credential__c, 'A test key should use the test connection');
-        Assert.areEqual('sk_live_1', storage.get('Axolt_Stripe', 'SecretKey').value, 'The key should be saved');
-        Assert.isTrue(storage.get('Axolt_Stripe', 'SecretKey').encrypted, 'The key should be encrypted');
-        Assert.areEqual(ConnectApi.CredentialAuthenticationProtocol.Custom, keys.authenticationProtocol, 'Stripe expects the key itself');
-        Assert.areEqual('Gateway', keys.principalName, 'The packaged principal should hold the key');
-    }
-
-    @IsTest
     static void shouldMoveClientSecrets() {
         FakeStorage storage = useFakeStorage();
         System.runAs(currentUser()) {
             Test.startTest();
-            save(new CredentialsSCH__c(Name = 'PayPal', Username_Login__c = 'pp-id', Password_Transkey__c = 'pp-secret', URL__c = 'https://api-m.paypal.com/'));
-            save(new CredentialsSCH__c(
-                Name = 'Chase', Username_Login__c = 'jp-id', Password_Transkey__c = 'jp-secret', Encrypted_Key__c = 'merchant-1',
-                URL__c = 'api-mock.payments.jpmorgan.com/api/v2/payments'
-            ));
+            CredentialsSCH__c setting = newChase();
+            setting.URL__c = 'api-mock.payments.jpmorgan.com/api/v2/payments';
+            save(setting);
             Test.stopTest();
         }
-        CredentialsSCH__c paypal = getSetting('PayPal');
         CredentialsSCH__c chase = getSetting('Chase');
-        Assert.areEqual('Axolt_PayPal', paypal.Named_Credential__c, 'The live address should use the live connection');
-        Assert.isNull(paypal.Password_Transkey__c, 'The PayPal secret must not stay in the setting');
-        Assert.areEqual('pp-id', paypal.Username_Login__c, 'The public client ID stays for the card form');
-        Assert.areEqual('pp-id', storage.get('Axolt_PayPal', 'clientId').value, 'The PayPal client ID should be saved');
-        Assert.areEqual('pp-secret', storage.get('Axolt_PayPal', 'clientSecret').value, 'The PayPal secret should be saved');
-        Assert.areEqual(
-            ConnectApi.CredentialAuthenticationProtocolVariant.ClientCredentialsClientSecretBasic,
-            storage.saved.get(GatewayKeyStore.getFullName('Axolt_PayPal')).authenticationProtocolVariant,
-            'PayPal expects the client ID and secret in the header'
-        );
-        Assert.isNull(chase.Password_Transkey__c, 'The Chase secret must not stay in the setting');
+        Assert.areEqual('Axolt_Chase', chase.Named_Credential__c, 'The address should select the connection');
+        Assert.isNull(chase.Password_Transkey__c, 'The secret must not stay in the setting');
         Assert.areEqual('merchant-1', chase.Encrypted_Key__c, 'The merchant ID is no secret and stays');
+        Assert.areEqual('jp-id', storage.get('Axolt_Chase', 'clientId').value, 'The client ID should be saved');
+        Assert.areEqual('jp-secret', storage.get('Axolt_Chase', 'clientSecret').value, 'The secret should be saved');
         Assert.areEqual(
             ConnectApi.CredentialAuthenticationProtocolVariant.ClientCredentialsClientSecret,
             storage.saved.get(GatewayKeyStore.getFullName('Axolt_Chase')).authenticationProtocolVariant,
             'Chase expects the client ID and secret in the body'
         );
+        Assert.isTrue(storage.get('Axolt_Chase', 'clientSecret').encrypted, 'The secret should be encrypted');
+        Assert.areEqual('Gateway', storage.saved.get(GatewayKeyStore.getFullName('Axolt_Chase')).principalName, 'The packaged principal should hold the keys');
         Assert.areEqual('/api/v2/payments', GatewayConnection.getPath(chase.URL__c), 'The path should be kept');
     }
 
@@ -124,36 +97,33 @@ private class GatewayKeysTest {
         List<String> savedSecrets;
         System.runAs(currentUser()) {
             Test.startTest();
-            save(newPayPal());
-            CredentialsSetupController_Sch.Wrapper opened = CredentialsSetupController_Sch.editCredEncrp(getSetting('PayPal').Id);
+            save(newChase());
+            CredentialsSetupController_Sch.Wrapper opened = CredentialsSetupController_Sch.editCredEncrp(getSetting('Chase').Id);
             savedSecrets = opened.savedSecrets;
             opened.editCredentials.Active__c = false;
             save(opened.editCredentials);
             Test.stopTest();
         }
-        Assert.areEqual(new List<String>{ 'Password_Transkey__c' }, savedSecrets, 'The screen should say that the secret is saved');
+        Assert.isTrue(savedSecrets.contains('Password_Transkey__c'), 'The screen should say that the secret is saved: ' + savedSecrets);
         Assert.areEqual(1, storage.calls.size(), 'The saved keys should not be touched: ' + storage.calls);
-        Assert.isFalse(getSetting('PayPal').Active__c, 'The other change should be saved');
-        Assert.areEqual('Axolt_PayPal_Sandbox', getSetting('PayPal').Named_Credential__c, 'The connection should stay');
+        Assert.isFalse(getSetting('Chase').Active__c, 'The other change should be saved');
+        Assert.areEqual('Axolt_Chase', getSetting('Chase').Named_Credential__c, 'The connection should stay');
     }
 
     @IsTest
-    static void shouldAskForSecretAgainWhenGatewayChanges() {
+    static void shouldAskForSecretAgainWhenClientChanges() {
         useFakeStorage();
-        List<String> messages = new List<String>();
+        String otherClient;
         System.runAs(currentUser()) {
             Test.startTest();
-            save(newPayPal());
-            Id gatewayId = getSetting('PayPal').Id;
-            messages.add(trySave(new CredentialsSCH__c(Id = gatewayId, Name = 'PayPal', Username_Login__c = 'other', URL__c = SANDBOX_URL)));
-            messages.add(trySave(new CredentialsSCH__c(Id = gatewayId, Name = 'PayPal', Username_Login__c = 'pp-id', URL__c = 'https://api-m.paypal.com')));
-            messages.add(trySave(new CredentialsSCH__c(Id = gatewayId, Name = 'Stripe', Username_Login__c = 'pp-id', URL__c = SANDBOX_URL)));
+            save(newChase());
+            otherClient = trySave(new CredentialsSCH__c(
+                Id = getSetting('Chase').Id, Name = 'Chase', Username_Login__c = 'other', URL__c = CHASE_URL
+            ));
             Test.stopTest();
         }
-        for (String message : messages) {
-            Assert.isTrue(message.startsWith('Enter the secret again'), 'The secret should be asked for: ' + message);
-        }
-        Assert.areEqual('pp-id', getSetting('PayPal').Username_Login__c, 'Nothing should be saved');
+        Assert.isTrue(otherClient.startsWith('Enter the secret again'), 'The secret should be asked for: ' + otherClient);
+        Assert.areEqual('jp-id', getSetting('Chase').Username_Login__c, 'Nothing should be saved');
     }
 
     @IsTest
@@ -161,71 +131,112 @@ private class GatewayKeysTest {
         FakeStorage storage = useFakeStorage();
         System.runAs(currentUser()) {
             Test.startTest();
-            save(newPayPal());
-            CredentialsSCH__c changed = newPayPal();
-            changed.Id = getSetting('PayPal').Id;
-            changed.Password_Transkey__c = 'new-secret';
-            save(changed);
-            changed.Password_Transkey__c = 'live-secret';
-            changed.URL__c = 'https://api-m.paypal.com';
-            save(changed);
-            CredentialsSetupController_Sch.deleteCred(changed.Id);
+            CredentialsSCH__c setting = newChase();
+            save(setting);
+            setting.Id = getSetting('Chase').Id;
+            save(setting);
+            setting.Password_Transkey__c = null;
+            setting.Name = 'Authorize.Net';
+            save(setting);
+            CredentialsSCH__c second = newChase();
+            save(second);
+            CredentialsSetupController_Sch.deleteCred(getSetting('Chase').Id);
             Test.stopTest();
         }
-        String sandbox = GatewayKeyStore.getFullName('Axolt_PayPal_Sandbox');
-        String live = GatewayKeyStore.getFullName('Axolt_PayPal');
+        String name = GatewayKeyStore.getFullName('Axolt_Chase');
         Assert.areEqual(
-            new List<String>{ 'create ' + sandbox, 'replace ' + sandbox, 'create ' + live, 'remove ' + sandbox, 'remove ' + live },
+            new List<String>{ 'create ' + name, 'replace ' + name, 'remove ' + name, 'create ' + name, 'remove ' + name },
             storage.calls, 'Keys should be replaced, and deleted when they are no longer used'
         );
-        Assert.areEqual(0, [SELECT COUNT() FROM CredentialsSCH__c WHERE Name = 'PayPal'], 'The setting should be deleted');
+        Assert.isNull(getSetting('Authorize.Net').Named_Credential__c, 'Another kind of gateway should not keep the connection');
+        Assert.areEqual(0, [SELECT COUNT() FROM CredentialsSCH__c WHERE Name = 'Chase'], 'The setting should be deleted');
     }
 
     @IsTest
     static void shouldRefuseKeysThatCannotBeUsed() {
         FakeStorage storage = useFakeStorage();
         String taken;
-        String badAddress;
         String noClient;
         System.runAs(currentUser()) {
             Test.startTest();
-            save(newPayPal());
-            CredentialsSCH__c second = newPayPal();
-            second.Name = 'PayPal Two';
+            save(newChase());
+            CredentialsSCH__c second = newChase();
+            second.Name = 'Chase Two';
             taken = trySave(second);
-            second.URL__c = 'https://paypal.example.com';
-            badAddress = trySave(second);
-            second.URL__c = 'https://api-m.paypal.com';
             second.Username_Login__c = '';
             noClient = trySave(second);
             Test.stopTest();
         }
-        Assert.areEqual('The gateway "PayPal" already uses this connection. Edit or delete it first.', taken, 'Keys must not be overwritten');
-        Assert.isTrue(badAddress.contains('https://api-m.paypal.com'), 'The allowed addresses should be listed: ' + badAddress);
+        Assert.areEqual('The gateway "Chase" already uses this connection. Edit or delete it first.', taken, 'Keys must not be overwritten');
         Assert.areEqual('Enter the client ID in Username / Login.', noClient, 'A missing client ID should be reported');
         Assert.areEqual(1, storage.calls.size(), 'Only the first gateway should be saved');
     }
 
     @IsTest
-    static void shouldMoveKeysSavedByOlderVersions() {
+    static void shouldUseOwnConnectionForLiveChase() {
         FakeStorage storage = useFakeStorage();
-        Blob aesKey = Crypto.generateAesKey(256);
-        insert new CredentialsSCH__c(
-            Name = 'PayPal', Type__c = 'Payment', Username_Login__c = 'pp-id', URL__c = SANDBOX_URL,
-            Encrypted_Key__c = EncodingUtil.convertToHex(aesKey),
-            Password_Transkey__c = EncodingUtil.convertToHex(Crypto.encryptWithManagedIV('AES256', aesKey, Blob.valueOf('real-secret')))
-        );
+        CredentialsSCH__c opened;
+        List<String> savedSecrets;
         System.runAs(currentUser()) {
-            CredentialsSCH__c opened = CredentialsSetupController_Sch.editCredEncrp(getSetting('PayPal').Id).editCredentials;
-            // The platform call that saves keys is not allowed after a change to the data, so the save has its own limits here.
             Test.startTest();
-            save(opened);
+            CredentialsSCH__c live = newLiveChase();
+            live.Named_Credential__c = ' JPM_Live ';
+            save(live);
+            CredentialsSetupController_Sch.Wrapper screen = CredentialsSetupController_Sch.editCredEncrp(getSetting('Chase').Id);
+            opened = screen.editCredentials;
+            savedSecrets = screen.savedSecrets;
+            CredentialsSetupController_Sch.deleteCred(opened.Id);
             Test.stopTest();
         }
-        CredentialsSCH__c moved = getSetting('PayPal');
-        Assert.areEqual('real-secret', storage.get('Axolt_PayPal_Sandbox', 'clientSecret').value, 'The decrypted secret should be moved');
-        Assert.isNull(moved.Password_Transkey__c, 'The old secret should be removed');
-        Assert.isNull(moved.Encrypted_Key__c, 'The old AES key should be removed');
+        Assert.areEqual('JPM_Live', opened.Named_Credential__c, 'The connection of the administrator should be used and shown');
+        Assert.isFalse(savedSecrets.contains('Password_Transkey__c'), 'The package should hold no client secret: ' + savedSecrets);
+        Assert.areEqual(0, storage.calls.size(), 'The keys of the administrator must not be touched: ' + storage.calls);
+    }
+
+    @IsTest
+    static void shouldReleaseTestKeysWhenChaseGoesLive() {
+        FakeStorage storage = useFakeStorage();
+        String backToTest;
+        System.runAs(currentUser()) {
+            Test.startTest();
+            save(newChase());
+            CredentialsSCH__c setting = CredentialsSetupController_Sch.editCredEncrp(getSetting('Chase').Id).editCredentials;
+            Assert.isNull(setting.Named_Credential__c, 'The connection of the package is not for the administrator to change');
+            setting.URL__c = LIVE_URL;
+            setting.Named_Credential__c = 'JPM_Live';
+            save(setting);
+            setting.URL__c = CHASE_URL;
+            backToTest = trySave(setting);
+            Test.stopTest();
+        }
+        Assert.areEqual('JPM_Live', getSetting('Chase').Named_Credential__c, 'The live connection should be used');
+        Assert.areEqual(0, storage.saved.size(), 'The keys of the test address should be deleted');
+        Assert.isTrue(backToTest.startsWith('Enter the secret again'), 'The test address needs its secret again: ' + backToTest);
+    }
+
+    @IsTest
+    static void shouldRefuseLiveChaseWithoutOwnConnection() {
+        useFakeStorage();
+        List<String> refusals = new List<String>();
+        String withSecret;
+        System.runAs(currentUser()) {
+            Test.startTest();
+            CredentialsSCH__c live = newLiveChase();
+            refusals.add(trySave(live));
+            live.Named_Credential__c = 'x/../y';
+            refusals.add(trySave(live));
+            live.Named_Credential__c = 'axolt_chase';
+            refusals.add(trySave(live));
+            live.Named_Credential__c = 'JPM_Live';
+            live.Password_Transkey__c = 'secret';
+            withSecret = trySave(live);
+            Test.stopTest();
+        }
+        for (String refusal : refusals) {
+            Assert.isTrue(refusal.startsWith('Enter in Named Credential'), 'A connection of the administrator is needed: ' + refusal);
+        }
+        Assert.isTrue(withSecret.startsWith('Leave the password blank'), 'The package should not take the secret: ' + withSecret);
+        Assert.areEqual(0, [SELECT COUNT() FROM CredentialsSCH__c WHERE Name = 'Chase'], 'Nothing should be saved');
     }
 
     @IsTest
@@ -250,10 +261,10 @@ private class GatewayKeysTest {
             for (Integer call = 0; call < 4; call++) {
                 try {
                     switch on call {
-                        when 0 { platform.hasKeys('Axolt_Stripe'); }
+                        when 0 { platform.hasKeys('Axolt_Chase'); }
                         when 1 { platform.create(new ConnectApi.CredentialInput()); }
                         when 2 { platform.replace(new ConnectApi.CredentialInput()); }
-                        when else { platform.remove('Axolt_Stripe'); }
+                        when else { platform.remove('Axolt_Chase'); }
                     }
                 } catch (Exception e) {
                     refused++;
@@ -270,8 +281,15 @@ private class GatewayKeysTest {
         return storage;
     }
 
-    private static CredentialsSCH__c newPayPal() {
-        return new CredentialsSCH__c(Name = 'PayPal', Active__c = true, Username_Login__c = 'pp-id', Password_Transkey__c = 'pp-secret', URL__c = SANDBOX_URL);
+    private static CredentialsSCH__c newChase() {
+        return new CredentialsSCH__c(
+            Name = 'Chase', Active__c = true, Username_Login__c = 'jp-id', Password_Transkey__c = 'jp-secret',
+            Encrypted_Key__c = 'merchant-1', URL__c = CHASE_URL
+        );
+    }
+
+    private static CredentialsSCH__c newLiveChase() {
+        return new CredentialsSCH__c(Name = 'Chase', Active__c = true, Encrypted_Key__c = 'merchant-1', URL__c = LIVE_URL);
     }
 
     private static void save(CredentialsSCH__c setting) {

@@ -10,8 +10,8 @@ import generateCheckinToken from '@salesforce/apex/ClientRegistration.generateCh
 import rescheduleSession from '@salesforce/apex/ClientRegistration.rescheduleSession';
 import getSessionException from '@salesforce/apex/ClientRegistration.getSessionException';
 import checkDateAvailability from '@salesforce/apex/ClientRegistration.checkDateAvailability';
+import getCheckinPageUrl from '@salesforce/apex/ClientRegistration.getCheckinPageUrl';
 import { createQrDataUrl } from 'c/qrCodeSch';
-import MeetingUrl from '@salesforce/label/c.Site_SCH';
 
 
 export default class EventAttendanceTracker extends LightningElement {
@@ -674,9 +674,8 @@ async openQRModal() {
     this.isGenQR     = true;
     try {
         this.qrToken = await generateCheckinToken({ eventId: this.selectedEventId });
-        // Replace with your actual Experience Site URL + page path
-        const baseUrl = MeetingUrl;//'https://aqxolt-base-dev-ed.develop.my.site.com/portal';//https://orgfarm-789c96e320-dev-ed.develop.my.site.com/checkin
-        this.qrUrl    = `${baseUrl}?token=${this.qrToken}`;
+        const pageUrl = await getCheckinPageUrl();
+        this.qrUrl    = `${pageUrl}?c__token=${encodeURIComponent(this.qrToken)}`;
     } catch (e) {
         this.showToast(e.body?.message || 'Failed to generate QR code', 'error');
     } finally {
