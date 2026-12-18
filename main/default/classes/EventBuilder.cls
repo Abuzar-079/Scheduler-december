@@ -133,7 +133,8 @@ public with sharing class EventBuilder {
 
     /**
      * @description Finds records by name for the lookups of the event builder. Blank text lists the first records.
-     * @param objectName Object to search: Event__c, User, Expert_Location__c or Contact.
+     * @param objectName Object to search: Event__c, User, Expert_Location__c or Contact, with or without the
+     *                   package namespace.
      * @param searchTerm Text typed by the user.
      * @param eventId Event being edited, which is left out of the events found.
      * @return Up to 10 matching records with their names.
@@ -141,7 +142,7 @@ public with sharing class EventBuilder {
     @AuraEnabled
     public static List<SObject> searchBuilderRecords(String objectName, String searchTerm, Id eventId) {
         String searchText = '%' + (searchTerm == null ? '' : searchTerm.trim()) + '%';
-        switch on objectName {
+        switch on toLocalObjectName(objectName) {
             when 'Event__c' {
                 return [SELECT Id, Name FROM Event__c WHERE Name LIKE :searchText AND Id != :eventId WITH USER_MODE ORDER BY Name LIMIT 10];
             }
@@ -158,6 +159,24 @@ public with sharing class EventBuilder {
                 throw new AuraHandledException('The requested object is not available.');
             }
         }
+    }
+
+    /**
+     * @description Removes the package namespace from the name of a searchable custom object. In an installed
+     *              package the screen sends full API names, such as Event__c; in an org without a namespace
+     *              the full name has no prefix. Any other name is returned unchanged.
+     * @param objectName Object name sent by the screen.
+     * @return Object name without the namespace.
+     */
+    private static String toLocalObjectName(String objectName) {
+        String name = objectName == null ? '' : objectName.trim();
+        if (name.equalsIgnoreCase(Event__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).getName())) {
+            return 'Event__c';
+        }
+        if (name.equalsIgnoreCase(Expert_Location__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).getName())) {
+            return 'Expert_Location__c';
+        }
+        return name;
     }
 
     /**

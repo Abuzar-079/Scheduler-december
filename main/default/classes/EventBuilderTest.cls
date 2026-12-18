@@ -567,6 +567,26 @@ private class EventBuilderTest {
     }
 
     @IsTest
+    static void shouldSearchByFullApiName() {
+        System.runAs(testUser()) {
+            insert new Expert_Location__c(Name = 'Namespace Hall');
+            Event__c openEvent = [SELECT Id FROM Event__c WHERE Name = 'Current Event'];
+            // In the installed package the screen sends names with the namespace, such as Event__c.
+            String eventApiName = Event__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).getName();
+            String locationApiName = Expert_Location__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED).getName();
+
+            Test.startTest();
+            List<SObject> events = EventBuilder.searchBuilderRecords(eventApiName, 'event', openEvent.Id);
+            List<SObject> locations = EventBuilder.searchBuilderRecords(locationApiName, 'namespace', null);
+            Test.stopTest();
+
+            Assert.areEqual(2, events.size(), 'Events should be found by their full API name');
+            Assert.areEqual(1, locations.size(), 'Locations should be found by their full API name');
+            Assert.areEqual('Namespace Hall', locations[0].get('Name'), 'The location should be found by name');
+        }
+    }
+
+    @IsTest
     static void shouldRejectLookupOnOtherObjects() {
         System.runAs(testUser()) {
             Boolean rejected = false;
