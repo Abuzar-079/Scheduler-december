@@ -5,9 +5,11 @@ import { createRecord, updateRecord } from 'lightning/uiRecordApi';
 import REGISTRATION_OBJECT from '@salesforce/schema/Registration_SCH__c';
 
 // Lightning Data Service expects full API names. In an installed package those start with the package namespace,
-// which the schema import contains and the names used in this code do not.
+// which the schema import contains. Names may be given with or without it: the namespace is added only when it is
+// missing, so a name is never prefixed twice. In an org without a namespace, NAMESPACE is empty and names are unchanged.
 const NAMESPACE = REGISTRATION_OBJECT.objectApiName.replace(/Registration_SCH__c$/, '');
-const toFullApiName = (apiName) => (apiName.endsWith('__c') ? `${NAMESPACE}${apiName}` : apiName);
+const toFullApiName = (apiName) =>
+    apiName.endsWith('__c') && !apiName.startsWith(NAMESPACE) ? `${NAMESPACE}${apiName}` : apiName;
 
 const BADGE_COLORS = [
     { bg: '#1D4ED8', bgEnd: '#1E40AF', rgb: '29, 78, 216' },
@@ -94,8 +96,8 @@ export function runOrRecover(action, onError) {
 /**
  * Creates a record, or updates it when it has an Id, with Lightning Data Service. The platform checks object, field
  * and record access and runs the same triggers and validation rules as any other save.
- * @param {string} objectApiName API name of the object, without a namespace.
- * @param {object} record Field values by API name, without a namespace.
+ * @param {string} objectApiName API name of the object, with or without the namespace.
+ * @param {object} record Field values by API name, with or without the namespace.
  * @returns {Promise<object>} The given record with its Id.
  */
 export async function saveRecord(objectApiName, record) {
